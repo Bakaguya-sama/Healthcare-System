@@ -1,478 +1,180 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
-  BadRequestException,
-  Optional,
 } from '@nestjs/common';
-import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Connection, Model, Types } from 'mongoose';
-import {
-  Notification,
-  NotificationDocument,
-} from '../../domain/entities/notification.entity';
-import {
-  CreateNotificationDto,
-  UpdateNotificationDto,
-  QueryNotificationDto,
-} from '../../presentation/dto/create-notification.dto';
-import { OutboxService } from '../../../../infrastructure/outbox/outbox.service';
+import { Types } from 'mongoose';
 import {
   decodeCursor,
   encodeCursor,
   InvalidCursorError,
 } from '../../../../common/pagination';
-
-const NOTIFICATION_READ_PROJECTION =
-  '_id userId type title message isRead readAt attachments metadata expiresAt createdAt updatedAt';
+import type {
+  CreateInboxNotification,
+  NotificationInboxQuery,
+  NotificationReadChange,
+  NotificationInboxRepository,
+} from '../ports/notification-inbox.repository';
+import { NOTIFICATION_INBOX_REPOSITORY } from '../ports/notification-inbox.repository';
+import { Inject } from '@nestjs/common';
+import type { ClientSession } from 'mongoose';
 
 @Injectable()
 export class NotificationsService {
   constructor(
-    @InjectModel(Notification.name)
-    private notificationModel: Model<NotificationDocument>,
-    private readonly outbox: OutboxService,
-    @Optional() @InjectConnection() private readonly connection?: Connection,
+    @Inject(NOTIFICATION_INBOX_REPOSITORY)
+    private readonly inbox: NotificationInboxRepository,
   ) {}
 
-  private mapGatewayNotification(notification: NotificationDocument) {
-    return {
-      id: notification.id,
-      title: notification.title,
-      message: notification.message,
-      isRead: notification.isRead,
-      type: notification.type,
-      createdAt: notification.createdAt,
-      readAt: notification.readAt,
-    };
-  }
-
-  private async enqueueRealtime(
-    userId: string,
-    action: 'mark_read' | 'mark_all_read' | 'deleted',
-    notification?: NotificationDocument,
-  ) {
-    const aggregateId = notification?._id ?? new Types.ObjectId(userId);
-    await this.outbox.enqueue({
-      eventType: 'notification.realtime',
-      aggregateType: 'notification',
-      aggregateId,
-      idempotencyKey: `notification.${action}.${notification?._id ?? userId}.${notification?.updatedAt?.getTime() ?? Date.now()}`,
-      payload: {
-        userId,
-        action,
-        notification: notification
-          ? this.mapGatewayNotification(notification)
-          : undefined,
-      },
-    });
-  }
-
-  /**
-   * 📝 TẠO THÔNG BÁO MỚI
-   */
+  /** Internal application command. It is deliberately not exposed as a user-facing POST endpoint. */
   async create(
-    userId: string,
-    dto: CreateNotificationDto,
+    input: CreateInboxNotification,
     transactionSession?: ClientSession,
   ) {
-    if (!Types.ObjectId.isValid(dto.userId)) {
-      throw new BadRequestException('Invalid recipient user ID');
-    }
-
-    if (transactionSession) {
-      if (dto.idempotencyKey) {
-        const existing = await this.notificationModel
-          .findOne({ idempotencyKey: dto.idempotencyKey })
-          .session(transactionSession)
-          .exec();
-        if (existing)
-          return {
-            statusCode: 201,
-            message: 'Notification created successfully',
-            data: existing,
-          };
-      }
-      const [notification] = await this.notificationModel.create(
-        [
-          {
-            userId: new Types.ObjectId(dto.userId),
-            type: dto.type,
-            title: dto.title,
-            message: dto.message,
-            isRead: false,
-            idempotencyKey: dto.idempotencyKey,
-          },
-        ],
-        { session: transactionSession },
-      );
-      await this.outbox.enqueue(
-        {
-          eventType: 'notification.created',
-          aggregateType: 'notification',
-          aggregateId: notification._id,
-          idempotencyKey: `notification.created.${notification._id}`,
-          payload: {
-            userId: dto.userId.toString(),
-            action: 'send',
-            notification: this.mapGatewayNotification(notification),
-          },
-        },
-        transactionSession,
-      );
-      return {
-        statusCode: 201,
-        message: 'Notification created successfully',
-        data: notification,
-      };
-    }
-
-    if (!this.connection) {
-      const notification = await this.notificationModel.create({
-        userId: new Types.ObjectId(dto.userId),
-        type: dto.type,
-        title: dto.title,
-        message: dto.message,
-        isRead: false,
-        idempotencyKey: dto.idempotencyKey,
-      });
-      await this.outbox.enqueue({
-        eventType: 'notification.created',
-        aggregateType: 'notification',
-        aggregateId: notification._id,
-        idempotencyKey: `notification.created.${notification._id}`,
-        payload: {
-          userId: dto.userId.toString(),
-          action: 'send',
-          notification: this.mapGatewayNotification(notification),
-        },
-      });
-      return {
-        statusCode: 201,
-        message: 'Notification created successfully',
-        data: notification,
-      };
-    }
-    const session = await this.connection.startSession();
-    let notification!: NotificationDocument;
-    try {
-      await session.withTransaction(async () => {
-        if (dto.idempotencyKey) {
-          const existing = await this.notificationModel
-            .findOne({ idempotencyKey: dto.idempotencyKey })
-            .session(session)
-            .exec();
-          if (existing) {
-            notification = existing;
-            return;
-          }
-        }
-        [notification] = await this.notificationModel.create(
-          [
-            {
-              userId: new Types.ObjectId(dto.userId),
-              type: dto.type,
-              title: dto.title,
-              message: dto.message,
-              isRead: false,
-              idempotencyKey: dto.idempotencyKey,
-            },
-          ],
-          { session },
-        );
-        await this.outbox.enqueue(
-          {
-            eventType: 'notification.created',
-            aggregateType: 'notification',
-            aggregateId: notification._id,
-            idempotencyKey: `notification.created.${notification._id}`,
-            payload: {
-              userId: dto.userId.toString(),
-              action: 'send',
-              notification: this.mapGatewayNotification(notification),
-            },
-          },
-          session,
-        );
-      });
-    } finally {
-      await session.endSession();
-    }
-
+    if (!Types.ObjectId.isValid(input.userId))
+      throw new BadRequestException('Invalid notification recipient');
+    if (!input.uniqueKey?.trim() || input.uniqueKey.length > 180)
+      throw new BadRequestException('Invalid notification key');
+    const notification = await this.inbox.create(input, transactionSession);
     return {
       statusCode: 201,
-      message: 'Notification created successfully',
+      message: 'Notification created',
       data: notification,
     };
   }
 
-  async hasIdempotencyKey(idempotencyKey: string) {
-    return Boolean(
-      await this.notificationModel.exists({ idempotencyKey }),
-    );
-  }
-
-  /**
-   * 📬 LẤY TẤT CẢ THÔNG BÁO CỦA USER
-   */
-  async findAll(userId: string, query: QueryNotificationDto) {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new BadRequestException('Invalid user ID');
-    }
-
-    const filter: any = {
-      userId: new Types.ObjectId(userId),
-    };
-
-    if (query.type) {
-      filter.type = query.type;
-    }
-
-    if (query.unreadOnly) {
-      filter.isRead = false;
-    }
-
-    const cursorFilter: Record<string, unknown> = { ...filter };
-    const sortField = query.sortBy || 'createdAt';
-    const sortOrder = query.sortOrder || -1;
+  async findAll(userId: string, query: NotificationInboxQuery) {
+    this.assertUserId(userId);
+    let cursor: { createdAt: Date; id: string } | undefined;
     if (query.cursor) {
       try {
-        const cursor = decodeCursor(query.cursor);
-        const date = new Date(cursor.sortValue);
-        if (Number.isNaN(date.getTime())) throw new InvalidCursorError();
-        const operator = sortOrder === 1 ? '$gt' : '$lt';
-        cursorFilter.$or = [
-          { [sortField]: { [operator]: date } },
-          {
-            [sortField]: date,
-            _id: { [operator]: new Types.ObjectId(cursor.id) },
-          },
-        ];
-      } catch (error) {
-        if (error instanceof InvalidCursorError)
-          throw new BadRequestException('Invalid notification cursor');
-        throw error;
+        const decoded = decodeCursor(query.cursor);
+        const createdAt = new Date(decoded.sortValue);
+        if (
+          !Types.ObjectId.isValid(decoded.id) ||
+          Number.isNaN(createdAt.getTime())
+        )
+          throw new InvalidCursorError();
+        cursor = { createdAt, id: decoded.id };
+      } catch {
+        throw new BadRequestException('Invalid notification cursor');
       }
     }
-    const skip = query.cursor ? 0 : (query.page - 1) * query.limit;
-    const sort: any = {};
-    sort[sortField] = sortOrder;
-    sort._id = sortOrder;
-
-    const [data, total] = await Promise.all([
-      this.notificationModel
-        .find(cursorFilter)
-        .select(NOTIFICATION_READ_PROJECTION)
-        .sort(sort)
-        .skip(skip)
-        .limit(query.limit + 1)
-        .lean()
-        .exec(),
-      this.notificationModel.countDocuments(filter),
-    ]);
-
-    const hasNextPage = data.length > query.limit;
-    const notifications = hasNextPage ? data.slice(0, query.limit) : data;
-    const last = notifications.at(-1) as
-      | { _id?: Types.ObjectId; createdAt?: Date; readAt?: Date }
-      | undefined;
-    const sortValue = last?.[sortField];
+    const page = Math.max(1, query.page ?? 1);
+    const limit = Math.max(1, Math.min(100, query.limit ?? 20));
+    const result = await this.inbox.findPage({
+      userId,
+      severity: query.severity,
+      unreadOnly: query.unreadOnly,
+      cursor,
+      limit,
+      skip: cursor ? 0 : (page - 1) * limit,
+    });
+    const hasNextPage = result.items.length > limit;
+    const items = hasNextPage ? result.items.slice(0, limit) : result.items;
+    const last = items.at(-1);
     return {
       statusCode: 200,
-      message: 'Notifications retrieved successfully',
+      message: 'Notifications retrieved',
       data: {
-        notifications,
+        notifications: items,
         hasNextPage,
         nextCursor:
-          hasNextPage && last?._id && sortValue
+          hasNextPage && last?._id && last.createdAt
             ? encodeCursor({
-                sortValue: sortValue.toISOString(),
+                sortValue: new Date(last.createdAt).toISOString(),
                 id: String(last._id),
               })
             : null,
         pagination: {
-          total,
-          page: query.page,
-          limit: query.limit,
-          totalPages: Math.ceil(total / query.limit),
+          total: result.total,
+          page,
+          limit,
+          totalPages: Math.ceil(result.total / limit),
         },
       },
     };
   }
 
-  /**
-   * 👁️ LẤY CHI TIẾT THÔNG BÁO
-   */
   async findOne(userId: string, notificationId: string) {
-    if (!Types.ObjectId.isValid(notificationId)) {
-      throw new BadRequestException('Invalid notification ID');
-    }
-
-    const notification = await this.notificationModel.findOne({
-      _id: new Types.ObjectId(notificationId),
-      userId: new Types.ObjectId(userId),
-    });
-
-    if (!notification) {
-      throw new NotFoundException('Notification not found');
-    }
-
-    // Mark as read
-    if (!notification.isRead) {
-      notification.isRead = true;
-      await notification.save();
-
-      await this.enqueueRealtime(userId.toString(), 'mark_read', notification);
-    }
-
+    this.assertIds(userId, notificationId);
+    const current = await this.inbox.findOneForUser(userId, notificationId);
+    if (!current) throw new NotFoundException('Notification not found');
+    const notification = current.isRead
+      ? current
+      : ((await this.inbox.setRead(userId, notificationId, true)) ?? current);
     return {
       statusCode: 200,
-      message: 'Notification retrieved successfully',
+      message: 'Notification retrieved',
       data: notification,
     };
   }
 
-  /**
-   * ✏️ CẬP NHẬT THÔNG BÁO
-   */
   async update(
     userId: string,
     notificationId: string,
-    dto: UpdateNotificationDto,
+    dto: NotificationReadChange,
   ) {
-    if (!Types.ObjectId.isValid(notificationId)) {
-      throw new BadRequestException('Invalid notification ID');
-    }
-
-    const notification = await this.notificationModel.findOne({
-      _id: new Types.ObjectId(notificationId),
-      userId: new Types.ObjectId(userId),
-    });
-
-    if (!notification) {
-      throw new NotFoundException('Notification not found');
-    }
-
-    if (dto.read !== undefined) {
-      notification.isRead = dto.read;
-    }
-
-    await notification.save();
-
-    if (dto.read !== undefined) {
-      await this.enqueueRealtime(userId.toString(), 'mark_read', notification);
-    }
-
+    this.assertIds(userId, notificationId);
+    if (dto.read === undefined)
+      throw new BadRequestException('No notification change was provided');
+    const notification = await this.inbox.setRead(
+      userId,
+      notificationId,
+      dto.read,
+    );
+    if (!notification) throw new NotFoundException('Notification not found');
     return {
       statusCode: 200,
-      message: 'Notification updated successfully',
+      message: 'Notification updated',
       data: notification,
     };
   }
 
-  /**
-   * 📌 ĐÁNH DẤU TẤT CẢ LÀ ĐÃ ĐỌC
-   */
   async markAllAsRead(userId: string) {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new BadRequestException('Invalid user ID');
-    }
-
-    const result = await this.notificationModel.updateMany(
-      {
-        userId: new Types.ObjectId(userId),
-        isRead: false,
-      },
-      {
-        isRead: true,
-      },
-    );
-
-    if (result.modifiedCount > 0) {
-      await this.enqueueRealtime(userId, 'mark_all_read');
-    }
-
+    this.assertUserId(userId);
+    const modifiedCount = await this.inbox.markAllRead(userId);
     return {
       statusCode: 200,
-      message: `${result.modifiedCount} notifications marked as read`,
-      data: { modifiedCount: result.modifiedCount },
+      message: 'Notifications marked as read',
+      data: { modifiedCount },
     };
   }
 
-  /**
-   * ✅ ĐÁNH DẤU MỘT THÔNG BÁO LÀ ĐÃ ĐỌC
-   */
   async markAsRead(userId: string, notificationId: string) {
-    if (!Types.ObjectId.isValid(notificationId)) {
-      throw new BadRequestException('Invalid notification ID');
-    }
-
-    const notification = await this.notificationModel.findOneAndUpdate(
-      {
-        _id: new Types.ObjectId(notificationId),
-        userId: new Types.ObjectId(userId),
-      },
-      {
-        isRead: true,
-        readAt: new Date(),
-      },
-      { new: true },
-    );
-
-    if (!notification) {
-      throw new NotFoundException('Notification not found');
-    }
-
-    await this.enqueueRealtime(userId.toString(), 'mark_read', notification);
-
-    return {
-      statusCode: 200,
-      message: 'Notification marked as read',
-      data: notification,
-    };
+    const result = await this.update(userId, notificationId, { read: true });
+    return { ...result, message: 'Notification marked as read' };
   }
 
-  /**
-   * 🗑️ XÓA THÔNG BÁO
-   */
   async delete(userId: string, notificationId: string) {
-    if (!Types.ObjectId.isValid(notificationId)) {
-      throw new BadRequestException('Invalid notification ID');
-    }
-
-    const result = await this.notificationModel.findOneAndDelete({
-      _id: new Types.ObjectId(notificationId),
-      userId: new Types.ObjectId(userId),
-    });
-
-    if (!result) {
+    this.assertIds(userId, notificationId);
+    if (!(await this.inbox.delete(userId, notificationId)))
       throw new NotFoundException('Notification not found');
-    }
-
-    await this.enqueueRealtime(userId.toString(), 'deleted', result);
-
-    return {
-      statusCode: 200,
-      message: 'Notification deleted successfully',
-    };
+    return { statusCode: 200, message: 'Notification deleted' };
   }
 
-  /**
-   * 📊 ĐẾM THÔNG BÁO CHƯA ĐỌC
-   */
   async countUnread(userId: string) {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new BadRequestException('Invalid user ID');
-    }
-
-    const count = await this.notificationModel.countDocuments({
-      userId: new Types.ObjectId(userId),
-      isRead: false,
-    });
-
+    this.assertUserId(userId);
+    const unreadCount = await this.inbox.countUnread(userId);
     return {
       statusCode: 200,
       message: 'Unread count retrieved',
-      data: { unreadCount: count },
+      data: { unreadCount },
     };
+  }
+
+  hasIdempotencyKey(uniqueKey: string) {
+    return this.inbox.hasUniqueKey(uniqueKey);
+  }
+
+  private assertUserId(userId: string) {
+    if (!Types.ObjectId.isValid(userId))
+      throw new BadRequestException('Invalid user ID');
+  }
+
+  private assertIds(userId: string, notificationId: string) {
+    this.assertUserId(userId);
+    if (!Types.ObjectId.isValid(notificationId))
+      throw new BadRequestException('Invalid notification ID');
   }
 }

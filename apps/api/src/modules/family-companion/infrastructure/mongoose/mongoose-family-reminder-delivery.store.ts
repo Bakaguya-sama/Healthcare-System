@@ -4,7 +4,8 @@ import { ClientSession, Connection, Model, Types } from 'mongoose';
 import { OutboxService } from '../../../../infrastructure/outbox/outbox.service';
 import {
   NotificationsService,
-  NotificationType,
+  NotificationSeverity,
+  NotificationCategory,
 } from '../../../notifications/public-api';
 import { FamilyLink, FamilyLinkDocument } from './family-link.schema';
 import {
@@ -415,17 +416,19 @@ export class MongooseFamilyReminderDeliveryStore implements FamilyReminderDelive
 
         const isMissedTask = reminder.reminderType === 'missed_task';
         const notification = await this.notifications.create(
-          String(companionUserId),
           {
             userId: String(companionUserId),
-            type: NotificationType.INFO,
+            severity: NotificationSeverity.INFO,
+            category: NotificationCategory.FAMILY_COMPANION,
             title: isMissedTask
-              ? 'Nhắc hỗ trợ người thân'
-              : 'Cập nhật tiến độ hỗ trợ',
+              ? 'Family support reminder'
+              : 'Family support update',
             message: isMissedTask
-              ? 'Người bạn hỗ trợ chưa hoàn thành một nhiệm vụ theo dõi hôm nay.'
-              : 'Đã có cập nhật tổng quát hằng tuần trong ứng dụng.',
-            idempotencyKey: `family.reminder.notification.${reminder.uniqueKey}`,
+              ? 'The person you support has an incomplete monitoring task today.'
+              : 'A general weekly update is available in the app.',
+            uniqueKey: `family.reminder.notification.${reminder.uniqueKey}`,
+            resourceType: 'family_link',
+            resourceId: String(reminder.familyLinkId),
           },
           session,
         );

@@ -26,7 +26,8 @@ import { UpdateConsultationDto } from '../../../presentation/dto/consultations/u
 import { QueryConsultationDto } from '../../../presentation/dto/consultations/query-consultation.dto';
 import {
   NotificationsService,
-  NotificationType,
+  NotificationSeverity,
+  NotificationCategory,
 } from '../../../../notifications/public-api';
 import { UsersService } from '../../../../users/public-api';
 import type { CareReportPort } from '../../ports/care-report.port';
@@ -117,12 +118,17 @@ export class ConsultationsService implements CareReportPort {
       expectedDurationMinutes,
       patientNotes: dto.patientNotes,
     });
-    const patient = await this.users.findById(patientId);
-    await this.notifications.create(dto.doctorId, {
+    await this.notifications.create({
       userId: dto.doctorId,
-      type: NotificationType.INFO,
+      severity: NotificationSeverity.INFO,
+      category: NotificationCategory.CONSULTATION_UPDATE,
       title: 'Consultation request',
-      message: `New consultation request from ${patient.fullName}. Note: ${dto.patientNotes ?? ''}.`,
+      message:
+        'You have a new consultation request. Open the app to review it.',
+      resourceType: 'consultation',
+      resourceId: String(consultation._id),
+      uniqueKey: `consultation.requested.${consultation._id}.${dto.doctorId}`,
+      pushRequested: true,
     });
     return this.response(
       'Consultation request created successfully',
@@ -211,17 +217,13 @@ export class ConsultationsService implements CareReportPort {
       }
       if (dto.doctorNotes !== undefined) {
         if (!isDoctor) {
-          throw new ForbiddenException(
-            'Only doctor can update clinical notes',
-          );
+          throw new ForbiddenException('Only doctor can update clinical notes');
         }
         consultation.doctorNotes = dto.doctorNotes;
       }
       if (dto.patientNotes !== undefined) {
         if (!isPatient) {
-          throw new ForbiddenException(
-            'Only patient can update patient notes',
-          );
+          throw new ForbiddenException('Only patient can update patient notes');
         }
         if (
           ![
@@ -309,14 +311,19 @@ export class ConsultationsService implements CareReportPort {
       await consultation.save({ session });
       return consultation;
     });
-    await this.notifications.create(consultation.patientId.toString(), {
+    await this.notifications.create({
       userId: consultation.patientId.toString(),
-      type: NotificationType.INFO,
+      severity: NotificationSeverity.INFO,
+      category: NotificationCategory.CONSULTATION_UPDATE,
       title:
         status === ConsultationRequestStatus.ACCEPTED
           ? 'Consultation accepted'
           : 'Consultation declined',
       message,
+      resourceType: 'consultation',
+      resourceId: String(consultation._id),
+      uniqueKey: `consultation.${status}.${consultation._id}.${String(consultation.updatedAt?.getTime?.() ?? Date.now())}`,
+      pushRequested: true,
     });
     return this.response(message, consultation);
   }

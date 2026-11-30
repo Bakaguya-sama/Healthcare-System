@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 export type RedisDataClass =
+  | 'auth'
   | 'otp'
   | 'oauth'
   | 'throttle'
@@ -9,7 +10,8 @@ export type RedisDataClass =
   | 'consultation'
   | 'quota'
   | 'cache'
-  | 'queue';
+  | 'queue'
+  | 'maps';
 
 @Injectable()
 export class RedisKeyService {

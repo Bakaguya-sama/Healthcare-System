@@ -474,3 +474,197 @@ lịch sử. Patient API giữ nguyên semantics cũ; request Companion v1 chỉ
   commit vẫn là race giữa hai bounded context; hệ thống kiểm tra ngay trong
   delivery transaction nhưng chưa có khóa dùng chung với mọi lifecycle mutation.
   Không xem đây là atomic barrier.
+
+## E3 — Tra cứu danh bạ cơ sở y tế
+
+### Luồng Patient: nội bộ trước, Google chỉ khi chủ động
+
+```text
+Patient đang active
+  → chọn Program/bệnh đã publish HOẶC specialty
+  → chọn khu vực HOẶC đồng ý gửi vị trí chính xác trong request body
+  → API resolve mapping (Program trước, disease sau; thiếu thì yêu cầu chọn specialty)
+  → query danh mục nội bộ: chỉ verified + HCMC
+  → stable sort + page + reason/freshness projection
+  → Patient có thể bấm riêng “Tìm thêm từ Google Maps”
+  → API gọi Places, trả kết quả external/unverified kèm attribution
+```
+
+- Directory pilot không phụ thuộc Plan; FREE/PLUS/CARE active đều được tìm. Field
+  `benefits.facilitySearch` còn trong snapshot/contract nhưng không gate luồng E3.
+- Nội bộ không gọi Google tự động khi rỗng. Request mở rộng là API riêng; Google
+  nhận specialty và khu vực/vị trí mà Patient chủ động gửi, không nhận bệnh án,
+  HealthMetric, Care Alert, lịch sử consultation hay AI conversation.
+- Tọa độ được gửi trong JSON body, không lưu và không xuất hiện trong request log,
+  audit, outbox hoặc evidence. Redis limiter dùng actor hash và cửa sổ phút; lỗi
+  Redis chỉ chặn fallback Google, không chặn kết quả nội bộ.
+- Kết quả Google hiển thị `Google Maps` attribution, không được coi là verified.
+  Place ID được lưu lâu dài; tên/địa chỉ chỉ có trong response preview. FE không
+  được gửi các field preview trở lại API draft hoặc hiển thị Google content trên
+  bản đồ không phải Google. Tọa độ Places chỉ xuất hiện trong preview tạm; khi cần lấy lại, gọi Google. Xem [Places API policies](https://developers.google.com/maps/documentation/places/web-service/policies)
+  và điều khoản dịch vụ Google đã rà soát 26/11/2026.
+- Khi chưa có mapping cho Program/disease, backend không suy đoán; FE quay lại lựa
+  chọn specialty thủ công. Đây không phải kết quả “không có bệnh viện”.
+- Urgent safety banner/template hiện trước directory và không bị phụ thuộc gói,
+  mapping, vị trí, Google hoặc trạng thái kết quả tìm kiếm.
+
+### Luồng quản trị: draft → xác minh → publish
+
+```text
+super_admin quản lý Specialty catalog
+  → tạo/cập nhật mapping Program hoặc disease ở trạng thái draft
+  → review nguồn và publish version (mỗi scope chỉ một published)
+  → tạo Facility draft thủ công hoặc chọn Place ID candidate
+  → Place Details chỉ trả preview tạm; tên/địa chỉ không ghi vào draft
+  → lấy và nhập field công bố từ nguồn chính thức; tọa độ Places chỉ hiển thị tạm
+  → kiểm tra địa chỉ/liên hệ/tọa độ/specialty
+  → verify revision
+  → Patient search thấy bản verified mới
+  → recheck định kỳ hoặc retire khi dữ liệu sai/không an toàn
+```
+
+### Kiểm tra trùng và gắn Google Place ID
+
+```text
+Tạo draft thủ công hoặc từ Google
+  → backend so khớp candidate nội bộ có giới hạn
+      ├─ không đủ dữ liệu / không có candidate → tạo draft
+      └─ có candidate → 409 FACILITY_POSSIBLE_DUPLICATE + projection an toàn
+           ├─ cùng cơ sở → mở Facility hiện có → gắn Place ID nếu chưa có
+           └─ cơ sở khác → xác nhận đúng candidate IDs + lý do → tạo draft
+  → khi verify, backend kiểm tra lại các Facility đã verified
+      ├─ cặp đã được xác nhận trước đó → tiếp tục
+      └─ candidate mới → 409 để super_admin review bằng command/key mới
+```
+
+- Confirmation được nhúng trong Facility theo `candidateFacilityId`, actor,
+  thời điểm và lý do trong transaction với mutation, audit và idempotency
+  receipt; tối đa 50 quyết định trên mỗi Facility. Quyết định A
+  áp dụng đúng cặp ID, kể cả khi tên/địa chỉ/vị trí đổi; không áp dụng cho ID mới.
+- Place ID trùng chính xác luôn bị chặn qua unique index và không thể bị bypass
+  bởi confirmation. Gắn Place ID vào record thủ công chỉ lưu ID, không sửa dữ
+  liệu Facility, có optimistic revision và không hỗ trợ replace/unlink.
+- Khi scan bị giới hạn, `truncated=true` yêu cầu Admin bổ sung chi tiết; backend
+  không diễn giải danh sách một phần là đã rà soát hết.
+- Verify cạnh tranh được tuần tự hóa qua guard document HCMC trong transaction.
+  Draft có thể được tạo song song; chúng chưa public và sẽ được rà lại lúc verify.
+
+- Các Admin khác và `ai_manager` không được truy cập workflow E3; role guard chỉ
+  xét `ADMIN`, còn application use case đối chiếu `adminProfile.adminRole` đúng
+  `super_admin` và account active.
+- Facility verified không sửa tại chỗ: super_admin tạo revision, bản hiện hành
+  vẫn là kết quả Patient cho tới khi verify revision mới. Admin response thể hiện
+  riêng current/draft details để reviewer so sánh.
+- Admin map-candidates nhận đúng một trong `query` (tên/chi nhánh/địa chỉ) hoặc
+  `specialtyCode` active. Query có thể bổ sung area hoặc location bias; specialty
+  cần đúng một area/location. Google `placeType` chỉ lọc taxonomy provider, không
+  tự gán Facility type/specialty nội bộ. FE giữ Place ID của candidate được chọn.
+- `POST /from-map-candidate` kiểm tra quyền và receipt trước khi gọi Place Details.
+  Response mới có `providerPreview` để đối chiếu với attribution; replay trả draft
+  đã commit, không cần gọi Google và preview có thể vắng mặt. Place ID cùng receipt
+  được ghi trong transaction; tọa độ Places không được lưu. Draft không nhận tên,
+  địa chỉ, specialty, facility type, liên hệ, nguồn hoặc booking URL từ Google.
+- Mỗi command mutation có `Idempotency-Key`, optimistic revision và transaction
+  chung với AuditLog/command receipt. Không có outbox consumer cho E3 nên không tạo
+  event không cần thiết.
+- Freshness hơn 180 ngày chỉ gắn `needs_recheck`; không chuyển status thành stale.
+  Super_admin có thể retire ngay nếu phát hiện nguồn sai hoặc nguy hiểm.
+
+AI-assisted facility search được hoãn sau E3; không gọi LLM để chọn bệnh, specialty,
+vị trí hoặc xếp hạng chất lượng cơ sở.
+## Delivery channels E4 — NTF-01 và RTC-01 runtime
+
+### Campaign và inbox
+
+1. `super_admin` tạo campaign draft với audience allowlist (`individual`,
+   `segment` theo Patient/Doctor hoặc `all`), severity, nội dung và lựa chọn
+   push. Không nhận Mongo query, plan, khu vực hoặc Care Program filter.
+2. Command có Idempotency-Key, optimistic `revision`, AuditLog và receipt
+   OutboxEvent trong cùng transaction. Chỉ draft được sửa; schedule đóng băng
+   nội dung, filter và push lựa chọn. Chỉ draft/scheduled được hủy.
+3. Worker chuyển `scheduled → processing`, ghi `startedAt` và biên audience
+   theo cặp `(createdAt,userId)`. Account có `createdAt >= startedAt` nằm ngoài
+   audience; tie-break trong từng trang là `createdAt,_id`. Đây là cutoff theo
+   timestamp tạo account của hệ thống, không phải snapshot vật lý của mọi
+   eligibility field.
+4. Worker đọc 100 user mỗi batch, tối đa 10 campaign mỗi tick. Mỗi batch kiểm
+   tra account active/role lại, tạo Notification + `notification.created` và,
+   nếu campaign chọn push, `notification.push.requested.v1`; cập nhật cursor,
+   totalRecipients và stats trong cùng transaction. Unique key
+   `campaign:{campaignId}:user:{userId}` chống trùng khi retry.
+5. Cursor/stats commit cùng inbox/outbox. Lỗi transaction khiến cả batch rollback;
+   worker thử lại theo backoff tới 8 lần tại cùng cursor, sau đó campaign thành
+   `failed` với reason code. Kill switch ngưng batch kế tiếp và giữ cursor để
+   resume khi bật lại. `totalRecipients` là số đã đi qua cursor, không phải dự
+   báo số người chắc chắn nhận; `processed` là inbox tạo thành công. Không có
+   recipient-specific failure trong transaction atomic nên lỗi hạ tầng batch
+   không bị tính giả thành nhiều người nhận thất bại.
+6. Producer nghiệp vụ và campaign cùng ghi inbox. API REST chỉ trả bản ghi của
+   owner. Realtime `notifications.v1` là hint chứa notification ID; client tải
+   nội dung qua REST. Không còn API công khai để user chỉ định người nhận và tự
+   tạo notification.
+
+### Device opt-in và FCM
+
+- User đăng ký FCM token qua API owner-scoped; `DeviceTokens.token` unique,
+  `select:false`, không trả về hoặc log. Token mới cùng thiết bị được chuyển
+  sang account đăng nhập hiện tại. Logout/tắt push/OS permission/token rotation
+  phải đồng bộ từ client bằng DELETE hoặc POST cập nhật.
+- FCM chỉ được gọi cho category `appointment`, `consultation_update`,
+  `patient_task_reminder`, `campaign`; campaign còn cần `pushEnabled=true`.
+  Family Companion, Care Alert và HealthMetric thông thường giữ in-app.
+- Firebase chỉ nhận banner chung không nhạy cảm (`HealthcareApp` / “Bạn có
+  thông báo mới. Mở ứng dụng để xem.”) và pointer
+  `{ notificationId, route: "inbox" }`; không gửi nội dung inbox, metric, Care
+  Alert, chat, OTP, hồ sơ hoặc provider secret. Client tải inbox sau khi xác
+  thực. Provider `accepted` chỉ
+  nghĩa request được FCM nhận; không chứng minh đã hiển thị/đọc.
+- Outbox retry/backoff; invalid token bị xóa bằng conditional owner/token
+  check. Nhiều thiết bị có kết quả `accepted|partial|failed|skipped`; các device
+  đã accepted không bị gửi lại ở retry. FCM kill switch độc lập; event giữ lại
+  tới khi được xử lý, không làm mất inbox hoặc chặn realtime.
+
+| Producer | Category | Push trong pilot |
+| --- | --- | --- |
+| Patient CareTask reminder | `patient_task_reminder` | Có, nếu account/device còn hợp lệ và flag bật |
+| Consultation request/update/recovery | `consultation_update` | Có, nếu account/device còn hợp lệ và flag bật |
+| Family Companion reminder/permission update | `family_companion` | Chỉ in-app |
+| Care Alert | `care_alert` | Chỉ in-app |
+| HealthMetric alert | `health_metric` | Chỉ in-app |
+| Notification campaign | `campaign` | Chỉ khi Admin bật `pushEnabled` và device đã opt-in |
+| Billing/payment | Chưa có inbox producer runtime | Không gửi push |
+| OTP/email verification | Thuộc Authentication | Không đi qua Notifications/FCM |
+
+### WebRTC foreground 1:1
+
+**Luồng RTC-02 đã duyệt:** Patient hoặc Doctor chọn audio/video
+và gửi lời mời → thiết bị hợp lệ hiển thị ringing (foreground hoặc background) →
+accept đầu tiên thắng, reject/cancel/timeout được đồng bộ. Timeout pilot 30 giây;
+offline/hết hạn thành missed/expired. Lock screen hiện tên và role người gọi;
+người nhận xác nhận trước khi camera bật. Client kiểm tra state backend trước khi
+join RTC-01 vì push có thể đến trễ. Phạm vi là foreground và Android background;
+không thực hiện iOS trong RTC-02. Backend có API và kênh push Android. UI và
+chuyển tiếp TURN trên thiết bị vẫn cần nghiệm thu riêng.
+
+1. Patient và Doctor chỉ gọi trong consultation đã được chấp nhận với
+   `sessionStatus=in_consultation`, hoặc reconnect từ `interrupted` khi
+   `requestStatus` vẫn accepted. Quyền gọi không suy ra từ quyền đọc chat.
+2. Client lấy ICE/TURN credentials ngắn hạn qua REST. Khi socket gửi join,
+   heartbeat, offer/answer/ICE, leave/end, backend kiểm tra lại consultation
+   participant, account active, session `sid` chưa revoke và feature flag.
+   Server suy ra peer/room; payload không thể yêu cầu route tới user/room tùy ý.
+3. Redis lease cho phép một socket device mỗi user/call, có TTL/heartbeat,
+   Redis Pub/Sub định tuyến signal qua nhiều API instance và rate-limit tín hiệu.
+   Session revoke phát outbox event, rồi từng instance đóng socket tương ứng.
+4. SDP/ICE chỉ được relay tạm, không persist/log. Media đi P2P hoặc TURN; không
+   ghi hình, không có incoming background call. Khi permission bị revoke, server
+   ngừng signal tiếp theo; media P2P đã kết nối có thể tồn tại tới khi client
+   nhận end/heartbeat kế tiếp hoặc mạng tự dừng — không có distributed media
+   teardown barrier.
+
+**Trạng thái vận hành:** local Mongo replica set/Redis và test synthetic kiểm
+tra được command, transaction, audience cursor, outbox retry, authorization,
+Redis multi-adapter. Chưa có Firebase credential/device smoke, TURN relay thật
+với hai client hoặc staging deployment; không đánh dấu NTF-01/RTC-01 release
+exit gate hoàn tất cho tới khi owner chạy các smoke này và consumer FE/mobile
+xác nhận loading/error/reconnect/opt-in.

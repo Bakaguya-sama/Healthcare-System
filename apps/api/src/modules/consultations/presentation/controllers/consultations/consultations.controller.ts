@@ -7,6 +7,8 @@ import {
   Post,
   Query,
   Headers,
+  Header,
+  Optional,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -38,6 +40,8 @@ import {
 import { ScheduledBookingService } from '../../../application/services/consultations/scheduled-booking.service';
 import { ScheduledConsultationResponseDto } from '../../dto/booking-response.dto';
 import { ConsultationQueueService } from '../../../application/services/consultations/consultation-queue.service';
+import { ConsultationCallService } from '../../../application/services/consultations/consultation-call.service';
+import { CallInvitationsService } from '../../../application/services/consultations/call-invitations.service';
 import {
   CheckInResponseDto,
   PatientQueueResponseDto,
@@ -54,6 +58,8 @@ export class ConsultationsController {
     private readonly gateway: ConsultationsGateway,
     private readonly scheduledBookings: ScheduledBookingService,
     private readonly queue: ConsultationQueueService,
+    private readonly calls: ConsultationCallService,
+    @Optional() private readonly invitations?: CallInvitationsService,
   ) {}
 
   @Post('scheduled')
@@ -113,6 +119,20 @@ export class ConsultationsController {
     @Query('days') days = 7,
   ) {
     return this.consultations.getUpcoming(userId, role, Number(days));
+  }
+
+  @Get(':id/call/ice-servers')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({
+    description: 'TURN credentials ngắn hạn cho participant đang hoạt động',
+  })
+  async getCallIceServers(
+    @CurrentUser('sub') userId: string,
+    @CurrentUser('sid') sessionId: string,
+    @Param('id') consultationId: string,
+  ) {
+    await this.invitations?.authorizeMedia(consultationId, userId, sessionId);
+    return this.calls.getIceServers(consultationId, userId, sessionId);
   }
 
   @Post(':id/check-in')

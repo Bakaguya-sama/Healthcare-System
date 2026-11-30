@@ -17,6 +17,7 @@ import {
   NotificationSchema,
 } from '../src/modules/notifications/domain/entities/notification.entity';
 import { NotificationsService } from '../src/modules/notifications/application/services/notifications.service';
+import { MongooseNotificationInboxRepository } from '../src/modules/notifications/infrastructure/mongoose/repositories/mongoose-notification-inbox.repository';
 import {
   HealthMetric,
   HealthMetricSchema,
@@ -126,11 +127,7 @@ describe('CC-003A worker pipeline', () => {
     redis = new RedisService(redisClient as never, config);
     await redis.onModuleInit();
     outbox = new OutboxService(eventModel as never);
-    const notifications = new NotificationsService(
-      notificationModel as never,
-      outbox,
-      connection,
-    );
+    const notifications = new NotificationsService(new MongooseNotificationInboxRepository(notificationModel as never, outbox, connection));
     const queries = new HealthMetricQueryService(metricModel as never);
     alerts = new CareAlertService(
       alertModel as never,
@@ -231,7 +228,7 @@ describe('CC-003A worker pipeline', () => {
       async () =>
         (await connection
           .model(Notification.name)
-          .countDocuments({ type: 'critical' })) === 1,
+          .countDocuments({ severity: 'critical' })) === 1,
     );
     expect(
       await connection
@@ -283,7 +280,7 @@ describe('CC-003A worker pipeline', () => {
     }
     expect(
       await connection.model(Notification.name).countDocuments({
-        idempotencyKey: `care.task.reminder.${String(dueId)}`,
+        uniqueKey: `care.task.reminder.${String(dueId)}`,
       }),
     ).toBe(0);
     await waitFor(
@@ -300,12 +297,12 @@ describe('CC-003A worker pipeline', () => {
     );
     expect(
       await connection.model(Notification.name).countDocuments({
-        idempotencyKey: `care.task.reminder.${String(dueId)}`,
+        uniqueKey: `care.task.reminder.${String(dueId)}`,
       }),
     ).toBe(1);
     expect(
       await connection.model(Notification.name).countDocuments({
-        idempotencyKey: `care.task.reminder.${String(cancelledId)}`,
+        uniqueKey: `care.task.reminder.${String(cancelledId)}`,
       }),
     ).toBe(0);
   });
@@ -335,7 +332,7 @@ describe('CC-003A worker pipeline', () => {
     );
     expect(
       await connection.model(Notification.name).countDocuments({
-        idempotencyKey: {
+        uniqueKey: {
           $in: [
             `consultation.on-demand-timeout-warning.${String(consultationId)}.${String(warningPatientId)}`,
             `consultation.on-demand-timeout-warning.${String(consultationId)}.${String(warningDoctorId)}`,

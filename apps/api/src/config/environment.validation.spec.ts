@@ -108,7 +108,8 @@ describe('validateEnvironment', () => {
     expect(() =>
       validateEnvironment({
         ...validConfig,
-        GOOGLE_OAUTH_MOBILE_REDIRECT_URL: 'https://user:pass@app.example.com/callback',
+        GOOGLE_OAUTH_MOBILE_REDIRECT_URL:
+          'https://user:pass@app.example.com/callback',
       }),
     ).toThrow('GOOGLE_OAUTH_MOBILE_REDIRECT_URL');
     expect(() =>
@@ -117,5 +118,39 @@ describe('validateEnvironment', () => {
         GOOGLE_OAUTH_MOBILE_REDIRECT_URL: 'http://attacker.example/callback',
       }),
     ).toThrow('GOOGLE_OAUTH_MOBILE_REDIRECT_URL');
+  });
+  it('validates Metered configuration without exposing values', () => {
+    const base = {
+      ...validConfig,
+      RTC_ENABLED: 'true',
+      RTC_TURN_PROVIDER: 'metered',
+      RTC_METERED_STUN_URLS: 'stun:stun.example.test:80',
+      RTC_METERED_TURN_URLS: 'turns:turn.example.test:443?transport=tcp',
+      RTC_METERED_TURN_USERNAME: 'synthetic-user',
+      RTC_METERED_TURN_CREDENTIAL: 'synthetic-credential',
+    };
+    expect(validateEnvironment(base).RTC_TURN_PROVIDER).toBe('metered');
+    expect(() =>
+      validateEnvironment({ ...base, RTC_METERED_TURN_CREDENTIAL: '' }),
+    ).toThrow('Metered TURN configuration');
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        RTC_METERED_TURN_URLS: 'https://invalid.example',
+      }),
+    ).toThrow('Metered TURN configuration');
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        RTC_METERED_TURN_URLS: 'turn:example.test:99999',
+      }),
+    ).toThrow('Metered TURN configuration');
+    expect(() =>
+      validateEnvironment({ ...base, RTC_TURN_PROVIDER: 'bad' }),
+    ).toThrow('RTC_TURN_PROVIDER');
+    expect(
+      validateEnvironment({ ...validConfig, RTC_TURN_PROVIDER: 'metered' })
+        .RTC_ENABLED,
+    ).toBe(false);
   });
 });
