@@ -11,7 +11,10 @@ import {
 } from '../admins/admin-profile.schema';
 import { Address, AddressSchema } from './address.schema';
 
-export type UserDocument = HydratedDocument<User>;
+export type UserDocument = HydratedDocument<User> & {
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 // timestamps: true -> Mongoose tự thêm & quản lý createdAt / updatedAt (camelCase, tự động)
 @Schema({ timestamps: true, collection: 'users' })

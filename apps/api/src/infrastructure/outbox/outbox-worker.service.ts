@@ -10,10 +10,14 @@ import { createNodeRedisClient, Queue, Worker } from 'bullmq';
 import { RedisService } from '../redis/redis.service';
 import { OutboxService } from './outbox.service';
 import { NotificationsService } from '../../modules/notifications/application/services/notifications.service';
-import { renderCareAlertNotification } from './care-alert-notification.template';
+import { renderCareAlertNotification } from '../notification/care-alert-notification.template';
 import { CareTaskSchedulerService } from '../../modules/chronic-care/application/services/care-task-scheduler.service';
 import { CareTaskReminderService } from '../../modules/chronic-care/application/services/care-task-reminder.service';
-import { NotificationType } from '../../modules/notifications/domain/entities/notification.entity';
+import {
+  NotificationSeverity,
+  NotificationCategory,
+} from '../../modules/notifications/domain/entities/notification.entity';
+import { NOTIFICATION_REALTIME_CHANNEL } from '../realtime/notification-realtime-channel';
 import { CareMetricEvaluationService } from '../../modules/chronic-care/application/services/care-metric-evaluation.service';
 import { ConsultationStaleRecoveryService } from '../../modules/consultations/application/services/consultations/consultation-stale-recovery.service';
 import { SubscriptionPaymentGrantService } from '../../modules/billing/application/services/subscription-payment-grant.service';
@@ -26,6 +30,8 @@ import { ScheduleFamilyReminders } from '../../modules/family-companion/applicat
 import { DeliverFamilyReminder } from '../../modules/family-companion/application/use-cases/deliver-family-reminder.use-case';
 import { ExpireFamilyInvitations } from '../../modules/family-companion/application/use-cases/expire-family-invitations.use-case';
 import { FamilyHealthSharingNotificationService } from '../../modules/family-companion/infrastructure/outbox/family-health-sharing-notification.service';
+import { NotificationCampaignsService } from '../../modules/notifications/application/services/notification-campaigns.service';
+import { DeliverNotificationPush } from '../../modules/notifications/application/services/deliver-notification-push.service';
 
 const OUTBOX_QUEUE = 'healthcare-outbox';
 const DISPATCH_JOB = 'dispatch-pending-events';
@@ -37,9 +43,9 @@ const CARE_REPORT_EXPORT_CLEANUP_JOB = 'cleanup-care-report-exports';
 const FAMILY_INVITATION_EXPIRY_JOB = 'expire-family-invitations';
 const FAMILY_WEEKLY_PROGRESS_JOB = 'schedule-family-weekly-progress';
 const FAMILY_MISSED_TASK_JOB = 'schedule-family-missed-task-reminders';
+const NOTIFICATION_CAMPAIGN_JOB = 'process-notification-campaigns';
 const OUTBOX_OBSERVATION_INTERVAL_MS = 60_000;
 const OUTBOX_PENDING_LAG_WARNING_MS = 5 * 60_000;
-export const NOTIFICATION_REALTIME_CHANNEL = 'healthcare:notification-events';
 
 @Injectable()
 export class OutboxWorkerService
@@ -57,6 +63,8 @@ export class OutboxWorkerService
   private familyReminderDelivery?: DeliverFamilyReminder;
   private familyInvitationExpiry?: ExpireFamilyInvitations;
   private familyHealthSharingNotification?: FamilyHealthSharingNotificationService;
+  private notificationCampaigns?: NotificationCampaignsService;
+  private notificationPushDelivery?: DeliverNotificationPush;
   constructor(
     private readonly config: ConfigService,
     private readonly outbox: OutboxService,
@@ -103,6 +111,14 @@ export class OutboxWorkerService
       FamilyHealthSharingNotificationService,
       { strict: false },
     );
+    this.notificationCampaigns = this.moduleRef?.get(
+      NotificationCampaignsService,
+      { strict: false },
+    );
+    this.notificationPushDelivery = this.moduleRef?.get(
+      DeliverNotificationPush,
+      { strict: false },
+    );
     const connection = createNodeRedisClient(this.redis.client as never);
     const prefix = this.config.get<string>('OUTBOX_QUEUE_PREFIX') ?? 'bull';
     this.queue = new Queue(OUTBOX_QUEUE, { connection, prefix });
@@ -117,27 +133,29 @@ export class OutboxWorkerService
               : undefined
             : job.name === CARE_TASK_RECONCILIATION_JOB
               ? this.careTasks.reconcileInactiveEnrollmentTasks()
-            : job.name === CONSULTATION_STALE_RECOVERY_JOB
-              ? this.consultationRecoveryEnabled
-                ? this.staleConsultations.recover()
-                : undefined
-              : job.name === PAYMENT_RECONCILIATION_JOB
-                ? this.paymentReconciliationEnabled
-                  ? this.subscriptionGrants.reconcilePaidWithoutGrant()
+              : job.name === CONSULTATION_STALE_RECOVERY_JOB
+                ? this.consultationRecoveryEnabled
+                  ? this.staleConsultations.recover()
                   : undefined
-                : job.name === CARE_REPORT_EXPORT_CLEANUP_JOB
-                  ? this.careReportExports?.cleanupExpired()
-                  : job.name === FAMILY_INVITATION_EXPIRY_JOB
-                    ? this.familyInvitationExpiry?.execute()
-                    : job.name === FAMILY_WEEKLY_PROGRESS_JOB
-                      ? this.familyReminderScheduler?.scheduleWeeklyProgressReminders()
-                      : job.name === FAMILY_MISSED_TASK_JOB
-                        ? this.familyReminderScheduler?.scheduleMissedTaskReminders()
-                        : this.deliverEvent(
-                            String(job.data.eventId),
-                            job.attemptsMade,
-                            job.opts.attempts ?? 1,
-                          ),
+                : job.name === PAYMENT_RECONCILIATION_JOB
+                  ? this.paymentReconciliationEnabled
+                    ? this.subscriptionGrants.reconcilePaidWithoutGrant()
+                    : undefined
+                  : job.name === CARE_REPORT_EXPORT_CLEANUP_JOB
+                    ? this.careReportExports?.cleanupExpired()
+                    : job.name === FAMILY_INVITATION_EXPIRY_JOB
+                      ? this.familyInvitationExpiry?.execute()
+                      : job.name === FAMILY_WEEKLY_PROGRESS_JOB
+                        ? this.familyReminderScheduler?.scheduleWeeklyProgressReminders()
+                        : job.name === FAMILY_MISSED_TASK_JOB
+                          ? this.familyReminderScheduler?.scheduleMissedTaskReminders()
+                          : job.name === NOTIFICATION_CAMPAIGN_JOB
+                            ? this.notificationCampaigns?.processDueBatch()
+                            : this.deliverEvent(
+                                String(job.data.eventId),
+                                job.attemptsMade,
+                                job.opts.attempts ?? 1,
+                              ),
       { connection, prefix, concurrency: 4 },
     );
     await this.queue.upsertJobScheduler(
@@ -249,6 +267,19 @@ export class OutboxWorkerService
     } else {
       await this.queue.removeJobScheduler('family-missed-task-reminders');
     }
+    if (this.config.get<boolean>('NOTIFICATION_CAMPAIGNS_ENABLED') === true) {
+      await this.queue.upsertJobScheduler(
+        'notification-campaign-processing',
+        { every: 5_000 },
+        {
+          name: NOTIFICATION_CAMPAIGN_JOB,
+          data: {},
+          opts: { removeOnComplete: 100, removeOnFail: 100 },
+        },
+      );
+    } else {
+      await this.queue.removeJobScheduler('notification-campaign-processing');
+    }
   }
 
   private async dispatchOnce() {
@@ -355,6 +386,57 @@ export class OutboxWorkerService
         await this.authEmailDelivery.deliverOtp(
           payload.userId,
           payload.purpose,
+        );
+        await this.outbox.markDelivered(event._id);
+        return;
+      }
+      if (event.eventType === 'notification.campaign.command.v1') {
+        await this.outbox.markDelivered(event._id);
+        return;
+      }
+      if (event.eventType === 'notification.push.requested.v1') {
+        const payload = event.payload as {
+          notificationId?: string;
+          pushRequested?: boolean;
+        };
+        if (!payload.notificationId || !this.notificationPushDelivery)
+          throw new Error('INVALID_NOTIFICATION_PUSH_EVENT');
+        if (this.config.get<boolean>('NOTIFICATION_FCM_ENABLED') !== true) {
+          await this.outbox.deferUntil(
+            event._id,
+            new Date(Date.now() + 60_000),
+          );
+          return;
+        }
+        await this.notificationPushDelivery.execute(
+          payload.notificationId,
+          payload.pushRequested === true,
+        );
+        await this.outbox.markDelivered(event._id);
+        return;
+      }
+      if (event.eventType === 'auth.session.revoked.v1') {
+        const payload = event.payload as {
+          userId?: string;
+          sessionId?: string;
+        };
+        if (
+          !payload.userId ||
+          !/^[a-f\d]{24}$/i.test(payload.userId) ||
+          !payload.sessionId ||
+          !/^[a-f\d]{24}$/i.test(payload.sessionId)
+        ) {
+          throw new Error('INVALID_AUTH_SESSION_REVOCATION_EVENT');
+        }
+        const namespace = this.config.getOrThrow<string>('REDIS_NAMESPACE');
+        await this.redis.run(
+          this.redis.client.publish(
+            `${namespace}:auth:session-revoked:v1`,
+            JSON.stringify({
+              userId: payload.userId,
+              sessionId: payload.sessionId,
+            }),
+          ),
         );
         await this.outbox.markDelivered(event._id);
         return;
@@ -556,13 +638,17 @@ export class OutboxWorkerService
         if (
           await this.reminders.shouldNotify(payload.taskId, payload.patientId)
         ) {
-          await this.notifications.create(payload.patientId, {
+          await this.notifications.create({
             userId: payload.patientId,
-            type: NotificationType.INFO,
-            title: 'Nhắc nhiệm vụ theo dõi',
+            severity: NotificationSeverity.INFO,
+            category: NotificationCategory.PATIENT_TASK_REMINDER,
+            title: 'Monitoring task reminder',
             message:
-              'Bạn có nhiệm vụ theo dõi sức khỏe cần thực hiện. Hãy xem chi tiết trong ứng dụng.',
-            idempotencyKey: `care.task.reminder.${payload.taskId}`,
+              'You have a health monitoring task to complete. See the details in the app.',
+            uniqueKey: `care.task.reminder.${payload.taskId}`,
+            resourceType: 'care_task',
+            resourceId: payload.taskId,
+            pushRequested: true,
           });
         }
         await this.outbox.markDelivered(event._id);
@@ -594,13 +680,17 @@ export class OutboxWorkerService
             payload.patientId,
           ))
         ) {
-          await this.notifications.create(payload.patientId, {
+          await this.notifications.create({
             userId: payload.patientId,
-            type: NotificationType.INFO,
-            title: 'Nhắc nhiệm vụ theo dõi',
+            severity: NotificationSeverity.INFO,
+            category: NotificationCategory.PATIENT_TASK_REMINDER,
+            title: 'Monitoring task reminder',
             message:
-              'Bạn có một nhiệm vụ theo dõi sức khỏe chưa hoàn thành. Hãy xem chi tiết trong ứng dụng.',
-            idempotencyKey: `care.task.missed-reminder.${payload.taskId}`,
+              'You have an incomplete health monitoring task. See the details in the app.',
+            uniqueKey: `care.task.missed-reminder.${payload.taskId}`,
+            resourceType: 'care_task',
+            resourceId: payload.taskId,
+            pushRequested: true,
           });
         }
         await this.outbox.markDelivered(event._id);
@@ -626,10 +716,15 @@ export class OutboxWorkerService
         const template = renderCareAlertNotification({
           severity: payload.severity,
         });
-        await this.notifications.create(payload.patientId, {
+        await this.notifications.create({
           userId: payload.patientId,
-          ...template,
-          idempotencyKey:
+          severity: template.severity,
+          category: NotificationCategory.CARE_ALERT,
+          title: template.title,
+          message: template.message,
+          resourceType: 'care_alert',
+          resourceId: payload.alertId,
+          uniqueKey:
             event.eventType === 'care.alert.escalated'
               ? `care.alert.notification.${payload.alertId}.${payload.evaluationId}`
               : `care.alert.notification.${payload.alertId}`,
@@ -655,40 +750,46 @@ export class OutboxWorkerService
         const message =
           event.eventType === 'consultation.on-demand-timeout-warning'
             ? {
-                type: NotificationType.WARNING,
-                title: 'Lịch tư vấn sắp tự hủy',
+                severity: NotificationSeverity.WARNING,
+                title: 'Consultation may be cancelled',
                 message:
-                  'Lịch tư vấn đang chờ sẽ tự hủy nếu không bắt đầu kịp thời.',
+                  'The waiting consultation will be cancelled automatically if it does not start in time.',
               }
             : event.eventType === 'consultation.on-demand-timeout-extended'
               ? {
-                  type: NotificationType.WARNING,
-                  title: 'Lịch tư vấn được gia hạn chờ',
+                  severity: NotificationSeverity.WARNING,
+                  title: 'Consultation waiting time extended',
                   message:
-                    'Hệ thống ghi nhận kết nối phòng chờ và gia hạn một lần.',
+                    'A waiting room connection was detected and the waiting time was extended once.',
                 }
               : event.eventType === 'consultation.on-demand-timeout-cancelled'
                 ? {
-                    type: NotificationType.INFO,
-                    title: 'Lịch tư vấn đã tự hủy',
+                    severity: NotificationSeverity.INFO,
+                    title: 'Consultation cancelled automatically',
                     message:
-                      'Lịch tư vấn chưa bắt đầu đã được hệ thống tự hủy; lượt giữ đã được hoàn lại nếu có.',
+                      'The consultation was cancelled because it did not start; any reserved usage was returned.',
                   }
                 : {
-                    type: NotificationType.WARNING,
-                    title: 'Cần rà soát lịch tư vấn',
+                    severity: NotificationSeverity.WARNING,
+                    title: 'Consultation review needed',
                     message:
-                      'Lịch hẹn đã quá 24 giờ nhưng chưa kết thúc. Vui lòng rà soát.',
+                      'The appointment is over 24 hours old and has not ended. Please review it.',
                   };
         const recipients =
           event.eventType === 'consultation.scheduled-stale-review'
             ? [payload.doctorId]
             : [payload.patientId, payload.doctorId];
         for (const userId of recipients)
-          await this.notifications.create(userId, {
+          await this.notifications.create({
             userId,
-            ...message,
-            idempotencyKey: `${event.eventType}.${payload.consultationId}.${userId}`,
+            severity: message.severity,
+            category: NotificationCategory.CONSULTATION_UPDATE,
+            title: message.title,
+            message: message.message,
+            resourceType: 'consultation',
+            resourceId: payload.consultationId,
+            uniqueKey: `${event.eventType}.${payload.consultationId}.${userId}`,
+            pushRequested: true,
           });
         await this.outbox.markDelivered(event._id);
         return;
@@ -703,10 +804,36 @@ export class OutboxWorkerService
         ].includes(event.eventType)
       )
         throw new Error(`Unsupported outbox event: ${event.eventType}`);
+      const realtimePayload = event.payload as {
+        userId?: string;
+        notificationId?: string;
+        action?: string;
+        category?: string;
+      };
+      if (!realtimePayload.userId || !realtimePayload.action) {
+        if (
+          event.eventType === 'notification.created' ||
+          event.eventType === 'notification.realtime'
+        )
+          throw new Error('INVALID_NOTIFICATION_REALTIME_EVENT');
+      }
       await this.redis.run(
         this.redis.client.publish(
           NOTIFICATION_REALTIME_CHANNEL,
-          JSON.stringify({ eventId: String(event._id), ...event.payload }),
+          JSON.stringify({
+            eventId: String(event._id),
+            eventType: event.eventType,
+            userId: realtimePayload.userId,
+            ...(realtimePayload.notificationId
+              ? { notificationId: realtimePayload.notificationId }
+              : {}),
+            ...(realtimePayload.action
+              ? { action: realtimePayload.action }
+              : {}),
+            ...(realtimePayload.category
+              ? { category: realtimePayload.category }
+              : {}),
+          }),
         ),
       );
       await this.outbox.markDelivered(event._id);

@@ -43,10 +43,15 @@ import { ConsultationQueueService } from './application/services/consultations/c
 import { DoctorQueueController } from './presentation/controllers/consultations/doctor-queue.controller';
 import { CARE_TASK_CONSULTATION_PORT } from './application/ports/care-task-consultation.port';
 import { CareTaskConsultationLinkService } from './application/services/consultations/care-task-consultation-link.service';
+import { ConsultationCallService } from './application/services/consultations/consultation-call.service';
+import { CONSULTATION_CALL_SIGNALING } from './application/ports/consultation-call-signaling.port';
+import { RedisConsultationCallSignalingAdapter } from './infrastructure/redis-consultation-call-signaling.adapter';
+import { AuthenticationModule } from '../authentication/authentication.module';
 
 @Module({
   imports: [
     UsersModule,
+    AuthenticationModule,
     NotificationsModule,
     FilesModule,
     PresenceModule,
@@ -85,6 +90,12 @@ import { CareTaskConsultationLinkService } from './application/services/consulta
     ScheduledBookingService,
     ConsultationQueueService,
     CareTaskConsultationLinkService,
+    ConsultationCallService,
+    RedisConsultationCallSignalingAdapter,
+    {
+      provide: CONSULTATION_CALL_SIGNALING,
+      useExisting: RedisConsultationCallSignalingAdapter,
+    },
     {
       provide: CARE_REPORT_PORT,
       useExisting: ConsultationsService,

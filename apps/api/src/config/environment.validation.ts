@@ -191,6 +191,23 @@ export function validateEnvironment(
   ).trim();
   const googleMapsPlacesEnabled = boolean(config, 'GOOGLE_MAPS_PLACES_ENABLED', false);
   const googleMapsApiKey = stringValue(config, 'GOOGLE_MAPS_API_KEY', '').trim();
+  const notificationFcmEnabled = boolean(config, 'NOTIFICATION_FCM_ENABLED', false);
+  const pushTokenKey = stringValue(config, 'PUSH_TOKEN_ENCRYPTION_KEY', '');
+  const previousPushTokenKey = stringValue(config, 'PUSH_TOKEN_PREVIOUS_ENCRYPTION_KEY', '');
+  if (previousPushTokenKey && !/^[a-f\d]{64}$/i.test(previousPushTokenKey))
+    throw new Error('PUSH_TOKEN_PREVIOUS_ENCRYPTION_KEY requires 32 bytes encoded as hex');
+  if (notificationFcmEnabled && !/^[a-f\d]{64}$/i.test(pushTokenKey))
+    throw new Error('PUSH_TOKEN_ENCRYPTION_KEY requires 32 bytes encoded as hex when FCM is enabled');
+  const fcmProjectId = stringValue(config, 'FCM_PROJECT_ID', '').trim();
+  if (notificationFcmEnabled && !fcmProjectId) {
+    throw new Error('FCM_PROJECT_ID is required when NOTIFICATION_FCM_ENABLED is true');
+  }
+  const rtcEnabled = boolean(config, 'RTC_ENABLED', false);
+  const rtcTurnUrls = stringValue(config, 'RTC_TURN_URLS', '').trim();
+  const rtcTurnSecret = stringValue(config, 'RTC_TURN_SHARED_SECRET', '');
+  if (rtcEnabled && (!rtcTurnUrls || rtcTurnSecret.trim().length < 32)) {
+    throw new Error('RTC_TURN_URLS and a 32-character RTC_TURN_SHARED_SECRET are required when RTC_ENABLED is true');
+  }
   if (googleMapsPlacesEnabled && !googleMapsApiKey) {
     throw new Error('GOOGLE_MAPS_API_KEY is required when GOOGLE_MAPS_PLACES_ENABLED=true');
   }
@@ -371,6 +388,13 @@ export function validateEnvironment(
       15,
       600,
     ),
+    NOTIFICATION_CAMPAIGNS_ENABLED: boolean(config, 'NOTIFICATION_CAMPAIGNS_ENABLED', false),
+    NOTIFICATION_FCM_ENABLED: notificationFcmEnabled,
+    FCM_PROJECT_ID: fcmProjectId,
+    RTC_ENABLED: rtcEnabled,
+    RTC_TURN_URLS: rtcTurnUrls,
+    RTC_TURN_SHARED_SECRET: rtcTurnSecret,
+    RTC_TURN_CREDENTIAL_TTL_SECONDS: integer(config, 'RTC_TURN_CREDENTIAL_TTL_SECONDS', 300, 60, 1800),
     MONGO_SERVER_SELECTION_TIMEOUT_MS: integer(
       config,
       'MONGO_SERVER_SELECTION_TIMEOUT_MS',

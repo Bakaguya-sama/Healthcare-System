@@ -36,6 +36,8 @@ import { MongooseGooglePatientAccountRepository } from './infrastructure/adapter
 import { GOOGLE_PATIENT_ACCOUNT_REPOSITORY } from './application/ports/google-patient-account.repository.port';
 import { GOOGLE_OAUTH_AVAILABILITY_PORT } from './application/ports/google-oauth-availability.port';
 import { ConfigGoogleOAuthAvailabilityAdapter } from './infrastructure/adapters/config-google-oauth-availability.adapter';
+import { MongooseAuthSessionAccessAdapter } from './infrastructure/adapters/mongoose-auth-session-access.adapter';
+import { AUTH_SESSION_ACCESS } from './application/ports/auth-session-access.port';
 
 @Global()
 @Module({
@@ -64,6 +66,11 @@ import { ConfigGoogleOAuthAvailabilityAdapter } from './infrastructure/adapters/
   controllers: [AuthController],
   providers: [
     AuthService,
+    MongooseAuthSessionAccessAdapter,
+    {
+      provide: AUTH_SESSION_ACCESS,
+      useExisting: MongooseAuthSessionAccessAdapter,
+    },
     GoogleOAuthEnabledGuard,
     OtpService,
     GoogleMobileOAuthService,
@@ -99,6 +106,7 @@ import { ConfigGoogleOAuthAvailabilityAdapter } from './infrastructure/adapters/
     OtpService,
     GoogleMobileOAuthService,
     GoogleAccountEmailBackfillService,
+    AUTH_SESSION_ACCESS,
   ],
 })
 export class AuthenticationModule {}

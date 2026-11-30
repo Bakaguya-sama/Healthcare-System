@@ -1,3 +1,5 @@
+import { USER_DEVICE_INDEXES } from './migrations/202611301000-e4-user-devices';
+import { USER_DEVICE_SESSION_VALIDATOR } from './migrations/202611301100-e4-device-session-family';
 import type { Db, Document } from 'mongodb';
 import { RF2D_QUERY_INDEXES } from './migrations/202609162200-rf2d-query-indexes';
 import {
@@ -9,10 +11,13 @@ import {
   CC001A_INDEXES,
 } from './migrations/202609291000-cc001a-care-catalog';
 import {
-  NOTIFICATION_CAMPAIGN_RECIPIENT_INDEXES,
-  NOTIFICATION_CAMPAIGN_RECIPIENT_VALIDATOR,
   RETIRED_AI_CONVERSATION_INDEX_NAMES,
 } from './migrations/202609291200-schema-simplification';
+import {
+  E4_NOTIFICATION_INDEXES,
+  NOTIFICATION_CAMPAIGN_VALIDATOR,
+} from './migrations/202611271100-e4-notification-campaign-fcm';
+import { NOTIFICATION_INBOX_READ_STATE_VALIDATOR } from './migrations/202611271120-e4-notification-read-state-validator';
 import {
   CARE_TASK_COMMAND_IDEMPOTENCY_VALIDATOR,
   CARE_TASK_READ_RESPONSE_INDEXES,
@@ -187,10 +192,9 @@ export const EXPECTED_DATABASE_COLLECTIONS = [
     name: 'carecommandidempotencies',
     validator: CARE_TASK_COMMAND_IDEMPOTENCY_VALIDATOR,
   },
-  {
-    name: 'notificationcampaignrecipients',
-    validator: NOTIFICATION_CAMPAIGN_RECIPIENT_VALIDATOR,
-  },
+  { name: 'notifications', validator: NOTIFICATION_INBOX_READ_STATE_VALIDATOR },
+  { name: 'notificationcampaigns', validator: NOTIFICATION_CAMPAIGN_VALIDATOR },
+  { name: 'userdevices', validator: USER_DEVICE_SESSION_VALIDATOR },
   CARE_TASK_POLICY_V1_CARE_TASK_COLLECTION,
   CARE_TASK_POLICY_V1_HEALTH_EVALUATION_COLLECTION,
   CARE_TASK_POLICY_V1_CONTENT_COLLECTION,
@@ -406,7 +410,6 @@ export const MANAGED_DATABASE_INDEXES = [
     name: 'userId_1_lastMessageAt_-1__id_-1',
     key: { userId: 1, lastMessageAt: -1, _id: -1 },
   },
-  ...NOTIFICATION_CAMPAIGN_RECIPIENT_INDEXES,
   {
     collection: 'aiconversations',
     name: 'userId_1_archivedAt_1_createdAt_-1__id_-1',
@@ -438,13 +441,8 @@ export const MANAGED_DATABASE_INDEXES = [
     name: 'status_1_lockExpiresAt_1__id_1',
     key: { status: 1, lockExpiresAt: 1, _id: 1 },
   },
-  {
-    collection: 'notifications',
-    name: 'idempotencyKey_unique',
-    key: { idempotencyKey: 1 },
-    unique: true,
-    sparse: true,
-  },
+  ...E4_NOTIFICATION_INDEXES.filter((index) => index.collection !== 'devicetokens'),
+  ...USER_DEVICE_INDEXES,
   ...CC000_FOUNDATION_INDEXES,
   ...CC001A_INDEXES,
   ...CC002_CARE_TASK_INDEXES,

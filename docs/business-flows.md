@@ -572,3 +572,90 @@ Tạo draft thủ công hoặc từ Google
 
 AI-assisted facility search được hoãn sau E3; không gọi LLM để chọn bệnh, specialty,
 vị trí hoặc xếp hạng chất lượng cơ sở.
+## Delivery channels E4 — NTF-01 và RTC-01 runtime
+
+### Campaign và inbox
+
+1. `super_admin` tạo campaign draft với audience allowlist (`individual`,
+   `segment` theo Patient/Doctor hoặc `all`), severity, nội dung và lựa chọn
+   push. Không nhận Mongo query, plan, khu vực hoặc Care Program filter.
+2. Command có Idempotency-Key, optimistic `revision`, AuditLog và receipt
+   OutboxEvent trong cùng transaction. Chỉ draft được sửa; schedule đóng băng
+   nội dung, filter và push lựa chọn. Chỉ draft/scheduled được hủy.
+3. Worker chuyển `scheduled → processing`, ghi `startedAt` và biên audience
+   theo cặp `(createdAt,userId)`. Account có `createdAt >= startedAt` nằm ngoài
+   audience; tie-break trong từng trang là `createdAt,_id`. Đây là cutoff theo
+   timestamp tạo account của hệ thống, không phải snapshot vật lý của mọi
+   eligibility field.
+4. Worker đọc 100 user mỗi batch, tối đa 10 campaign mỗi tick. Mỗi batch kiểm
+   tra account active/role lại, tạo Notification + `notification.created` và,
+   nếu campaign chọn push, `notification.push.requested.v1`; cập nhật cursor,
+   totalRecipients và stats trong cùng transaction. Unique key
+   `campaign:{campaignId}:user:{userId}` chống trùng khi retry.
+5. Cursor/stats commit cùng inbox/outbox. Lỗi transaction khiến cả batch rollback;
+   worker thử lại theo backoff tới 8 lần tại cùng cursor, sau đó campaign thành
+   `failed` với reason code. Kill switch ngưng batch kế tiếp và giữ cursor để
+   resume khi bật lại. `totalRecipients` là số đã đi qua cursor, không phải dự
+   báo số người chắc chắn nhận; `processed` là inbox tạo thành công. Không có
+   recipient-specific failure trong transaction atomic nên lỗi hạ tầng batch
+   không bị tính giả thành nhiều người nhận thất bại.
+6. Producer nghiệp vụ và campaign cùng ghi inbox. API REST chỉ trả bản ghi của
+   owner. Realtime `notifications.v1` là hint chứa notification ID; client tải
+   nội dung qua REST. Không còn API công khai để user chỉ định người nhận và tự
+   tạo notification.
+
+### Device opt-in và FCM
+
+- User đăng ký FCM token qua API owner-scoped; `DeviceTokens.token` unique,
+  `select:false`, không trả về hoặc log. Token mới cùng thiết bị được chuyển
+  sang account đăng nhập hiện tại. Logout/tắt push/OS permission/token rotation
+  phải đồng bộ từ client bằng DELETE hoặc POST cập nhật.
+- FCM chỉ được gọi cho category `appointment`, `consultation_update`,
+  `patient_task_reminder`, `campaign`; campaign còn cần `pushEnabled=true`.
+  Family Companion, Care Alert và HealthMetric thông thường giữ in-app.
+- Firebase chỉ nhận banner chung không nhạy cảm (`HealthcareApp` / “Bạn có
+  thông báo mới. Mở ứng dụng để xem.”) và pointer
+  `{ notificationId, route: "inbox" }`; không gửi nội dung inbox, metric, Care
+  Alert, chat, OTP, hồ sơ hoặc provider secret. Client tải inbox sau khi xác
+  thực. Provider `accepted` chỉ
+  nghĩa request được FCM nhận; không chứng minh đã hiển thị/đọc.
+- Outbox retry/backoff; invalid token bị xóa bằng conditional owner/token
+  check. Nhiều thiết bị có kết quả `accepted|partial|failed|skipped`; các device
+  đã accepted không bị gửi lại ở retry. FCM kill switch độc lập; event giữ lại
+  tới khi được xử lý, không làm mất inbox hoặc chặn realtime.
+
+| Producer | Category | Push trong pilot |
+| --- | --- | --- |
+| Patient CareTask reminder | `patient_task_reminder` | Có, nếu account/device còn hợp lệ và flag bật |
+| Consultation request/update/recovery | `consultation_update` | Có, nếu account/device còn hợp lệ và flag bật |
+| Family Companion reminder/permission update | `family_companion` | Chỉ in-app |
+| Care Alert | `care_alert` | Chỉ in-app |
+| HealthMetric alert | `health_metric` | Chỉ in-app |
+| Notification campaign | `campaign` | Chỉ khi Admin bật `pushEnabled` và device đã opt-in |
+| Billing/payment | Chưa có inbox producer runtime | Không gửi push |
+| OTP/email verification | Thuộc Authentication | Không đi qua Notifications/FCM |
+
+### WebRTC foreground 1:1
+
+1. Patient và Doctor chỉ gọi trong consultation đã được chấp nhận với
+   `sessionStatus=in_consultation`, hoặc reconnect từ `interrupted` khi
+   `requestStatus` vẫn accepted. Quyền gọi không suy ra từ quyền đọc chat.
+2. Client lấy ICE/TURN credentials ngắn hạn qua REST. Khi socket gửi join,
+   heartbeat, offer/answer/ICE, leave/end, backend kiểm tra lại consultation
+   participant, account active, session `sid` chưa revoke và feature flag.
+   Server suy ra peer/room; payload không thể yêu cầu route tới user/room tùy ý.
+3. Redis lease cho phép một socket device mỗi user/call, có TTL/heartbeat,
+   Redis Pub/Sub định tuyến signal qua nhiều API instance và rate-limit tín hiệu.
+   Session revoke phát outbox event, rồi từng instance đóng socket tương ứng.
+4. SDP/ICE chỉ được relay tạm, không persist/log. Media đi P2P hoặc TURN; không
+   ghi hình, không có incoming background call. Khi permission bị revoke, server
+   ngừng signal tiếp theo; media P2P đã kết nối có thể tồn tại tới khi client
+   nhận end/heartbeat kế tiếp hoặc mạng tự dừng — không có distributed media
+   teardown barrier.
+
+**Trạng thái vận hành:** local Mongo replica set/Redis và test synthetic kiểm
+tra được command, transaction, audience cursor, outbox retry, authorization,
+Redis multi-adapter. Chưa có Firebase credential/device smoke, TURN relay thật
+với hai client hoặc staging deployment; không đánh dấu NTF-01/RTC-01 release
+exit gate hoàn tất cho tới khi owner chạy các smoke này và consumer FE/mobile
+xác nhận loading/error/reconnect/opt-in.

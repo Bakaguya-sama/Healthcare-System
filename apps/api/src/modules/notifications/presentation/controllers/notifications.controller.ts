@@ -1,7 +1,6 @@
 import {
   Controller,
   Get,
-  Post,
   Patch,
   Delete,
   Body,
@@ -12,37 +11,16 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { NotificationsService } from '../../application/services/notifications.service';
 import {
-  CreateNotificationDto,
   UpdateNotificationDto,
   QueryNotificationDto,
 } from '../dto/create-notification.dto';
 import { JwtAuthGuard } from '../../../../core/guards/jwt-auth.guard';
-import { RolesGuard } from '../../../../core/guards/roles.guard';
 import { CurrentUser } from '../../../../core/decorators/current-user.decorator';
-import { Roles } from '../../../../core/decorators/roles.decorator';
-import { UserRole } from '../../../../core/domain/user.enums';
 
 @ApiTags('notifications')
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
-
-  /**
-   * 📝 POST /notifications
-   * Tạo thông báo mới
-   */
-  @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Tạo thông báo mới' })
-  async create(
-    @CurrentUser('sub') userId: string,
-    @Body() dto: CreateNotificationDto,
-  ) {
-    const result = await this.notificationsService.create(userId, dto);
-
-    return result;
-  }
 
   /**
    * 📬 GET /notifications

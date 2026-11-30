@@ -1,3 +1,7 @@
 export { NotificationsGateway } from './presentation/gateways/notifications.gateway';
 export { NotificationsService } from './application/services/notifications.service';
-export { NotificationType } from './domain/entities/notification.entity';
+export {
+  NotificationSeverity,
+  NotificationCategory,
+  PushDeliveryStatus,
+} from './domain/entities/notification.entity';

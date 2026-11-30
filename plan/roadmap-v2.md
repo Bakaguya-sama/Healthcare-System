@@ -625,14 +625,45 @@ mục này chưa có.
 
 | Slice  | Nội dung                                                           | Exit gate chính                                                         |
 | ------ | ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| NTF-01 | Notification campaign/FCM, audience snapshot, batch/outbox, opt-in | Không fan-out trong HTTP; retry/dead-letter/idempotency/privacy tests   |
+| NTF-01 | Campaign in-app, audience theo batch/cursor, FCM và opt-in theo thiết bị | Worker resume/retry không trùng inbox hoặc số đếm; FCM smoke trên thiết bị |
 | RTC-01 | WebRTC foreground call, TURN và multi-instance realtime adapter    | Room/signaling authorize server-side; reconnect/load/failure evidence   |
 | MOB-01 | Mobile Patient/Doctor critical flow                                | Contract pin, security/privacy và critical E2E; không có Admin mobile   |
 | DEL-01 | Web Patient/Doctor/Admin và Payment Return consumer                | Generated client/contract tests và full Web E2E tại frontend repository |
 
-**Trình tự thực hiện:** ưu tiên DEL-01 để consumer xác minh P0 contract; sau đó
-NTF-01 (in-app campaign trước, FCM sau), RTC-01 và MOB-01 chỉ khi có owner/thiết bị/
-hạ tầng test. Không đưa push/call vào critical safety workflow nếu provider lỗi.
+**Phạm vi đợt đã duyệt:** NTF-01 và RTC-01. Triển khai campaign in-app trước,
+sau đó đăng ký thiết bị và FCM. WebRTC foreground có thể triển khai song song
+sau khi chốt quyền theo lifecycle Consultation. DEL-01 và MOB-01 vẫn ở backlog
+E4; kiểm thử consumer push/call vẫn thuộc exit gate của hai slice đã nhận.
+
+**Quyết định E4:** audience được đánh giá theo batch trong ranh giới tập user
+cố định khi bắt đầu. Không dùng bảng recipient. Chỉ super_admin quản lý campaign
+và chỉ hủy ở draft/scheduled. Inbox dùng chung cho campaign và thông báo hệ
+thống; FCM áp dụng theo category và opt-in từng thiết bị. Email delivery để sau.
+Đổi trực tiếp contract notification trong môi trường dữ liệu test. Chi tiết
+quyết định và tiêu chí nghiệm thu nằm trong
+[prompt triển khai E4](../docs/e4-implementation-prompt.md).
+
+**Trạng thái cập nhật 27/11/2026:** đã triển khai backend core cho NTF-01 và
+RTC-01 trong source; chưa đóng exit gate vận hành. Local Mongo replica-set,
+Redis và synthetic HTTP/integration tests không thay thế FCM device smoke, TURN
+relay smoke, staging hoặc FE/mobile consumer validation. NTF-01 và RTC-01 được
+theo dõi riêng. DEL-01 và MOB-01 giữ nguyên backlog/trạng thái độc lập; E4 tổng
+thể chưa hoàn tất.
+
+**Gate còn mở riêng theo slice:**
+
+| Slice | Đã có trong source | Bằng chứng cần thêm trước khi đánh dấu hoàn tất |
+| ----- | ------------------ | ----------------------------------------------- |
+| NTF-01 | Campaign lifecycle/worker, audience cursor, owner-scoped inbox/device API, outbox FCM adapter, retry/invalid-token handling, campaign authorization và migration | Staging deploy/worker smoke; FCM credential trong secret manager; thiết bị test đã opt-in để xác nhận accepted/invalid/retry/opt-out/account switch; FE consumer validation cho empty/error/forbidden/push deep-link; rollback/kill-switch rehearsal |
+| RTC-01 | Consultation call policy, REST ICE/TURN config, versioned Socket.IO signaling, Redis multi-instance lease/pubsub, active-session authorization và revoke propagation | TURN server/secret staging; hai client thật qua TURN relay; reconnect/disconnect/session revoke/consultation end; FE/mobile camera/microphone lifecycle và permission validation; tải/failure smoke trên staging |
+
+**Implementation boundary:** campaign audience cutoff dùng `startedAt` và chỉ
+xét `createdAt < startedAt`; `(createdAt,_id)` giúp keyset pagination ổn định.
+Cutoff dựa vào timestamp tạo do API instance ghi, nên đồng bộ đồng hồ của các
+instance là điều kiện vận hành. Stats là số đã commit tới cursor, không phải
+audience snapshot dự báo. FCM event lỗi không xóa inbox; accepted là xác nhận
+provider nhận request. RTC revoke chặn signal tiếp theo nhưng không thể ép dừng
+media P2P đã thiết lập trước khi client nhận chỉ thị teardown.
 
 ### E5 — Clinical và moderation P1
 

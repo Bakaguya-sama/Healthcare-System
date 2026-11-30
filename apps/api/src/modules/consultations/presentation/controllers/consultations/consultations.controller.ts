@@ -38,6 +38,7 @@ import {
 import { ScheduledBookingService } from '../../../application/services/consultations/scheduled-booking.service';
 import { ScheduledConsultationResponseDto } from '../../dto/booking-response.dto';
 import { ConsultationQueueService } from '../../../application/services/consultations/consultation-queue.service';
+import { ConsultationCallService } from '../../../application/services/consultations/consultation-call.service';
 import {
   CheckInResponseDto,
   PatientQueueResponseDto,
@@ -54,6 +55,7 @@ export class ConsultationsController {
     private readonly gateway: ConsultationsGateway,
     private readonly scheduledBookings: ScheduledBookingService,
     private readonly queue: ConsultationQueueService,
+    private readonly calls: ConsultationCallService,
   ) {}
 
   @Post('scheduled')
@@ -113,6 +115,18 @@ export class ConsultationsController {
     @Query('days') days = 7,
   ) {
     return this.consultations.getUpcoming(userId, role, Number(days));
+  }
+
+  @Get(':id/call/ice-servers')
+  @ApiOkResponse({
+    description: 'TURN credentials ngắn hạn cho participant đang hoạt động',
+  })
+  getCallIceServers(
+    @CurrentUser('sub') userId: string,
+    @CurrentUser('sid') sessionId: string,
+    @Param('id') consultationId: string,
+  ) {
+    return this.calls.getIceServers(consultationId, userId, sessionId);
   }
 
   @Post(':id/check-in')

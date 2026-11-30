@@ -1002,14 +1002,22 @@ interface PaymentRefundDto {
 
 Frontend không nhận `gatewayPayload`, `gatewayRequest`, `gatewayResponse`, `lastError` nội bộ hoặc provider secret.
 
-### 4.6 Notification và moderation
+### 4.6 Notification và moderation — E4 runtime
+
+Inbox dùng chung cho producer nghiệp vụ và campaign. Producer tạo inbox cùng
+outbox; channel delivery chạy sau commit. `category` do server gán,
+`severity` là mức hiển thị, còn `data` chỉ chứa projection allowlist. API inbox
+owner-scoped không nhận lệnh tạo notification tùy ý từ client.
 
 ```ts
 interface NotificationDto {
-  id: Id;
+  _id: Id;
+  userId: Id;
+  campaignId?: Id | null;
   title: string;
   message: string;
-  type: "info" | "success" | "warning" | "critical";
+  severity: "info" | "success" | "warning" | "critical";
+  category: "appointment" | "consultation_update" | "patient_task_reminder" | "campaign" | "family_companion" | "care_alert" | "health_metric" | "system";
   resourceType?:
     | "consultation"
     | "patientCareProgram"
@@ -1024,20 +1032,44 @@ interface NotificationDto {
     | "violation";
   resourceId?: Id;
   data?: Record<string, unknown>;
+  delivery?: { push?: { status: "not_requested" | "pending" | "accepted" | "partial" | "failed" | "skipped"; attemptedAt?: IsoDateTime; acceptedAt?: IsoDateTime; errorCode?: string } };
   isRead: boolean;
-  readAt?: IsoDateTime;
+  readAt?: IsoDateTime | null;
   createdAt: IsoDateTime;
+  updatedAt: IsoDateTime;
 }
 
-interface NotificationCampaignRecipientDto {
+interface NotificationCampaignDto {
   id: Id;
-  campaignId: Id;
-  userId: Id;
-  status: "pending" | "materialized" | "failed" | "skipped";
-  notificationId?: Id;
-  selectedAt: IsoDateTime;
-  processedAt?: IsoDateTime;
-  failureCode?: string;
+  title: string;
+  message: string;
+  severity: "info" | "success" | "warning" | "critical";
+  targetType: "individual" | "segment" | "all";
+  targetFilter: { userIds?: Id[]; roles?: ("patient" | "doctor")[] };
+  pushEnabled: boolean;
+  status: "draft" | "scheduled" | "processing" | "completed" | "failed" | "cancelled";
+  scheduledAt?: IsoDateTime | null;
+  startedAt?: IsoDateTime | null;
+  completedAt?: IsoDateTime | null;
+  totalRecipients: number;
+  stats: { processed: number; failed: number };
+  failureReasonCode?: string | null;
+  revision: number;
+  createdBy: Id;
+  createdAt: IsoDateTime;
+  updatedAt: IsoDateTime;
+}
+
+interface NotificationDeviceDto {
+  id: Id;
+  platform: "ios" | "android" | "web";
+  lastSeenAt: IsoDateTime;
+}
+
+interface ConsultationCallIceServersDto {
+  consultationId: Id;
+  iceServers: Array<{ urls: string[]; username: string; credential: string }>;
+  expiresAt: IsoDateTime;
 }
 
 interface ViolationReportDto {
@@ -1163,8 +1195,8 @@ interface AdminDashboardDto {
 | USER-02  | `PATCH /users/me`                         | Authenticated              | profile JSON/multipart                  | `UserDto`                                           | Current/normalize                                                       |
 | USER-03  | `POST /files`                             | Authenticated              | multipart + purpose                     | `FileDto`                                           | Target P0                                                               |
 | USER-04  | `DELETE /files/:publicId`                 | Owner/Admin                | purpose                                 | `204`                                               | Target P0                                                               |
-| USER-05  | `POST /devices`                           | Authenticated              | push token/platform/appVersion          | device DTO                                          | Target P1                                                               |
-| USER-06  | `DELETE /devices/:id`                     | Owner                      | none                                    | `204`                                               | Target P1                                                               |
+| USER-05  | `POST /notifications/devices`             | Active Patient/Doctor      | FCM token + platform                    | `{ id, platform, lastSeenAt }`                       | E4 runtime; owner-scoped; token write-only; canonical detail DEV-01     |
+| USER-06  | `DELETE /notifications/devices/:id`        | Owner                      | device ID                               | delete acknowledgement                              | E4 runtime; owner-scoped; canonical detail DEV-03                       |
 | USER-07  | `POST /users/me/data-exports`             | Authenticated              | format, included domains + idempotency  | export job/status                                   | Target P0; dữ liệu của chính user                                       |
 | USER-08  | `POST /users/me/deletion-requests`        | Authenticated              | password/re-auth, reason? + idempotency | deletion request/status                             | Target P0; retention/audit policy                                       |
 | USER-09  | `GET /users/me/data-exports/:id`          | Owner                      | none                                    | export status + short-lived download URL when ready | Target P0                                                               |
@@ -1455,10 +1487,22 @@ outbox, or audit data. A corrupt immutable snapshot fails closed with
 
 | ID      | Method + path                                          | Role             | Request/query                                                   | Response                                           | Status                                                  |
 | ------- | ------------------------------------------------------ | ---------------- | --------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------- |
-| NOTI-01 | `GET /notifications`                                   | Authenticated    | unread/page                                                     | notification page                                  | Current/normalize                                       |
-| NOTI-02 | `PATCH /notifications/:id/read`                        | Owner            | none                                                            | notification                                       | Target P0; normalize current PATCH                      |
-| NOTI-03 | `PATCH /notifications/read-all`                        | Owner            | none                                                            | `{ updatedCount }`                                 | Target P0                                               |
-| NOTI-04 | `DELETE /notifications/:id`                            | Owner            | none                                                            | `204`                                              | Current                                                 |
+| NOTI-01 | `GET /notifications`                                   | Owner            | severity/unread/page/cursor                                     | owner-scoped notification page                      | E4 runtime                                             |
+| NOTI-02 | `GET /notifications/:id`                               | Owner            | none; detail read also marks as read                            | owner-scoped notification                          | E4 runtime                                             |
+| NOTI-03 | `PATCH /notifications/:id`                             | Owner            | `{ read: boolean }`                                             | owner-scoped notification                          | E4 runtime                                             |
+| NOTI-04 | `PATCH /notifications/mark-all-as-read`                | Owner            | none                                                            | `{ modifiedCount }`                                 | E4 runtime                                             |
+| NOTI-05 | `GET /notifications/unread/count`                      | Owner            | none                                                            | `{ unreadCount }`                                   | E4 runtime                                             |
+| NOTI-06 | `DELETE /notifications/:id`                            | Owner            | none                                                            | delete acknowledgement                              | E4 runtime                                             |
+| DEV-01  | `POST /notifications/devices`                          | Owner active Patient/Doctor | FCM token + platform; token write-only              | `{ id, platform, lastSeenAt }`                       | E4 runtime; no token response                          |
+| DEV-02  | `GET /notifications/devices`                           | Owner            | none                                                            | owner device list without tokens                     | E4 runtime                                             |
+| DEV-03  | `DELETE /notifications/devices/:id`                    | Owner            | device ID                                                       | delete acknowledgement                              | E4 runtime                                             |
+| CAMP-01 | `POST /admin/notification-campaigns`                    | `super_admin`    | allowlisted campaign + Idempotency-Key                          | campaign draft                                      | E4 runtime                                             |
+| CAMP-02 | `PATCH /admin/notification-campaigns/:id`               | `super_admin`    | draft fields, expectedRevision + Idempotency-Key                | updated campaign                                    | E4 runtime; draft only                                 |
+| CAMP-03 | `POST /admin/notification-campaigns/:id/schedule`       | `super_admin`    | scheduledAt, expectedRevision + Idempotency-Key                 | scheduled campaign                                  | E4 runtime                                             |
+| CAMP-04 | `POST /admin/notification-campaigns/:id/cancel`         | `super_admin`    | expectedRevision + Idempotency-Key                               | cancelled campaign                                  | E4 runtime; draft/scheduled only                       |
+| CAMP-05 | `GET /admin/notification-campaigns`                     | `super_admin`    | optional status                                                  | campaign page, max 100                              | E4 runtime                                             |
+| CAMP-06 | `GET /admin/notification-campaigns/:id`                 | `super_admin`    | campaign ID                                                      | safe campaign progress projection                   | E4 runtime                                             |
+| RTC-01  | `GET /consultations/:id/call/ice-servers`                | Consultation participant | consultation ID + active JWT session                  | short-lived ICE/TURN credentials                     | E4 runtime; TURN provider smoke pending                |
 | MOD-01  | `POST /violations`                                     | Authenticated    | type/reason/source/evidence                                     | report                                             | Current/normalize                                       |
 | MOD-02  | `GET /admin/violations`                                | Admin            | status/severity/assignee/page                                   | violation page + totals                            | Target P0; legacy `/violations`                         |
 | MOD-03  | `GET /admin/violations/:id`                            | Admin            | none                                                            | violation detail                                   | Target P0                                               |
@@ -1713,10 +1757,15 @@ trả `replayed = true` và server không emit lại realtime event.
 
 | ID      | Chức năng và hành vi chính                                                                                                                                                     |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| NOTI-01 | Trả inbox notification của user theo unread/page, gồm resource deep-link an toàn; notification in-app đã được persist trước external delivery.                                 |
-| NOTI-02 | Đánh dấu một notification thuộc user là đã đọc theo idempotent update và trả thời điểm đọc.                                                                                    |
-| NOTI-03 | Đánh dấu toàn bộ notification hiện có của user là đã đọc, trả số bản ghi thay đổi và không ảnh hưởng user khác.                                                                |
-| NOTI-04 | Xóa/ẩn notification khỏi inbox của owner theo retention policy; không xóa entity nghiệp vụ được liên kết.                                                                      |
+| NOTI-01 | Trả inbox của owner theo severity/unread/page/cursor; chỉ trả safe data và notification đã persist trước external delivery.                                                   |
+| NOTI-02 | Đọc notification của owner và đánh dấu đã đọc trong cùng luồng detail.                                                                                                         |
+| NOTI-03 | Đổi cờ đã đọc cho notification thuộc owner.                                                                                                                                     |
+| NOTI-04 | Đánh dấu inbox hiện có của owner là đã đọc, trả `modifiedCount`.                                                                                                                |
+| NOTI-05 | Đếm notification chưa đọc của owner.                                                                                                                                             |
+| NOTI-06 | Xóa notification khỏi inbox owner; không xóa entity nghiệp vụ nguồn.                                                                                                             |
+| DEV-01..03 | Đăng ký/liệt kê/gỡ FCM device token owner-scoped; token không trả về client, token rotation/account switch cập nhật đúng owner.                                              |
+| CAMP-01..06 | `super_admin` quản lý draft/schedule/cancel/list/detail; worker fan-out theo audience allowlist, cursor bền vững, hard cap và inbox idempotency.                             |
+| RTC-01 | Cấp TURN/ICE credential ngắn hạn cho đúng participant có active session và consultation đang ở call-eligible state.                                                               |
 | MOD-01  | Tạo ViolationReport từ source/evidence được authorize, validate upload và đưa vào hàng đợi kiểm duyệt; AI chưa phải kết luận.                                                  |
 | MOD-02  | Liệt kê report cho Admin theo status/severity/assignee với totals và phân trang để triage.                                                                                     |
 | MOD-03  | Trả report detail, evidence và source context được phép cho Admin; không mở rộng sang dữ liệu ngoài phạm vi báo cáo.                                                           |
@@ -1776,6 +1825,10 @@ Frontend không tự join room theo ID bất kỳ. Server xác minh participant/
 
 ### 6.2 Event catalog
 
+Contract runtime được pin ở `apps/api/contracts/realtime-events.json`, version
+`2.1.0`. Realtime chỉ là tín hiệu; sau reconnect client tải lại REST state và
+chỉ join room được backend cho phép.
+
 | Event                        | Direction                   | Payload                                                                                                  | Page tác động                               |
 | ---------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------ |
 | `presence.v1.set`            | Doctor client → server      | `{ state: "online"                                                                                       | "offline" }`                                | Doctor app shell/dashboard; server vẫn áp dụng heartbeat/TTL |
@@ -1788,11 +1841,16 @@ Frontend không tự join room theo ID bất kỳ. Server xác minh participant/
 | `message.v1.failed`          | server → client             | `{ clientMessageId, code, message }`                                                                     | Chat retry state                            |
 | `queue.v1.changed`           | server → client             | `{ consultationId, position, estimatedWaitMinutes, version }`                                            | Patient queue, doctor queue                 |
 | `queue.v1.called`            | server → client             | `{ consultationId, calledAt }`                                                                           | Patient queue/call CTA                      |
-| `call.v1.offer`              | bidirectional               | consultationId + SDP                                                                                     | Call UI                                     |
-| `call.v1.answer`             | bidirectional               | consultationId + SDP                                                                                     | Call UI                                     |
-| `call.v1.ice`                | bidirectional               | consultationId + ICE candidate                                                                           | Call UI                                     |
-| `call.v1.ended`              | server → client             | `{ consultationId, reason, endedAt }`                                                                    | Call/consultation detail                    |
-| `notification.v1.created`    | server → client             | `NotificationDto`                                                                                        | Global notification store                   |
+| `call.v1.join`               | client → server             | `{ consultationId }`; ack trả ICE/TURN short-lived                                                      | Call UI; server kiểm tra participant/session |
+| `call.v1.heartbeat`          | client → server             | `{ consultationId }`; ack `{ version, consultationId, renewed }`                                        | Gia hạn lease socket của thiết bị           |
+| `call.v1.ready`              | client → server → peer      | `{ consultationId }`                                                                                    | Đồng bộ readiness                            |
+| `call.v1.offer`              | client → server → đúng peer | `{ consultationId, description: { type: "offer", sdp } }`                                              | Call UI; tối đa 20.000 ký tự                |
+| `call.v1.answer`             | client → server → đúng peer | `{ consultationId, description: { type: "answer", sdp } }`                                             | Call UI; tối đa 20.000 ký tự                |
+| `call.v1.ice`                | client → server → đúng peer | `{ consultationId, candidate }`                                                                          | Call UI; không persist/log ICE              |
+| `call.v1.leave` / `call.v1.end` | client → server → peer   | `{ consultationId }`                                                                                    | Rời cuộc gọi; không hoàn tất Consultation    |
+| `call.v1.signal`             | server → client             | `{ version: 1, consultationId, type, fromUserId, payload? }`                                             | Signal của đúng peer; không tin room từ client |
+| `auth.session.revoked.v1`    | server → session bị revoke  | `{ version: 1, action: "reauthenticate" }`                                                             | Đóng track/socket và yêu cầu đăng nhập lại    |
+| `notifications.v1`           | server → owner              | `{ version: 1, type, action?, notificationId?, category? }`                                               | Khử trùng theo ID, tải lại inbox/detail REST |
 | `care-enrollment.v1.updated` | server → client             | enrollment ID/status/version                                                                             | Patient/Doctor Care Program detail          |
 | `care-task.v1.updated`       | server → client             | task ID/status/version                                                                                   | Patient task list/dashboard                 |
 | `care-alert.v1.created`      | server → client             | safe alert summary                                                                                       | Doctor Priority Inbox, Patient alert banner |
@@ -1977,7 +2035,7 @@ Doctor route guard phải phân biệt:
 | Refund queue `/admin/billing/refunds`                   | New P1               | PaymentRefundDto page/totals                                     | BILL-13..16                                           | show captured/final usage and reason codes; approve re-evaluates server-side; override requires reason; `refund.v1.updated`; processing action disabled |
 | Violation list `/admin/violations`                      | `/violation-reports` | report page/totals                                               | MOD-02                                                | filter status/severity/assignee                                                                                                                         |
 | Violation detail `/admin/violations/:id`                | modal/page hiện tại  | full report/evidence/outcome                                     | MOD-03/04                                             | transition validation; admin decision required; ban action through user API                                                                             |
-| Notification campaigns `/admin/notifications/campaigns` | P2/Deferred          | campaign page/status                                             | contract chỉ bổ sung nếu feature vào cut-line sau DA2 | worker fan-out status; không gửi hàng loạt trong HTTP request                                                                                           |
+| Notification campaigns `/admin/notification-campaigns` | E4 — NTF-01          | `NotificationCampaignDto` + progress                            | CAMP-01..06                                            | chỉ `super_admin`; worker batch/cursor, cancel chỉ khi draft/scheduled; inbox là source of truth                                                          |
 | Audit logs `/admin/audit-logs`                          | New                  | AuditLogDto page/detail                                          | ADM-24/25                                             | filter domain/actor/entity/time; read-only; deep-link tới entity nếu được phép                                                                          |
 | Admin profile `/admin/profile`                          | `/profile`           | UserDto                                                          | USER-01/02/03/04, AUTH-10                             | admin role readonly trừ super-admin workflow                                                                                                            |
 
@@ -2296,12 +2354,13 @@ Route `/admin/violations/:id` là deep-link mở `ViolationDetailDrawer`.
 - **Hành động chính:** chọn candidate thành draft; chỉnh; verify/retire; hiển thị freshness suy ra từ `lastCheckedAt`; tạo và publish mapping.
 - **Trạng thái bắt buộc:** map result không tự verified; Place ID được lưu bền vững, tên/địa chỉ chỉ là response preview và tọa độ provider chỉ xuất hiện trong preview tạm; Facility phải được nhập/kiểm tra từ nguồn chính thức độc lập; mapping có version/lifecycle; không bổ sung Clinic actor vào scope.
 
-#### A-13. Trang Notification Campaign — `/admin/notifications/campaigns` — P2/Deferred
+#### A-13. Trang Notification Campaign — `/admin/notifications/campaigns` — E4 runtime; consumer chưa được xác nhận
 
-- **Trang làm gì:** soạn và theo dõi thông báo individual/segment/all nếu feature qua cut-line.
+- **Trang làm gì:** soạn, lên lịch, hủy khi còn draft/scheduled và theo dõi campaign individual/segment/all qua runtime API E4.
 - **Component:** `CampaignList`, `CampaignEditor`, `AudienceBuilder`, `AudienceEstimate`, `ChannelSelector`, `CampaignPreview`, `ScheduleControl`, `DeliveryAggregate`.
-- **Hành động chính:** draft, preview, schedule/cancel và xem kết quả.
-- **Trạng thái bắt buộc:** worker materialize audience chính xác vào `NotificationCampaignRecipients`, sau đó fan-out theo batch; unique campaign/user chống trùng; không gửi hàng loạt ngay trong HTTP request; không xuất hiện trong navigation DA2 khi flag tắt.
+- **Hành động chính:** draft, schedule/cancel và xem tiến độ; preview/audience estimate chưa phải API runtime.
+- **Runtime E4:** worker duyệt audience theo batch/cursor cố định khi bắt đầu; unique key campaign/user chống trùng. HTTP chỉ tiếp nhận command; navigation phải phản ánh feature flag. OpenAPI được sinh từ source; realtime contract đang pin `2.1.0`.
+- Inbox dùng contract §4.6 hiện tại; không giữ DTO legacy song song. Campaign/Admin page contract không chứng minh đã có FE consumer hoặc E2E frontend.
 
 ### 12.6 Modal, drawer và component nghiệp vụ bắt buộc
 
@@ -2336,7 +2395,7 @@ Mobile dùng cùng endpoint IDs và DTO với Web Client, nhưng có adapter ri�
 | Concern      | Web                                         | Mobile                                                                     |
 | ------------ | ------------------------------------------- | -------------------------------------------------------------------------- |
 | Access token | memory/store; refresh bằng HTTP-only cookie | secure storage + refresh credential policy                                 |
-| Push token   | browser optional                            | USER-05/NOTI-05 khi login/token refresh                                    |
+| Push token   | browser optional                            | DEV-01..03 khi login/token refresh, logout, OS permission hoặc account switch |
 | File         | browser File/multipart                      | Expo URI → multipart adapter                                               |
 | Network      | online chủ yếu                              | retry/backoff, offline banner, không replay mutation nguy hiểm bằng ID mới |
 | Deep link    | router URL                                  | consultation/payment/refund notification deep link allowlist               |

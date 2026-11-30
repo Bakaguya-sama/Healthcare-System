@@ -50,47 +50,25 @@ export interface CursorPagination {
 // ==================== HEALTH ====================
 
 /** GET /api/v1/health/live — input (Params/Query/Headers/Body theo tên field). */
-export interface HealthLiveRequest {
-
-}
+export interface HealthLiveRequest {}
 
 /** GET /api/v1/health/live — response thành công theo return type thực tế. */
 export interface HealthLiveResponse {
   status?: string;
-  info?: { [key: string]: { status: string;
-  [key: string]: unknown;
-  };
-  } | null;
-  error?: { [key: string]: { status: string;
-  [key: string]: unknown;
-  };
-  } | null;
-  details?: { [key: string]: { status: string;
-  [key: string]: unknown;
-  };
-  };
+  info?: { [key: string]: { status: string; [key: string]: unknown } } | null;
+  error?: { [key: string]: { status: string; [key: string]: unknown } } | null;
+  details?: { [key: string]: { status: string; [key: string]: unknown } };
 }
 
 /** GET /api/v1/health/ready — input (Params/Query/Headers/Body theo tên field). */
-export interface HealthReadyRequest {
-
-}
+export interface HealthReadyRequest {}
 
 /** GET /api/v1/health/ready — response thành công theo return type thực tế. */
 export interface HealthReadyResponse {
   status?: string;
-  info?: { [key: string]: { status: string;
-  [key: string]: unknown;
-  };
-  } | null;
-  error?: { [key: string]: { status: string;
-  [key: string]: unknown;
-  };
-  } | null;
-  details?: { [key: string]: { status: string;
-  [key: string]: unknown;
-  };
-  };
+  info?: { [key: string]: { status: string; [key: string]: unknown } } | null;
+  error?: { [key: string]: { status: string; [key: string]: unknown } } | null;
+  details?: { [key: string]: { status: string; [key: string]: unknown } };
 }
 
 // ==================== AUTH ====================
@@ -98,7 +76,7 @@ export interface HealthReadyResponse {
 /** Contract xác thực hiện tại: đăng ký tách theo role, refresh chỉ nhận token;
  * Google identity không có API link/unlink.
  */
-export type AuthenticationRole = 'patient' | 'doctor' | 'admin' | 'ai_manager';
+export type AuthenticationRole = "patient" | "doctor" | "admin" | "ai_manager";
 
 export interface RegisterPatientRequest {
   email: string;
@@ -116,7 +94,7 @@ export interface RegisterDoctorRequest extends RegisterPatientRequest {
 }
 
 export interface PendingVerificationResponse {
-  status: 'pending_verification';
+  status: "pending_verification";
   message: string;
 }
 
@@ -157,7 +135,7 @@ export interface RefreshSessionRequest {
 }
 
 /** Điểm vào OAuth web là điều hướng trình duyệt cấp cao nhất, không phải XHR. */
-export type BeginGooglePatientAuthentication = 'GET /api/v1/auth/oauth/google';
+export type BeginGooglePatientAuthentication = "GET /api/v1/auth/oauth/google";
 
 /** POST /api/v1/auth/oauth/google/mobile/attempt */
 export interface BeginGoogleMobileOAuthRequest {
@@ -187,12 +165,12 @@ export interface GoogleOAuthSessionUser {
   email?: string;
   emailVerified: boolean;
   fullName: string;
-  role: 'patient';
+  role: "patient";
   avatarUrl?: string;
 }
 
 /** User của local login/refresh; không tạo role quản trị qua Google signup. */
-export interface AuthSessionUser extends Omit<GoogleOAuthSessionUser, 'role'> {
+export interface AuthSessionUser extends Omit<GoogleOAuthSessionUser, "role"> {
   role: AuthenticationRole;
 }
 
@@ -203,9 +181,9 @@ export interface GoogleOAuthSessionResponse {
 }
 
 export type GoogleOAuthSafeErrorCode =
-  | 'AUTH_GOOGLE_LOCAL_ACCOUNT_EXISTS'
-  | 'AUTH_GOOGLE_IDENTITY_EXISTS'
-  | 'AUTH_GOOGLE_ACCOUNT_CONFLICT';
+  | "AUTH_GOOGLE_LOCAL_ACCOUNT_EXISTS"
+  | "AUTH_GOOGLE_IDENTITY_EXISTS"
+  | "AUTH_GOOGLE_ACCOUNT_CONFLICT";
 
 /** POST /api/v1/auth/login */
 export interface AuthLoginRequest {
@@ -232,7 +210,16 @@ export interface AuthCommandResponse {
 
 /** POST /api/v1/upload/single — input (Params/Query/Headers/Body theo tên field). */
 export interface UploadUploadSingleRequest {
-  folder: "healthcare/profiles" | "healthcare/avatars/admin" | "healthcare/avatars/doctor" | "healthcare/avatars/patient" | "healthcare/doctors/verification" | "healthcare/documents/health" | "healthcare/documents/records" | "healthcare/chat/attachments" | "healthcare/ai/knowledge-base";
+  folder:
+    | "healthcare/profiles"
+    | "healthcare/avatars/admin"
+    | "healthcare/avatars/doctor"
+    | "healthcare/avatars/patient"
+    | "healthcare/doctors/verification"
+    | "healthcare/documents/health"
+    | "healthcare/documents/records"
+    | "healthcare/chat/attachments"
+    | "healthcare/ai/knowledge-base";
   fileType: "image" | "document";
   description?: string;
 }
@@ -241,20 +228,31 @@ export interface UploadUploadSingleRequest {
 export interface UploadUploadSingleResponse {
   statusCode: number;
   message: string;
-  data: { files: Array<{ originalName: string;
-  publicId: string;
-  url: string;
-  secureUrl: string;
-  size: number;
-  }>;
-  uploadedAt: string;
-  totalSize: number;
+  data: {
+    files: Array<{
+      originalName: string;
+      publicId: string;
+      url: string;
+      secureUrl: string;
+      size: number;
+    }>;
+    uploadedAt: string;
+    totalSize: number;
   };
 }
 
 /** POST /api/v1/upload/multiple — input (Params/Query/Headers/Body theo tên field). */
 export interface UploadUploadMultipleRequest {
-  folder: "healthcare/profiles" | "healthcare/avatars/admin" | "healthcare/avatars/doctor" | "healthcare/avatars/patient" | "healthcare/doctors/verification" | "healthcare/documents/health" | "healthcare/documents/records" | "healthcare/chat/attachments" | "healthcare/ai/knowledge-base";
+  folder:
+    | "healthcare/profiles"
+    | "healthcare/avatars/admin"
+    | "healthcare/avatars/doctor"
+    | "healthcare/avatars/patient"
+    | "healthcare/doctors/verification"
+    | "healthcare/documents/health"
+    | "healthcare/documents/records"
+    | "healthcare/chat/attachments"
+    | "healthcare/ai/knowledge-base";
   fileType: "image" | "document";
   descriptions?: Array<string>;
   files?: UploadBinary[];
@@ -264,40 +262,40 @@ export interface UploadUploadMultipleRequest {
 export interface UploadUploadMultipleResponse {
   statusCode: number;
   message: string;
-  data: { files: Array<{ originalName: string;
-  publicId: string;
-  url: string;
-  secureUrl: string;
-  size: number;
-  }>;
-  uploadedAt: string;
-  totalSize: number;
+  data: {
+    files: Array<{
+      originalName: string;
+      publicId: string;
+      url: string;
+      secureUrl: string;
+      size: number;
+    }>;
+    uploadedAt: string;
+    totalSize: number;
   };
 }
 
 /** GET /api/v1/upload/info — input (Params/Query/Headers/Body theo tên field). */
 export interface UploadGetFileInfoRequest {
-  query: { publicId: string;
-  };
+  query: { publicId: string };
 }
 
 /** GET /api/v1/upload/info — response thành công theo return type thực tế. */
 export interface UploadGetFileInfoResponse {
   statusCode: number;
   message: string;
-  data: { publicId: unknown;
-  url: unknown;
-  secureUrl: unknown;
-  size: unknown;
-  format: unknown;
-  uploadedAt: string;
+  data: {
+    publicId: unknown;
+    url: unknown;
+    secureUrl: unknown;
+    size: unknown;
+    format: unknown;
+    uploadedAt: string;
   };
 }
 
 /** GET /api/v1/upload/debug/list — input (Params/Query/Headers/Body theo tên field). */
-export interface UploadDebugListFilesRequest {
-
-}
+export interface UploadDebugListFilesRequest {}
 
 /** GET /api/v1/upload/debug/list — response thành công theo return type thực tế. */
 export interface UploadDebugListFilesResponse {
@@ -308,19 +306,15 @@ export interface UploadDebugListFilesResponse {
 
 /** DELETE /api/v1/upload/delete — input (Params/Query/Headers/Body theo tên field). */
 export interface UploadDeleteFileRequest {
-  query: { publicId: string;
-  };
-  body: { fileType?: "image" | "document";
-  };
+  query: { publicId: string };
+  body: { fileType?: "image" | "document" };
 }
 
 /** DELETE /api/v1/upload/delete — response thành công theo return type thực tế. */
 export interface UploadDeleteFileResponse {
   statusCode: number;
   message: string;
-  data: { success: boolean;
-  message: string;
-  };
+  data: { success: boolean; message: string };
 }
 
 /** POST /api/v1/upload/delete-multiple — input (Params/Query/Headers/Body theo tên field). */
@@ -333,10 +327,7 @@ export interface UploadDeleteMultipleRequest {
 export interface UploadDeleteMultipleResponse {
   statusCode: number;
   message: string;
-  data: { success: boolean;
-  deleted: number;
-  failed: number;
-  };
+  data: { success: boolean; deleted: number; failed: number };
 }
 
 /** POST /api/v1/upload/avatar — input (Params/Query/Headers/Body theo tên field). */
@@ -348,14 +339,16 @@ export interface UploadUploadAvatarRequest {
 export interface UploadUploadAvatarResponse {
   statusCode: number;
   message: string;
-  data: { files: Array<{ originalName: string;
-  publicId: string;
-  url: string;
-  secureUrl: string;
-  size: number;
-  }>;
-  uploadedAt: string;
-  totalSize: number;
+  data: {
+    files: Array<{
+      originalName: string;
+      publicId: string;
+      url: string;
+      secureUrl: string;
+      size: number;
+    }>;
+    uploadedAt: string;
+    totalSize: number;
   };
 }
 
@@ -368,68 +361,141 @@ export interface UploadUploadDoctorVerificationRequest {
 export interface UploadUploadDoctorVerificationResponse {
   statusCode: number;
   message: string;
-  data: { files: Array<{ originalName: string;
-  publicId: string;
-  url: string;
-  secureUrl: string;
-  size: number;
-  }>;
-  uploadedAt: string;
-  totalSize: number;
+  data: {
+    files: Array<{
+      originalName: string;
+      publicId: string;
+      url: string;
+      secureUrl: string;
+      size: number;
+    }>;
+    uploadedAt: string;
+    totalSize: number;
   };
 }
 
 // ==================== USERS ====================
 
 /** GET /api/v1/users — input (Params/Query/Headers/Body theo tên field). */
-export interface UsersFindAllRequest {
-
-}
+export interface UsersFindAllRequest {}
 
 /** GET /api/v1/users — response thành công theo return type thực tế. */
-export type UsersFindAllResponse = Array<{ fullName: string; email?: string; passwordHash?: string; gender: string; dateOfBirth: string; role: "patient" | "doctor" | "admin"; phoneNumber: string; avatarUrl: string; avatarPublicId: string; accountStatus: "active" | "banned"; isOnline: boolean; address: { street: string; ward: string; district: string; city: string; country: string; }; banReason: string; doctorProfile?: { specialty: string; workplace: string; verificationDocuments: Array<string>; experienceYears: number; averageRating: number; ratingSum: number; reviewCount: number; verifiedAt: string; rejectReason: string; verificationStatus: "pending" | "approved" | "rejected"; }; adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager"; }; } | { specialty: undefined | string; fullName: string; email?: string; passwordHash?: string; gender: string; dateOfBirth: string; role: "patient" | "doctor" | "admin"; phoneNumber: string; avatarUrl: string; avatarPublicId: string; accountStatus: "active" | "banned"; isOnline: boolean; address: { street: string; ward: string; district: string; city: string; country: string; }; banReason: string; doctorProfile?: { specialty: string; workplace: string; verificationDocuments: Array<string>; experienceYears: number; averageRating: number; ratingSum: number; reviewCount: number; verifiedAt: string; rejectReason: string; verificationStatus: "pending" | "approved" | "rejected"; }; adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager"; }; }>;
+export type UsersFindAllResponse = Array<
+  | {
+      fullName: string;
+      email?: string;
+      passwordHash?: string;
+      gender: string;
+      dateOfBirth: string;
+      role: "patient" | "doctor" | "admin";
+      phoneNumber: string;
+      avatarUrl: string;
+      avatarPublicId: string;
+      accountStatus: "active" | "banned";
+      isOnline: boolean;
+      address: {
+        street: string;
+        ward: string;
+        district: string;
+        city: string;
+        country: string;
+      };
+      banReason: string;
+      doctorProfile?: {
+        specialty: string;
+        workplace: string;
+        verificationDocuments: Array<string>;
+        experienceYears: number;
+        averageRating: number;
+        ratingSum: number;
+        reviewCount: number;
+        verifiedAt: string;
+        rejectReason: string;
+        verificationStatus: "pending" | "approved" | "rejected";
+      };
+      adminProfile?: {
+        adminRole: "super_admin" | "user_manager" | "ai_manager";
+      };
+    }
+  | {
+      specialty: undefined | string;
+      fullName: string;
+      email?: string;
+      passwordHash?: string;
+      gender: string;
+      dateOfBirth: string;
+      role: "patient" | "doctor" | "admin";
+      phoneNumber: string;
+      avatarUrl: string;
+      avatarPublicId: string;
+      accountStatus: "active" | "banned";
+      isOnline: boolean;
+      address: {
+        street: string;
+        ward: string;
+        district: string;
+        city: string;
+        country: string;
+      };
+      banReason: string;
+      doctorProfile?: {
+        specialty: string;
+        workplace: string;
+        verificationDocuments: Array<string>;
+        experienceYears: number;
+        averageRating: number;
+        ratingSum: number;
+        reviewCount: number;
+        verifiedAt: string;
+        rejectReason: string;
+        verificationStatus: "pending" | "approved" | "rejected";
+      };
+      adminProfile?: {
+        adminRole: "super_admin" | "user_manager" | "ai_manager";
+      };
+    }
+>;
 
 /** GET /api/v1/users/search — input (Params/Query/Headers/Body theo tên field). */
 export interface UsersFindAllPagedRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  };
+  query: { page?: number; limit?: number; sortOrder?: -1 | 1 };
 }
 
 /** GET /api/v1/users/search — response thành công theo return type thực tế. */
 export interface UsersFindAllPagedResponse {
-  items: Array<{ fullName: string;
-  email?: string;
-  passwordHash?: string;
-  gender: string;
-  dateOfBirth: string;
-  role: "patient" | "doctor" | "admin";
-  phoneNumber: string;
-  avatarUrl: string;
-  avatarPublicId: string;
-  accountStatus: "active" | "banned";
-  isOnline: boolean;
-  address: { street: string;
-  ward: string;
-  district: string;
-  city: string;
-  country: string;
-  };
-  banReason: string;
-  doctorProfile?: { specialty: string;
-  workplace: string;
-  verificationDocuments: Array<string>;
-  experienceYears: number;
-  averageRating: number;
-  ratingSum: number;
-  reviewCount: number;
-  verifiedAt: string;
-  rejectReason: string;
-  verificationStatus: "pending" | "approved" | "rejected";
-  };
-  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager";
-  };
+  items: Array<{
+    fullName: string;
+    email?: string;
+    passwordHash?: string;
+    gender: string;
+    dateOfBirth: string;
+    role: "patient" | "doctor" | "admin";
+    phoneNumber: string;
+    avatarUrl: string;
+    avatarPublicId: string;
+    accountStatus: "active" | "banned";
+    isOnline: boolean;
+    address: {
+      street: string;
+      ward: string;
+      district: string;
+      city: string;
+      country: string;
+    };
+    banReason: string;
+    doctorProfile?: {
+      specialty: string;
+      workplace: string;
+      verificationDocuments: Array<string>;
+      experienceYears: number;
+      averageRating: number;
+      ratingSum: number;
+      reviewCount: number;
+      verifiedAt: string;
+      rejectReason: string;
+      verificationStatus: "pending" | "approved" | "rejected";
+    };
+    adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager" };
   }>;
   page: number;
   limit: number;
@@ -438,24 +504,11 @@ export interface UsersFindAllPagedResponse {
 }
 
 /** GET /api/v1/users/doctors — input (Params/Query/Headers/Body theo tên field). */
-export interface UsersFindDoctorsRequest {
-
-}
+export interface UsersFindDoctorsRequest {}
 
 /** GET /api/v1/users/doctors — response thành công theo return type thực tế. */
-export type UsersFindDoctorsResponse = Array<{ fullName: string; email?: string; passwordHash?: string; gender: string; dateOfBirth: string; role: "patient" | "doctor" | "admin"; phoneNumber: string; avatarUrl: string; avatarPublicId: string; accountStatus: "active" | "banned"; isOnline: boolean; address: { street: string; ward: string; district: string; city: string; country: string; }; banReason: string; doctorProfile?: { specialty: string; workplace: string; verificationDocuments: Array<string>; experienceYears: number; averageRating: number; ratingSum: number; reviewCount: number; verifiedAt: string; rejectReason: string; verificationStatus: "pending" | "approved" | "rejected"; }; adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager"; }; }>;
-
-/** GET /api/v1/users/doctors/search — input (Params/Query/Headers/Body theo tên field). */
-export interface UsersSearchDoctorsRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  };
-}
-
-/** GET /api/v1/users/doctors/search — response thành công theo return type thực tế. */
-export interface UsersSearchDoctorsResponse {
-  items: Array<{ fullName: string;
+export type UsersFindDoctorsResponse = Array<{
+  fullName: string;
   email?: string;
   passwordHash?: string;
   gender: string;
@@ -466,26 +519,69 @@ export interface UsersSearchDoctorsResponse {
   avatarPublicId: string;
   accountStatus: "active" | "banned";
   isOnline: boolean;
-  address: { street: string;
-  ward: string;
-  district: string;
-  city: string;
-  country: string;
+  address: {
+    street: string;
+    ward: string;
+    district: string;
+    city: string;
+    country: string;
   };
   banReason: string;
-  doctorProfile?: { specialty: string;
-  workplace: string;
-  verificationDocuments: Array<string>;
-  experienceYears: number;
-  averageRating: number;
-  ratingSum: number;
-  reviewCount: number;
-  verifiedAt: string;
-  rejectReason: string;
-  verificationStatus: "pending" | "approved" | "rejected";
+  doctorProfile?: {
+    specialty: string;
+    workplace: string;
+    verificationDocuments: Array<string>;
+    experienceYears: number;
+    averageRating: number;
+    ratingSum: number;
+    reviewCount: number;
+    verifiedAt: string;
+    rejectReason: string;
+    verificationStatus: "pending" | "approved" | "rejected";
   };
-  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager";
-  };
+  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager" };
+}>;
+
+/** GET /api/v1/users/doctors/search — input (Params/Query/Headers/Body theo tên field). */
+export interface UsersSearchDoctorsRequest {
+  query: { page?: number; limit?: number; sortOrder?: -1 | 1 };
+}
+
+/** GET /api/v1/users/doctors/search — response thành công theo return type thực tế. */
+export interface UsersSearchDoctorsResponse {
+  items: Array<{
+    fullName: string;
+    email?: string;
+    passwordHash?: string;
+    gender: string;
+    dateOfBirth: string;
+    role: "patient" | "doctor" | "admin";
+    phoneNumber: string;
+    avatarUrl: string;
+    avatarPublicId: string;
+    accountStatus: "active" | "banned";
+    isOnline: boolean;
+    address: {
+      street: string;
+      ward: string;
+      district: string;
+      city: string;
+      country: string;
+    };
+    banReason: string;
+    doctorProfile?: {
+      specialty: string;
+      workplace: string;
+      verificationDocuments: Array<string>;
+      experienceYears: number;
+      averageRating: number;
+      ratingSum: number;
+      reviewCount: number;
+      verifiedAt: string;
+      rejectReason: string;
+      verificationStatus: "pending" | "approved" | "rejected";
+    };
+    adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager" };
   }>;
   page: number;
   limit: number;
@@ -495,8 +591,7 @@ export interface UsersSearchDoctorsResponse {
 
 /** GET /api/v1/users/doctor/{email} — input (Params/Query/Headers/Body theo tên field). */
 export interface UsersFindDoctorByEmailRequest {
-  params: { email: string;
-  };
+  params: { email: string };
 }
 
 /** GET /api/v1/users/doctor/{email} — response thành công theo return type thực tế. */
@@ -513,9 +608,7 @@ export interface UsersFindDoctorByEmailResponse {
 }
 
 /** GET /api/v1/users/me — input (Params/Query/Headers/Body theo tên field). */
-export interface UsersGetMeRequest {
-
-}
+export interface UsersGetMeRequest {}
 
 /** GET /api/v1/users/me — response thành công theo return type thực tế. */
 export interface UsersGetMeResponse {
@@ -530,26 +623,27 @@ export interface UsersGetMeResponse {
   avatarPublicId: string;
   accountStatus: "active" | "banned";
   isOnline: boolean;
-  address: { street: string;
-  ward: string;
-  district: string;
-  city: string;
-  country: string;
+  address: {
+    street: string;
+    ward: string;
+    district: string;
+    city: string;
+    country: string;
   };
   banReason: string;
-  doctorProfile?: { specialty: string;
-  workplace: string;
-  verificationDocuments: Array<string>;
-  experienceYears: number;
-  averageRating: number;
-  ratingSum: number;
-  reviewCount: number;
-  verifiedAt: string;
-  rejectReason: string;
-  verificationStatus: "pending" | "approved" | "rejected";
+  doctorProfile?: {
+    specialty: string;
+    workplace: string;
+    verificationDocuments: Array<string>;
+    experienceYears: number;
+    averageRating: number;
+    ratingSum: number;
+    reviewCount: number;
+    verifiedAt: string;
+    rejectReason: string;
+    verificationStatus: "pending" | "approved" | "rejected";
   };
-  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager";
-  };
+  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager" };
 }
 
 /** PATCH /api/v1/users/me — input (Params/Query/Headers/Body theo tên field). */
@@ -560,11 +654,12 @@ export interface UsersUpdateMeRequest {
   phoneNumber?: string;
   gender?: string;
   dateOfBirth?: string;
-  address?: { street?: string;
-  ward?: string;
-  district?: string;
-  city?: string;
-  country?: string;
+  address?: {
+    street?: string;
+    ward?: string;
+    district?: string;
+    city?: string;
+    country?: string;
   };
   specialty?: string;
   workplace?: string;
@@ -589,32 +684,32 @@ export interface UsersUpdateMeResponse {
   avatarPublicId: string;
   accountStatus: "active" | "banned";
   isOnline: boolean;
-  address: { street: string;
-  ward: string;
-  district: string;
-  city: string;
-  country: string;
+  address: {
+    street: string;
+    ward: string;
+    district: string;
+    city: string;
+    country: string;
   };
   banReason: string;
-  doctorProfile?: { specialty: string;
-  workplace: string;
-  verificationDocuments: Array<string>;
-  experienceYears: number;
-  averageRating: number;
-  ratingSum: number;
-  reviewCount: number;
-  verifiedAt: string;
-  rejectReason: string;
-  verificationStatus: "pending" | "approved" | "rejected";
+  doctorProfile?: {
+    specialty: string;
+    workplace: string;
+    verificationDocuments: Array<string>;
+    experienceYears: number;
+    averageRating: number;
+    ratingSum: number;
+    reviewCount: number;
+    verifiedAt: string;
+    rejectReason: string;
+    verificationStatus: "pending" | "approved" | "rejected";
   };
-  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager";
-  };
+  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager" };
 }
 
 /** GET /api/v1/users/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface UsersFindOneRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/users/{id} — response thành công theo return type thực tế. */
@@ -630,32 +725,32 @@ export interface UsersFindOneResponse {
   avatarPublicId: string;
   accountStatus: "active" | "banned";
   isOnline: boolean;
-  address: { street: string;
-  ward: string;
-  district: string;
-  city: string;
-  country: string;
+  address: {
+    street: string;
+    ward: string;
+    district: string;
+    city: string;
+    country: string;
   };
   banReason: string;
-  doctorProfile?: { specialty: string;
-  workplace: string;
-  verificationDocuments: Array<string>;
-  experienceYears: number;
-  averageRating: number;
-  ratingSum: number;
-  reviewCount: number;
-  verifiedAt: string;
-  rejectReason: string;
-  verificationStatus: "pending" | "approved" | "rejected";
+  doctorProfile?: {
+    specialty: string;
+    workplace: string;
+    verificationDocuments: Array<string>;
+    experienceYears: number;
+    averageRating: number;
+    ratingSum: number;
+    reviewCount: number;
+    verifiedAt: string;
+    rejectReason: string;
+    verificationStatus: "pending" | "approved" | "rejected";
   };
-  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager";
-  };
+  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager" };
 }
 
 /** DELETE /api/v1/users/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface UsersDeactivateRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** DELETE /api/v1/users/{id} — response thành công theo return type thực tế. */
@@ -671,60 +766,53 @@ export interface UsersDeactivateResponse {
   avatarPublicId: string;
   accountStatus: "active" | "banned";
   isOnline: boolean;
-  address: { street: string;
-  ward: string;
-  district: string;
-  city: string;
-  country: string;
+  address: {
+    street: string;
+    ward: string;
+    district: string;
+    city: string;
+    country: string;
   };
   banReason: string;
-  doctorProfile?: { specialty: string;
-  workplace: string;
-  verificationDocuments: Array<string>;
-  experienceYears: number;
-  averageRating: number;
-  ratingSum: number;
-  reviewCount: number;
-  verifiedAt: string;
-  rejectReason: string;
-  verificationStatus: "pending" | "approved" | "rejected";
+  doctorProfile?: {
+    specialty: string;
+    workplace: string;
+    verificationDocuments: Array<string>;
+    experienceYears: number;
+    averageRating: number;
+    ratingSum: number;
+    reviewCount: number;
+    verifiedAt: string;
+    rejectReason: string;
+    verificationStatus: "pending" | "approved" | "rejected";
   };
-  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager";
-  };
+  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager" };
 }
 
 // ==================== PATIENTS ====================
 
 /** GET /api/v1/patients/me — input (Params/Query/Headers/Body theo tên field). */
-export interface PatientProfileGetProfileRequest {
-
-}
+export interface PatientProfileGetProfileRequest {}
 
 /** GET /api/v1/patients/me — response thành công theo return type thực tế. */
 export interface PatientProfileGetProfileResponse {
   statusCode: number;
   message: string;
-  data: { userId: string;
-  };
+  data: { userId: string };
 }
 
 /** POST /api/v1/patients/me — input (Params/Query/Headers/Body theo tên field). */
-export interface PatientProfileCreateRequest {
-
-}
+export interface PatientProfileCreateRequest {}
 
 /** POST /api/v1/patients/me — response thành công theo return type thực tế. */
 export interface PatientProfileCreateResponse {
   statusCode: number;
   message: string;
-  data: { userId: string;
-  };
+  data: { userId: string };
 }
 
 /** DELETE /api/v1/patients/me — input (Params/Query/Headers/Body theo tên field). */
-export interface PatientProfileDeleteRequest {
-
-}
+export interface PatientProfileDeleteRequest {}
 
 /** DELETE /api/v1/patients/me — response thành công theo return type thực tế. */
 export interface PatientProfileDeleteResponse {
@@ -734,24 +822,21 @@ export interface PatientProfileDeleteResponse {
 
 /** GET /api/v1/patients — input (Params/Query/Headers/Body theo tên field). */
 export interface PatientProfileFindAllRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  sortBy?: string;
-  };
+  query: { page?: number; limit?: number; sortOrder?: -1 | 1; sortBy?: string };
 }
 
 /** GET /api/v1/patients — response thành công theo return type thực tế. */
 export interface PatientProfileFindAllResponse {
   statusCode: number;
   message: string;
-  data: { patients: Array<{ userId: string;
-  }>;
-  pagination: { total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-  };
+  data: {
+    patients: Array<{ userId: string }>;
+    pagination: {
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    };
   };
 }
 
@@ -759,11 +844,12 @@ export interface PatientProfileFindAllResponse {
 
 /** GET /api/v1/admins — input (Params/Query/Headers/Body theo tên field). */
 export interface AdminsFindAllRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  adminRole?: "super_admin" | "user_admin" | "ai_admin";
-  sortBy?: string;
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    adminRole?: "super_admin" | "user_admin" | "ai_admin";
+    sortBy?: string;
   };
 }
 
@@ -771,17 +857,20 @@ export interface AdminsFindAllRequest {
 export interface AdminsFindAllResponse {
   statusCode: number;
   message: string;
-  data: { admins: Array<{ _id: unknown;
-  userId: Record<string, unknown>;
-  adminRole: undefined | "super_admin" | "user_admin" | "ai_admin";
-  createdAt: unknown;
-  updatedAt: unknown;
-  }>;
-  pagination: { total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-  };
+  data: {
+    admins: Array<{
+      _id: unknown;
+      userId: Record<string, unknown>;
+      adminRole: undefined | "super_admin" | "user_admin" | "ai_admin";
+      createdAt: unknown;
+      updatedAt: unknown;
+    }>;
+    pagination: {
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    };
   };
 }
 
@@ -798,38 +887,37 @@ export interface AdminsCreateRequest {
 export interface AdminsCreateResponse {
   statusCode: number;
   message: string;
-  data: { _id: unknown;
-  userId: Record<string, unknown>;
-  adminRole: undefined | "super_admin" | "user_admin" | "ai_admin";
-  createdAt: unknown;
-  updatedAt: unknown;
+  data: {
+    _id: unknown;
+    userId: Record<string, unknown>;
+    adminRole: undefined | "super_admin" | "user_admin" | "ai_admin";
+    createdAt: unknown;
+    updatedAt: unknown;
   };
 }
 
 /** PATCH /api/v1/admins/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface AdminsUpdateRequest {
-  params: { id: string;
-  };
-  body: { adminRole?: "super_admin" | "user_admin" | "ai_admin";
-  };
+  params: { id: string };
+  body: { adminRole?: "super_admin" | "user_admin" | "ai_admin" };
 }
 
 /** PATCH /api/v1/admins/{id} — response thành công theo return type thực tế. */
 export interface AdminsUpdateResponse {
   statusCode: number;
   message: string;
-  data: { _id: unknown;
-  userId: Record<string, unknown>;
-  adminRole: undefined | "super_admin" | "user_admin" | "ai_admin";
-  createdAt: unknown;
-  updatedAt: unknown;
+  data: {
+    _id: unknown;
+    userId: Record<string, unknown>;
+    adminRole: undefined | "super_admin" | "user_admin" | "ai_admin";
+    createdAt: unknown;
+    updatedAt: unknown;
   };
 }
 
 /** DELETE /api/v1/admins/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface AdminsDeleteRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** DELETE /api/v1/admins/{id} — response thành công theo return type thực tế. */
@@ -840,224 +928,275 @@ export interface AdminsDeleteResponse {
 
 // ==================== NOTIFICATIONS ====================
 
-/** GET /api/v1/notifications — input (Params/Query/Headers/Body theo tên field). */
-export interface NotificationsFindAllRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  cursor?: string;
-  type?: string;
-  unreadOnly?: boolean;
-  sortBy?: "createdAt";
+export type NotificationSeverity = "info" | "success" | "warning" | "critical";
+export type NotificationCategory =
+  | "appointment"
+  | "consultation_update"
+  | "patient_task_reminder"
+  | "campaign"
+  | "family_companion"
+  | "care_alert"
+  | "health_metric"
+  | "system";
+export type PushDeliveryStatus =
+  | "not_requested"
+  | "pending"
+  | "accepted"
+  | "partial"
+  | "failed"
+  | "skipped";
+export type CampaignStatus =
+  | "draft"
+  | "scheduled"
+  | "processing"
+  | "completed"
+  | "failed"
+  | "cancelled";
+export type CampaignTargetType = "individual" | "segment" | "all";
+export type CampaignRecipientRole = "patient" | "doctor";
+
+export interface NotificationInboxItem {
+  _id: string;
+  userId: string;
+  campaignId?: string | null;
+  severity: NotificationSeverity;
+  category: NotificationCategory;
+  title: string;
+  message: string;
+  resourceType?: string;
+  resourceId?: string;
+  data?: Record<string, unknown>;
+  delivery?: {
+    push?: {
+      status: PushDeliveryStatus;
+      attemptedAt?: string;
+      acceptedAt?: string;
+      errorCode?: string;
+    };
+    email?: {
+      status: string;
+      attemptedAt?: string;
+      acceptedAt?: string;
+      errorCode?: string;
+    };
   };
+  isRead: boolean;
+  readAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
-/** GET /api/v1/notifications — response thành công theo return type thực tế. */
+/** GET /api/v1/notifications */
+export interface NotificationsFindAllRequest {
+  query?: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    cursor?: string;
+    severity?: NotificationSeverity;
+    unreadOnly?: boolean;
+    sortBy?: "createdAt";
+  };
+}
 export interface NotificationsFindAllResponse {
   statusCode: number;
   message: string;
-  data: { notifications: Array<{ userId: string;
-  type: "info" | "success" | "warning" | "critical";
-  title: string;
-  message: string;
-  isRead: boolean;
-  readAt?: string;
-  attachments?: Array<Record<string, unknown>>;
-  metadata?: { relatedEntityId?: string;
-  relatedEntityType?: string;
-  action?: string;
-  };
-  expiresAt?: string;
-  idempotencyKey?: string;
-  createdAt: string;
-  updatedAt: string;
-  }>;
-  hasNextPage: boolean;
-  nextCursor: null | string;
-  pagination: { total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-  };
+  data: {
+    notifications: NotificationInboxItem[];
+    hasNextPage: boolean;
+    nextCursor: string | null;
+    pagination: {
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    };
   };
 }
 
-/** POST /api/v1/notifications — input (Params/Query/Headers/Body theo tên field). */
-export interface NotificationsCreateRequest {
-  userId: string;
-  type: "info" | "success" | "warning" | "critical";
-  title: string;
-  message: string;
-  idempotencyKey?: string;
-}
-
-/** POST /api/v1/notifications — response thành công theo return type thực tế. */
-export interface NotificationsCreateResponse {
-  statusCode: number;
-  message: string;
-  data: { userId: string;
-  type: "info" | "success" | "warning" | "critical";
-  title: string;
-  message: string;
-  isRead: boolean;
-  readAt?: string;
-  attachments?: Array<{ url: string;
-  publicId: string;
-  fileName: string;
-  fileType: "image" | "document";
-  size: number;
-  uploadedAt: string;
-  }>;
-  metadata?: { relatedEntityId?: string;
-  relatedEntityType?: string;
-  action?: string;
-  };
-  expiresAt?: string;
-  idempotencyKey?: string;
-  createdAt: string;
-  updatedAt: string;
-  };
-}
-
-/** PATCH /api/v1/notifications/mark-all-as-read — input (Params/Query/Headers/Body theo tên field). */
-export interface NotificationsMarkAllAsReadRequest {
-
-}
-
-/** PATCH /api/v1/notifications/mark-all-as-read — response thành công theo return type thực tế. */
+/** PATCH /api/v1/notifications/mark-all-as-read */
+export interface NotificationsMarkAllAsReadRequest {}
 export interface NotificationsMarkAllAsReadResponse {
   statusCode: number;
   message: string;
-  data: { modifiedCount: number;
-  };
+  data: { modifiedCount: number };
 }
 
-/** GET /api/v1/notifications/unread/count — input (Params/Query/Headers/Body theo tên field). */
-export interface NotificationsCountUnreadRequest {
-
-}
-
-/** GET /api/v1/notifications/unread/count — response thành công theo return type thực tế. */
+/** GET /api/v1/notifications/unread/count */
+export interface NotificationsCountUnreadRequest {}
 export interface NotificationsCountUnreadResponse {
   statusCode: number;
   message: string;
-  data: { unreadCount: number;
-  };
+  data: { unreadCount: number };
 }
 
-/** GET /api/v1/notifications/{id} — input (Params/Query/Headers/Body theo tên field). */
+/** GET /api/v1/notifications/{id} — đọc chi tiết cũng đánh dấu đã đọc. */
 export interface NotificationsFindOneRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
-
-/** GET /api/v1/notifications/{id} — response thành công theo return type thực tế. */
 export interface NotificationsFindOneResponse {
   statusCode: number;
   message: string;
-  data: { userId: string;
-  type: "info" | "success" | "warning" | "critical";
-  title: string;
-  message: string;
-  isRead: boolean;
-  readAt?: string;
-  attachments?: Array<{ url: string;
-  publicId: string;
-  fileName: string;
-  fileType: "image" | "document";
-  size: number;
-  uploadedAt: string;
-  }>;
-  metadata?: { relatedEntityId?: string;
-  relatedEntityType?: string;
-  action?: string;
-  };
-  expiresAt?: string;
-  idempotencyKey?: string;
-  createdAt: string;
-  updatedAt: string;
-  };
+  data: NotificationInboxItem;
 }
 
-/** PATCH /api/v1/notifications/{id} — input (Params/Query/Headers/Body theo tên field). */
+/** PATCH /api/v1/notifications/{id} */
 export interface NotificationsUpdateRequest {
-  params: { id: string;
-  };
-  body: { read?: false | true;
-  };
+  params: { id: string };
+  body: { read: boolean };
 }
-
-/** PATCH /api/v1/notifications/{id} — response thành công theo return type thực tế. */
 export interface NotificationsUpdateResponse {
   statusCode: number;
   message: string;
-  data: { userId: string;
-  type: "info" | "success" | "warning" | "critical";
-  title: string;
-  message: string;
-  isRead: boolean;
-  readAt?: string;
-  attachments?: Array<{ url: string;
-  publicId: string;
-  fileName: string;
-  fileType: "image" | "document";
-  size: number;
-  uploadedAt: string;
-  }>;
-  metadata?: { relatedEntityId?: string;
-  relatedEntityType?: string;
-  action?: string;
-  };
-  expiresAt?: string;
-  idempotencyKey?: string;
-  createdAt: string;
-  updatedAt: string;
-  };
+  data: NotificationInboxItem;
 }
 
-/** DELETE /api/v1/notifications/{id} — input (Params/Query/Headers/Body theo tên field). */
+/** DELETE /api/v1/notifications/{id} */
 export interface NotificationsDeleteRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
-
-/** DELETE /api/v1/notifications/{id} — response thành công theo return type thực tế. */
 export interface NotificationsDeleteResponse {
   statusCode: number;
   message: string;
 }
 
+export interface RegisterDeviceTokenRequest {
+  body: { token: string; platform: "ios" | "android" | "web" };
+}
+export interface DeviceTokenResponse {
+  id: string;
+  platform: "ios" | "android" | "web";
+  lastSeenAt: string;
+  version: string;
+}
+export interface RegisterDeviceTokenResponse {
+  statusCode: number;
+  message: string;
+  data: DeviceTokenResponse;
+}
+export interface ListDeviceTokensResponse {
+  statusCode: number;
+  message: string;
+  data: DeviceTokenResponse[];
+  pagination: { page: number; limit: number; hasNextPage: boolean };
+}
+export interface DeleteDeviceTokenRequest {
+  params: { id: string };
+  headers: { "X-Device-Version": string };
+}
+export interface DeleteDeviceTokenResponse {
+  statusCode: number;
+  message: string;
+}
+
+export interface NotificationCampaignTargetFilter {
+  userIds?: string[];
+  roles?: CampaignRecipientRole[];
+}
+export interface CreateNotificationCampaignRequest {
+  headers: { "Idempotency-Key": string };
+  body: {
+    title: string;
+    message: string;
+    severity: NotificationSeverity;
+    targetType: CampaignTargetType;
+    targetFilter: NotificationCampaignTargetFilter;
+    pushEnabled: boolean;
+  };
+}
+export interface UpdateNotificationCampaignRequest extends CreateNotificationCampaignRequest {
+  params: { id: string };
+  body: CreateNotificationCampaignRequest["body"] & {
+    expectedRevision: number;
+  };
+}
+export interface ScheduleNotificationCampaignRequest {
+  params: { id: string };
+  headers: { "Idempotency-Key": string };
+  body: { scheduledAt: string; expectedRevision: number };
+}
+export interface CancelNotificationCampaignRequest {
+  params: { id: string };
+  headers: { "Idempotency-Key": string };
+  body: { expectedRevision: number };
+}
+export interface NotificationCampaign {
+  id: string;
+  title: string;
+  message: string;
+  severity: NotificationSeverity;
+  targetType: CampaignTargetType;
+  targetFilter: NotificationCampaignTargetFilter;
+  pushEnabled: boolean;
+  status: CampaignStatus;
+  scheduledAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  totalRecipients: number;
+  stats: { processed: number; failed: number };
+  failureReasonCode: string | null;
+  revision: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface NotificationCampaignResponse {
+  statusCode: number;
+  message: string;
+  data: NotificationCampaign;
+}
+export interface NotificationCampaignListResponse {
+  statusCode: number;
+  message: string;
+  data: NotificationCampaign[];
+}
+export interface ListNotificationCampaignsRequest {
+  query?: { status?: CampaignStatus };
+}
+export interface GetNotificationCampaignRequest {
+  params: { id: string };
+}
+
+/** GET /api/v1/consultations/{id}/call/ice-servers — credential TURN ngắn hạn. */
+export interface GetConsultationCallIceServersRequest {
+  params: { id: string };
+}
+export interface GetConsultationCallIceServersResponse {
+  statusCode: number;
+  message: string;
+  data: {
+    consultationId: string;
+    iceServers: Array<{ urls: string[]; username: string; credential: string }>;
+    expiresAt: string;
+  };
+}
 // ==================== PRESENCE ====================
 
 /** POST /api/v1/presence/status — input (Params/Query/Headers/Body theo tên field). */
-export interface PresenceCheckUsersStatusRequest {
-
-}
+export interface PresenceCheckUsersStatusRequest {}
 
 /** POST /api/v1/presence/status — response thành công theo return type thực tế. */
 export interface PresenceCheckUsersStatusResponse {
   statusCode: number;
-  data: { onlineUserIds: Array<string>;
-  };
+  data: { onlineUserIds: Array<string> };
 }
 
 // ==================== BLACKLIST KEYWORDS ====================
 
 /** GET /api/v1/blacklist-keywords — input (Params/Query/Headers/Body theo tên field). */
 export interface BlacklistKeywordsGetAllRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  search?: string;
-  sortBy?: string;
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    search?: string;
+    sortBy?: string;
   };
 }
 
 /** GET /api/v1/blacklist-keywords — response thành công theo return type thực tế. */
 export interface BlacklistKeywordsGetAllResponse {
-  data: Array<{ _id: string;
-  keyword: string;
-  }>;
+  data: Array<{ _id: string; keyword: string }>;
   total: number;
 }
 
@@ -1073,9 +1212,7 @@ export interface BlacklistKeywordsCreateResponse {
 }
 
 /** POST /api/v1/blacklist-keywords/check — input (Params/Query/Headers/Body theo tên field). */
-export interface BlacklistKeywordsCheckContentRequest {
-
-}
+export interface BlacklistKeywordsCheckContentRequest {}
 
 /** POST /api/v1/blacklist-keywords/check — response thành công theo return type thực tế. */
 export interface BlacklistKeywordsCheckContentResponse {
@@ -1085,8 +1222,7 @@ export interface BlacklistKeywordsCheckContentResponse {
 
 /** GET /api/v1/blacklist-keywords/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface BlacklistKeywordsGetKeywordRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/blacklist-keywords/{id} — response thành công theo return type thực tế. */
@@ -1097,10 +1233,8 @@ export interface BlacklistKeywordsGetKeywordResponse {
 
 /** PATCH /api/v1/blacklist-keywords/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface BlacklistKeywordsUpdateKeywordRequest {
-  params: { id: string;
-  };
-  body: { keyword?: string;
-  };
+  params: { id: string };
+  body: { keyword?: string };
 }
 
 /** PATCH /api/v1/blacklist-keywords/{id} — response thành công theo return type thực tế. */
@@ -1111,8 +1245,7 @@ export interface BlacklistKeywordsUpdateKeywordResponse {
 
 /** DELETE /api/v1/blacklist-keywords/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface BlacklistKeywordsDeleteKeywordRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** DELETE /api/v1/blacklist-keywords/{id} — response thành công theo return type thực tế. */
@@ -1125,24 +1258,42 @@ export interface BlacklistKeywordsDeleteKeywordResponse {
 
 /** GET /api/v1/violations — input (Params/Query/Headers/Body theo tên field). */
 export interface ViolationsFindAllRequest {
-  query: { page?: number;
-  limit?: number;
-  status?: "pending" | "processing" | "resolved" | "dismissed";
-  report_type?: "harassment" | "spam" | "misinformation" | "inappropriate_content" | "impersonation" | "fraud" | "ai_hallucination" | "other";
+  query: {
+    page?: number;
+    limit?: number;
+    status?: "pending" | "processing" | "resolved" | "dismissed";
+    report_type?:
+      | "harassment"
+      | "spam"
+      | "misinformation"
+      | "inappropriate_content"
+      | "impersonation"
+      | "fraud"
+      | "ai_hallucination"
+      | "other";
   };
 }
 
 /** GET /api/v1/violations — response thành công theo return type thực tế. */
 export interface ViolationsFindAllResponse {
-  data: Array<{ reporterId: null | string;
-  reportedUserId: null | string;
-  reportType: "harassment" | "spam" | "misinformation" | "inappropriate_content" | "impersonation" | "fraud" | "ai_hallucination" | "other";
-  reason: string;
-  status: "pending" | "processing" | "resolved" | "dismissed";
-  resolutionNote?: string;
-  actionTaken?: "warning" | "suspend" | "ban" | "none";
-  resolvedBy?: string;
-  resolvedAt?: string;
+  data: Array<{
+    reporterId: null | string;
+    reportedUserId: null | string;
+    reportType:
+      | "harassment"
+      | "spam"
+      | "misinformation"
+      | "inappropriate_content"
+      | "impersonation"
+      | "fraud"
+      | "ai_hallucination"
+      | "other";
+    reason: string;
+    status: "pending" | "processing" | "resolved" | "dismissed";
+    resolutionNote?: string;
+    actionTaken?: "warning" | "suspend" | "ban" | "none";
+    resolvedBy?: string;
+    resolvedAt?: string;
   }>;
   total: number;
   page: number;
@@ -1153,7 +1304,15 @@ export interface ViolationsFindAllResponse {
 export interface ViolationsCreateRequest {
   reporter_id?: string;
   reported_user_id?: string;
-  report_type: "harassment" | "spam" | "misinformation" | "inappropriate_content" | "impersonation" | "fraud" | "ai_hallucination" | "other";
+  report_type:
+    | "harassment"
+    | "spam"
+    | "misinformation"
+    | "inappropriate_content"
+    | "impersonation"
+    | "fraud"
+    | "ai_hallucination"
+    | "other";
   reason: string;
 }
 
@@ -1161,7 +1320,15 @@ export interface ViolationsCreateRequest {
 export interface ViolationsCreateResponse {
   reporterId: null | string;
   reportedUserId: null | string;
-  reportType: "harassment" | "spam" | "misinformation" | "inappropriate_content" | "impersonation" | "fraud" | "ai_hallucination" | "other";
+  reportType:
+    | "harassment"
+    | "spam"
+    | "misinformation"
+    | "inappropriate_content"
+    | "impersonation"
+    | "fraud"
+    | "ai_hallucination"
+    | "other";
   reason: string;
   status: "pending" | "processing" | "resolved" | "dismissed";
   resolutionNote?: string;
@@ -1172,15 +1339,22 @@ export interface ViolationsCreateResponse {
 
 /** GET /api/v1/violations/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ViolationsFindByIdRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/violations/{id} — response thành công theo return type thực tế. */
 export interface ViolationsFindByIdResponse {
   reporterId: null | string;
   reportedUserId: null | string;
-  reportType: "harassment" | "spam" | "misinformation" | "inappropriate_content" | "impersonation" | "fraud" | "ai_hallucination" | "other";
+  reportType:
+    | "harassment"
+    | "spam"
+    | "misinformation"
+    | "inappropriate_content"
+    | "impersonation"
+    | "fraud"
+    | "ai_hallucination"
+    | "other";
   reason: string;
   status: "pending" | "processing" | "resolved" | "dismissed";
   resolutionNote?: string;
@@ -1191,11 +1365,11 @@ export interface ViolationsFindByIdResponse {
 
 /** PATCH /api/v1/violations/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ViolationsUpdateRequest {
-  params: { id: string;
-  };
-  body: { resolution_note?: string;
-  action_taken?: "warning" | "suspend" | "ban" | "none";
-  status?: "pending" | "processing" | "resolved" | "dismissed";
+  params: { id: string };
+  body: {
+    resolution_note?: string;
+    action_taken?: "warning" | "suspend" | "ban" | "none";
+    status?: "pending" | "processing" | "resolved" | "dismissed";
   };
 }
 
@@ -1203,7 +1377,15 @@ export interface ViolationsUpdateRequest {
 export interface ViolationsUpdateResponse {
   reporterId: null | string;
   reportedUserId: null | string;
-  reportType: "harassment" | "spam" | "misinformation" | "inappropriate_content" | "impersonation" | "fraud" | "ai_hallucination" | "other";
+  reportType:
+    | "harassment"
+    | "spam"
+    | "misinformation"
+    | "inappropriate_content"
+    | "impersonation"
+    | "fraud"
+    | "ai_hallucination"
+    | "other";
   reason: string;
   status: "pending" | "processing" | "resolved" | "dismissed";
   resolutionNote?: string;
@@ -1214,8 +1396,7 @@ export interface ViolationsUpdateResponse {
 
 /** DELETE /api/v1/violations/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ViolationsDeleteRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** DELETE /api/v1/violations/{id} — response thành công theo return type thực tế. */
@@ -1223,37 +1404,54 @@ export type ViolationsDeleteResponse = void;
 
 /** GET /api/v1/violations/user/{userId} — input (Params/Query/Headers/Body theo tên field). */
 export interface ViolationsFindByUserIdRequest {
-  params: { userId: string;
-  };
-  query: { page?: number;
-  limit?: number;
-  status?: "pending" | "processing" | "resolved" | "dismissed";
-  report_type?: "harassment" | "spam" | "misinformation" | "inappropriate_content" | "impersonation" | "fraud" | "ai_hallucination" | "other";
+  params: { userId: string };
+  query: {
+    page?: number;
+    limit?: number;
+    status?: "pending" | "processing" | "resolved" | "dismissed";
+    report_type?:
+      | "harassment"
+      | "spam"
+      | "misinformation"
+      | "inappropriate_content"
+      | "impersonation"
+      | "fraud"
+      | "ai_hallucination"
+      | "other";
   };
 }
 
 /** GET /api/v1/violations/user/{userId} — response thành công theo return type thực tế. */
 export interface ViolationsFindByUserIdResponse {
-  data: Array<{ reporterId: null | string;
-  reportedUserId: null | string;
-  reportType: "harassment" | "spam" | "misinformation" | "inappropriate_content" | "impersonation" | "fraud" | "ai_hallucination" | "other";
-  reason: string;
-  status: "pending" | "processing" | "resolved" | "dismissed";
-  resolutionNote?: string;
-  actionTaken?: "warning" | "suspend" | "ban" | "none";
-  resolvedBy?: string;
-  resolvedAt?: string;
+  data: Array<{
+    reporterId: null | string;
+    reportedUserId: null | string;
+    reportType:
+      | "harassment"
+      | "spam"
+      | "misinformation"
+      | "inappropriate_content"
+      | "impersonation"
+      | "fraud"
+      | "ai_hallucination"
+      | "other";
+    reason: string;
+    status: "pending" | "processing" | "resolved" | "dismissed";
+    resolutionNote?: string;
+    actionTaken?: "warning" | "suspend" | "ban" | "none";
+    resolvedBy?: string;
+    resolvedAt?: string;
   }>;
   total: number;
 }
 
 /** POST /api/v1/violations/{id}/resolve — input (Params/Query/Headers/Body theo tên field). */
 export interface ViolationsResolveRequest {
-  params: { id: string;
-  };
-  body: { resolution_note?: string;
-  action_taken?: "warning" | "suspend" | "ban" | "none";
-  status?: "pending" | "processing" | "resolved" | "dismissed";
+  params: { id: string };
+  body: {
+    resolution_note?: string;
+    action_taken?: "warning" | "suspend" | "ban" | "none";
+    status?: "pending" | "processing" | "resolved" | "dismissed";
   };
 }
 
@@ -1261,7 +1459,15 @@ export interface ViolationsResolveRequest {
 export interface ViolationsResolveResponse {
   reporterId: null | string;
   reportedUserId: null | string;
-  reportType: "harassment" | "spam" | "misinformation" | "inappropriate_content" | "impersonation" | "fraud" | "ai_hallucination" | "other";
+  reportType:
+    | "harassment"
+    | "spam"
+    | "misinformation"
+    | "inappropriate_content"
+    | "impersonation"
+    | "fraud"
+    | "ai_hallucination"
+    | "other";
   reason: string;
   status: "pending" | "processing" | "resolved" | "dismissed";
   resolutionNote?: string;
@@ -1271,9 +1477,7 @@ export interface ViolationsResolveResponse {
 }
 
 /** GET /api/v1/violations/stats/overview — input (Params/Query/Headers/Body theo tên field). */
-export interface ViolationsGetStatsRequest {
-
-}
+export interface ViolationsGetStatsRequest {}
 
 /** GET /api/v1/violations/stats/overview — response thành công theo return type thực tế. */
 export interface ViolationsGetStatsResponse {
@@ -1287,15 +1491,27 @@ export interface ViolationsGetStatsResponse {
 
 /** GET /api/v1/health-metrics — input (Params/Query/Headers/Body theo tên field). */
 export interface HealthMetricsFindAllRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  cursor?: string;
-  metricType?: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  startDate?: string;
-  endDate?: string;
-  patientId?: string;
-  sortBy?: "recordedAt" | "createdAt";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    cursor?: string;
+    metricType?:
+      | "blood_pressure"
+      | "heart_rate"
+      | "blood_glucose"
+      | "oxygen_saturation"
+      | "body_temperature"
+      | "respiratory_rate"
+      | "bmi"
+      | "weight"
+      | "height"
+      | "water_intake"
+      | "kcal_intake";
+    startDate?: string;
+    endDate?: string;
+    patientId?: string;
+    sortBy?: "recordedAt" | "createdAt";
   };
 }
 
@@ -1303,43 +1519,61 @@ export interface HealthMetricsFindAllRequest {
 export interface HealthMetricsFindAllResponse {
   statusCode: number;
   message: string;
-  data: Array<{ createdAt: string;
-  voidReason?: string;
-  voidedAt?: string;
-  recordedAt: string;
-  ingestedAt: string;
-  replacesMetricId?: string;
-  recordedTimezone?: string;
-  validationStatus: "valid" | "rejected" | "superseded" | "voided";
-  validationReasonCodes: Array<string>;
-  sourceRef?: { deviceId?: string;
-  importBatchId?: string;
-  enteredBy?: string;
-  };
-  id: string;
-  patientId: string;
-  metricType: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  unit: string;
-  values: Record<string, unknown>;
-  source: "manual" | "device" | "clinician" | "import";
+  data: Array<{
+    createdAt: string;
+    voidReason?: string;
+    voidedAt?: string;
+    recordedAt: string;
+    ingestedAt: string;
+    replacesMetricId?: string;
+    recordedTimezone?: string;
+    validationStatus: "valid" | "rejected" | "superseded" | "voided";
+    validationReasonCodes: Array<string>;
+    sourceRef?: {
+      deviceId?: string;
+      importBatchId?: string;
+      enteredBy?: string;
+    };
+    id: string;
+    patientId: string;
+    metricType:
+      | "blood_pressure"
+      | "heart_rate"
+      | "blood_glucose"
+      | "oxygen_saturation"
+      | "body_temperature"
+      | "respiratory_rate"
+      | "bmi"
+      | "weight"
+      | "height"
+      | "water_intake"
+      | "kcal_intake";
+    unit: string;
+    values: Record<string, unknown>;
+    source: "manual" | "device" | "clinician" | "import";
   }>;
   nextCursor: null | string;
   hasNextPage: boolean;
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** POST /api/v1/health-metrics — input (Params/Query/Headers/Body theo tên field). */
 export interface HealthMetricsCreateRequest {
-  metricType: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
+  metricType:
+    | "blood_pressure"
+    | "heart_rate"
+    | "blood_glucose"
+    | "oxygen_saturation"
+    | "body_temperature"
+    | "respiratory_rate"
+    | "bmi"
+    | "weight"
+    | "height"
+    | "water_intake"
+    | "kcal_intake";
   values: Record<string, unknown>;
   source?: "manual" | "device" | "clinician" | "import";
-  sourceRef?: { deviceId?: string;
-  importBatchId?: string;
-  };
+  sourceRef?: { deviceId?: string; importBatchId?: string };
   recordedTimezone?: string;
   recordedAt?: string;
 }
@@ -1348,41 +1582,65 @@ export interface HealthMetricsCreateRequest {
 export interface HealthMetricsCreateResponse {
   statusCode: number;
   message: string;
-  data: { createdAt: string;
-  voidReason?: string;
-  voidedAt?: string;
-  recordedAt: string;
-  ingestedAt: string;
-  replacesMetricId?: string;
-  recordedTimezone?: string;
-  validationStatus: "valid" | "rejected" | "superseded" | "voided";
-  validationReasonCodes: Array<string>;
-  sourceRef?: { deviceId?: string;
-  importBatchId?: string;
-  enteredBy?: string;
-  };
-  id: string;
-  patientId: string;
-  metricType: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  unit: string;
-  values: Record<string, unknown>;
-  source: "manual" | "device" | "clinician" | "import";
+  data: {
+    createdAt: string;
+    voidReason?: string;
+    voidedAt?: string;
+    recordedAt: string;
+    ingestedAt: string;
+    replacesMetricId?: string;
+    recordedTimezone?: string;
+    validationStatus: "valid" | "rejected" | "superseded" | "voided";
+    validationReasonCodes: Array<string>;
+    sourceRef?: {
+      deviceId?: string;
+      importBatchId?: string;
+      enteredBy?: string;
+    };
+    id: string;
+    patientId: string;
+    metricType:
+      | "blood_pressure"
+      | "heart_rate"
+      | "blood_glucose"
+      | "oxygen_saturation"
+      | "body_temperature"
+      | "respiratory_rate"
+      | "bmi"
+      | "weight"
+      | "height"
+      | "water_intake"
+      | "kcal_intake";
+    unit: string;
+    values: Record<string, unknown>;
+    source: "manual" | "device" | "clinician" | "import";
   };
 }
 
 /** GET /api/v1/health-metrics/statistics/{type} — input (Params/Query/Headers/Body theo tên field). */
 export interface HealthMetricsGetStatisticsRequest {
-  params: { type: string;
-  };
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  cursor?: string;
-  metricType?: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  startDate?: string;
-  endDate?: string;
-  patientId?: string;
-  sortBy?: "recordedAt" | "createdAt";
+  params: { type: string };
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    cursor?: string;
+    metricType?:
+      | "blood_pressure"
+      | "heart_rate"
+      | "blood_glucose"
+      | "oxygen_saturation"
+      | "body_temperature"
+      | "respiratory_rate"
+      | "bmi"
+      | "weight"
+      | "height"
+      | "water_intake"
+      | "kcal_intake";
+    startDate?: string;
+    endDate?: string;
+    patientId?: string;
+    sortBy?: "recordedAt" | "createdAt";
   };
 }
 
@@ -1390,108 +1648,157 @@ export interface HealthMetricsGetStatisticsRequest {
 export interface HealthMetricsGetStatisticsResponse {
   statusCode: number;
   message: string;
-  data: { metricType: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  count: number;
-  average: number;
-  minimum: number;
-  maximum: number;
-  latest: { createdAt: string;
-  voidReason?: string;
-  voidedAt?: string;
-  recordedAt: string;
-  ingestedAt: string;
-  replacesMetricId?: string;
-  recordedTimezone?: string;
-  validationStatus: "valid" | "rejected" | "superseded" | "voided";
-  validationReasonCodes: Array<string>;
-  sourceRef?: { deviceId?: string;
-  importBatchId?: string;
-  enteredBy?: string;
-  };
-  id: string;
-  patientId: string;
-  metricType: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  unit: string;
-  values: Record<string, unknown>;
-  source: "manual" | "device" | "clinician" | "import";
-  };
+  data: {
+    metricType:
+      | "blood_pressure"
+      | "heart_rate"
+      | "blood_glucose"
+      | "oxygen_saturation"
+      | "body_temperature"
+      | "respiratory_rate"
+      | "bmi"
+      | "weight"
+      | "height"
+      | "water_intake"
+      | "kcal_intake";
+    count: number;
+    average: number;
+    minimum: number;
+    maximum: number;
+    latest: {
+      createdAt: string;
+      voidReason?: string;
+      voidedAt?: string;
+      recordedAt: string;
+      ingestedAt: string;
+      replacesMetricId?: string;
+      recordedTimezone?: string;
+      validationStatus: "valid" | "rejected" | "superseded" | "voided";
+      validationReasonCodes: Array<string>;
+      sourceRef?: {
+        deviceId?: string;
+        importBatchId?: string;
+        enteredBy?: string;
+      };
+      id: string;
+      patientId: string;
+      metricType:
+        | "blood_pressure"
+        | "heart_rate"
+        | "blood_glucose"
+        | "oxygen_saturation"
+        | "body_temperature"
+        | "respiratory_rate"
+        | "bmi"
+        | "weight"
+        | "height"
+        | "water_intake"
+        | "kcal_intake";
+      unit: string;
+      values: Record<string, unknown>;
+      source: "manual" | "device" | "clinician" | "import";
+    };
   };
 }
 
 /** GET /api/v1/health-metrics/alerts — input (Params/Query/Headers/Body theo tên field). */
-export interface HealthMetricsGetAlertsRequest {
-
-}
+export interface HealthMetricsGetAlertsRequest {}
 
 /** GET /api/v1/health-metrics/alerts — response thành công theo return type thực tế. */
 export interface HealthMetricsGetAlertsResponse {
   statusCode: number;
   message: string;
-  data: Array<{ meta: { patientId: string;
-  metricType: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  unit: string;
-  };
-  values: Record<string, unknown>;
-  source: "manual" | "device" | "clinician" | "import";
-  sourceRef?: { deviceId?: string;
-  importBatchId?: string;
-  enteredBy?: string;
-  };
-  validationStatus: "valid" | "rejected" | "superseded" | "voided";
-  validationReasonCodes: Array<string>;
-  recordedTimezone?: string;
-  replacesMetricId?: string;
-  recordedAt: string;
-  ingestedAt: string;
-  voidedAt?: string;
-  voidedBy?: string;
-  voidReason?: string;
-  createdAt: string;
-  updatedAt: string;
+  data: Array<{
+    meta: {
+      patientId: string;
+      metricType:
+        | "blood_pressure"
+        | "heart_rate"
+        | "blood_glucose"
+        | "oxygen_saturation"
+        | "body_temperature"
+        | "respiratory_rate"
+        | "bmi"
+        | "weight"
+        | "height"
+        | "water_intake"
+        | "kcal_intake";
+      unit: string;
+    };
+    values: Record<string, unknown>;
+    source: "manual" | "device" | "clinician" | "import";
+    sourceRef?: {
+      deviceId?: string;
+      importBatchId?: string;
+      enteredBy?: string;
+    };
+    validationStatus: "valid" | "rejected" | "superseded" | "voided";
+    validationReasonCodes: Array<string>;
+    recordedTimezone?: string;
+    replacesMetricId?: string;
+    recordedAt: string;
+    ingestedAt: string;
+    voidedAt?: string;
+    voidedBy?: string;
+    voidReason?: string;
+    createdAt: string;
+    updatedAt: string;
   }>;
   count: number;
 }
 
 /** GET /api/v1/health-metrics/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface HealthMetricsFindOneRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/health-metrics/{id} — response thành công theo return type thực tế. */
 export interface HealthMetricsFindOneResponse {
   statusCode: number;
   message: string;
-  data: { createdAt: string;
-  voidReason?: string;
-  voidedAt?: string;
-  recordedAt: string;
-  ingestedAt: string;
-  replacesMetricId?: string;
-  recordedTimezone?: string;
-  validationStatus: "valid" | "rejected" | "superseded" | "voided";
-  validationReasonCodes: Array<string>;
-  sourceRef?: { deviceId?: string;
-  importBatchId?: string;
-  enteredBy?: string;
-  };
-  id: string;
-  patientId: string;
-  metricType: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  unit: string;
-  values: Record<string, unknown>;
-  source: "manual" | "device" | "clinician" | "import";
+  data: {
+    createdAt: string;
+    voidReason?: string;
+    voidedAt?: string;
+    recordedAt: string;
+    ingestedAt: string;
+    replacesMetricId?: string;
+    recordedTimezone?: string;
+    validationStatus: "valid" | "rejected" | "superseded" | "voided";
+    validationReasonCodes: Array<string>;
+    sourceRef?: {
+      deviceId?: string;
+      importBatchId?: string;
+      enteredBy?: string;
+    };
+    id: string;
+    patientId: string;
+    metricType:
+      | "blood_pressure"
+      | "heart_rate"
+      | "blood_glucose"
+      | "oxygen_saturation"
+      | "body_temperature"
+      | "respiratory_rate"
+      | "bmi"
+      | "weight"
+      | "height"
+      | "water_intake"
+      | "kcal_intake";
+    unit: string;
+    values: Record<string, unknown>;
+    source: "manual" | "device" | "clinician" | "import";
   };
 }
 
 /** POST /api/v1/health-metrics/{id}/corrections — input (Params/Query/Headers/Body theo tên field). */
 export interface HealthMetricsCorrectRequest {
-  params: { id: string;
-  };
-  body: { values: Record<string, unknown>;
-  recordedAt: string;
-  recordedTimezone?: string;
-  reason: string;
+  params: { id: string };
+  body: {
+    values: Record<string, unknown>;
+    recordedAt: string;
+    recordedTimezone?: string;
+    reason: string;
   };
 }
 
@@ -1499,93 +1806,130 @@ export interface HealthMetricsCorrectRequest {
 export interface HealthMetricsCorrectResponse {
   statusCode: number;
   message: string;
-  data: { createdAt: string;
-  voidReason?: string;
-  voidedAt?: string;
-  recordedAt: string;
-  ingestedAt: string;
-  replacesMetricId?: string;
-  recordedTimezone?: string;
-  validationStatus: "valid" | "rejected" | "superseded" | "voided";
-  validationReasonCodes: Array<string>;
-  sourceRef?: { deviceId?: string;
-  importBatchId?: string;
-  enteredBy?: string;
-  };
-  id: string;
-  patientId: string;
-  metricType: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  unit: string;
-  values: Record<string, unknown>;
-  source: "manual" | "device" | "clinician" | "import";
+  data: {
+    createdAt: string;
+    voidReason?: string;
+    voidedAt?: string;
+    recordedAt: string;
+    ingestedAt: string;
+    replacesMetricId?: string;
+    recordedTimezone?: string;
+    validationStatus: "valid" | "rejected" | "superseded" | "voided";
+    validationReasonCodes: Array<string>;
+    sourceRef?: {
+      deviceId?: string;
+      importBatchId?: string;
+      enteredBy?: string;
+    };
+    id: string;
+    patientId: string;
+    metricType:
+      | "blood_pressure"
+      | "heart_rate"
+      | "blood_glucose"
+      | "oxygen_saturation"
+      | "body_temperature"
+      | "respiratory_rate"
+      | "bmi"
+      | "weight"
+      | "height"
+      | "water_intake"
+      | "kcal_intake";
+    unit: string;
+    values: Record<string, unknown>;
+    source: "manual" | "device" | "clinician" | "import";
   };
 }
 
 /** POST /api/v1/health-metrics/{id}/review — input (Params/Query/Headers/Body theo tên field). */
 export interface HealthMetricsMarkAsReviewedRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** POST /api/v1/health-metrics/{id}/review — response thành công theo return type thực tế. */
 export interface HealthMetricsMarkAsReviewedResponse {
   statusCode: number;
   message: string;
-  data: { meta: { patientId: string;
-  metricType: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  unit: string;
-  };
-  values: Record<string, unknown>;
-  source: "manual" | "device" | "clinician" | "import";
-  sourceRef?: { deviceId?: string;
-  importBatchId?: string;
-  enteredBy?: string;
-  };
-  validationStatus: "valid" | "rejected" | "superseded" | "voided";
-  validationReasonCodes: Array<string>;
-  recordedTimezone?: string;
-  replacesMetricId?: string;
-  recordedAt: string;
-  ingestedAt: string;
-  voidedAt?: string;
-  voidedBy?: string;
-  voidReason?: string;
-  createdAt: string;
-  updatedAt: string;
+  data: {
+    meta: {
+      patientId: string;
+      metricType:
+        | "blood_pressure"
+        | "heart_rate"
+        | "blood_glucose"
+        | "oxygen_saturation"
+        | "body_temperature"
+        | "respiratory_rate"
+        | "bmi"
+        | "weight"
+        | "height"
+        | "water_intake"
+        | "kcal_intake";
+      unit: string;
+    };
+    values: Record<string, unknown>;
+    source: "manual" | "device" | "clinician" | "import";
+    sourceRef?: {
+      deviceId?: string;
+      importBatchId?: string;
+      enteredBy?: string;
+    };
+    validationStatus: "valid" | "rejected" | "superseded" | "voided";
+    validationReasonCodes: Array<string>;
+    recordedTimezone?: string;
+    replacesMetricId?: string;
+    recordedAt: string;
+    ingestedAt: string;
+    voidedAt?: string;
+    voidedBy?: string;
+    voidReason?: string;
+    createdAt: string;
+    updatedAt: string;
   };
 }
 
 /** POST /api/v1/health-metrics/{id}/void — input (Params/Query/Headers/Body theo tên field). */
 export interface HealthMetricsVoidRequest {
-  params: { id: string;
-  };
-  body: { reason: string;
-  };
+  params: { id: string };
+  body: { reason: string };
 }
 
 /** POST /api/v1/health-metrics/{id}/void — response thành công theo return type thực tế. */
 export interface HealthMetricsVoidResponse {
   statusCode: number;
   message: string;
-  data: { createdAt: string;
-  voidReason?: string;
-  voidedAt?: string;
-  recordedAt: string;
-  ingestedAt: string;
-  replacesMetricId?: string;
-  recordedTimezone?: string;
-  validationStatus: "valid" | "rejected" | "superseded" | "voided";
-  validationReasonCodes: Array<string>;
-  sourceRef?: { deviceId?: string;
-  importBatchId?: string;
-  enteredBy?: string;
-  };
-  id: string;
-  patientId: string;
-  metricType: "blood_pressure" | "heart_rate" | "blood_glucose" | "oxygen_saturation" | "body_temperature" | "respiratory_rate" | "bmi" | "weight" | "height" | "water_intake" | "kcal_intake";
-  unit: string;
-  values: Record<string, unknown>;
-  source: "manual" | "device" | "clinician" | "import";
+  data: {
+    createdAt: string;
+    voidReason?: string;
+    voidedAt?: string;
+    recordedAt: string;
+    ingestedAt: string;
+    replacesMetricId?: string;
+    recordedTimezone?: string;
+    validationStatus: "valid" | "rejected" | "superseded" | "voided";
+    validationReasonCodes: Array<string>;
+    sourceRef?: {
+      deviceId?: string;
+      importBatchId?: string;
+      enteredBy?: string;
+    };
+    id: string;
+    patientId: string;
+    metricType:
+      | "blood_pressure"
+      | "heart_rate"
+      | "blood_glucose"
+      | "oxygen_saturation"
+      | "body_temperature"
+      | "respiratory_rate"
+      | "bmi"
+      | "weight"
+      | "height"
+      | "water_intake"
+      | "kcal_intake";
+    unit: string;
+    values: Record<string, unknown>;
+    source: "manual" | "device" | "clinician" | "import";
   };
 }
 
@@ -1593,33 +1937,41 @@ export interface HealthMetricsVoidResponse {
 
 /** POST /api/v1/consultations/scheduled — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsCreateScheduledRequest {
-  headers: { "Idempotency-Key": string;
-  };
-  body: { availabilitySlotId: string;
-  patientNotes?: string;
-  };
+  headers: { "Idempotency-Key": string };
+  body: { availabilitySlotId: string; patientNotes?: string };
 }
 
 /** POST /api/v1/consultations/scheduled — response thành công theo return type thực tế. */
 export interface ConsultationsCreateScheduledResponse {
   statusCode: number;
-  data: { id: string;
-  };
+  data: { id: string };
 }
 
 /** GET /api/v1/consultations — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsFindAllRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  mode?: "on_demand" | "scheduled";
-  requestStatus?: "pending" | "accepted" | "declined" | "cancelled" | "expired";
-  sessionStatus?: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
-  doctorId?: string;
-  patientId?: string;
-  from?: string;
-  to?: string;
-  sortBy?: "requestedAt" | "scheduledStartAt" | "createdAt" | "updatedAt";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    mode?: "on_demand" | "scheduled";
+    requestStatus?:
+      | "pending"
+      | "accepted"
+      | "declined"
+      | "cancelled"
+      | "expired";
+    sessionStatus?:
+      | "not_started"
+      | "waiting"
+      | "in_consultation"
+      | "interrupted"
+      | "completed"
+      | "no_show";
+    doctorId?: string;
+    patientId?: string;
+    from?: string;
+    to?: string;
+    sortBy?: "requestedAt" | "scheduledStartAt" | "createdAt" | "updatedAt";
   };
 }
 
@@ -1627,71 +1979,79 @@ export interface ConsultationsFindAllRequest {
 export interface ConsultationsFindAllResponse {
   statusCode: number;
   message: string;
-  data: Array<{ patientId: string;
-  doctorId: string;
-  patientCareProgramId?: string;
-  careAlertId?: string;
-  careTaskId?: string;
-  availabilitySlotId?: string;
-  mode: "on_demand" | "scheduled";
-  requestStatus: "pending" | "accepted" | "declined" | "cancelled" | "expired";
-  sessionStatus: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
-  requestedAt: string;
-  respondedAt?: string;
-  requestExpiresAt?: string;
-  onDemandTimeoutWarningQueuedAt?: string;
-  onDemandTimeoutExtensionExpiresAt?: string;
-  scheduledStaleReviewQueuedAt?: string;
-  declinedReason?: string;
-  scheduledStartAt?: string;
-  scheduledEndAt?: string;
-  timezone?: string;
-  expectedDurationMinutes: number;
-  estimatedWaitMinutes?: number;
-  overtimeStartedAt?: string;
-  bookingSettingsSnapshot?: Record<string, unknown>;
-  scheduledBookingKey?: string;
-  scheduledBookingRequestHash?: string;
-  lastRescheduleKey?: string;
-  lastRescheduleRequestHash?: string;
-  quotaPolicy?: "consultation_limit" | "care_program_included";
-  legacyQuotaExempt?: false | true;
-  patientNotes?: string;
-  doctorNotes?: string;
-  followUp?: Record<string, unknown>;
-  queueJoinedAt?: string;
-  queuePriorityAt?: string;
-  calledAt?: string;
-  checkInKey?: string;
-  checkInRequestHash?: string;
-  lastCallNextKey?: string;
-  lastCallNextRequestHash?: string;
-  sessionStartedAt?: string;
-  interruptedAt?: string;
-  interruptionReason?: string;
-  resumedAt?: string;
-  completedAt?: string;
-  followUpAt?: string;
-  completedBy?: string;
-  noShowAt?: string;
-  noShowReason?: string;
-  cancelledAt?: string;
-  cancelledBy?: string;
-  cancellationReason?: string;
-  lastMessageAt?: string;
-  lastMessageId?: string;
-  roomId?: string;
-  callStartedAt?: string;
-  callEndedAt?: string;
-  callEndReason?: string;
-  consultationConsent?: Record<string, unknown>;
-  aiConsultationBrief?: Record<string, unknown>;
+  data: Array<{
+    patientId: string;
+    doctorId: string;
+    patientCareProgramId?: string;
+    careAlertId?: string;
+    careTaskId?: string;
+    availabilitySlotId?: string;
+    mode: "on_demand" | "scheduled";
+    requestStatus:
+      | "pending"
+      | "accepted"
+      | "declined"
+      | "cancelled"
+      | "expired";
+    sessionStatus:
+      | "not_started"
+      | "waiting"
+      | "in_consultation"
+      | "interrupted"
+      | "completed"
+      | "no_show";
+    requestedAt: string;
+    respondedAt?: string;
+    requestExpiresAt?: string;
+    onDemandTimeoutWarningQueuedAt?: string;
+    onDemandTimeoutExtensionExpiresAt?: string;
+    scheduledStaleReviewQueuedAt?: string;
+    declinedReason?: string;
+    scheduledStartAt?: string;
+    scheduledEndAt?: string;
+    timezone?: string;
+    expectedDurationMinutes: number;
+    estimatedWaitMinutes?: number;
+    overtimeStartedAt?: string;
+    bookingSettingsSnapshot?: Record<string, unknown>;
+    scheduledBookingKey?: string;
+    scheduledBookingRequestHash?: string;
+    lastRescheduleKey?: string;
+    lastRescheduleRequestHash?: string;
+    quotaPolicy?: "consultation_limit" | "care_program_included";
+    legacyQuotaExempt?: false | true;
+    patientNotes?: string;
+    doctorNotes?: string;
+    followUp?: Record<string, unknown>;
+    queueJoinedAt?: string;
+    queuePriorityAt?: string;
+    calledAt?: string;
+    checkInKey?: string;
+    checkInRequestHash?: string;
+    lastCallNextKey?: string;
+    lastCallNextRequestHash?: string;
+    sessionStartedAt?: string;
+    interruptedAt?: string;
+    interruptionReason?: string;
+    resumedAt?: string;
+    completedAt?: string;
+    followUpAt?: string;
+    completedBy?: string;
+    noShowAt?: string;
+    noShowReason?: string;
+    cancelledAt?: string;
+    cancelledBy?: string;
+    cancellationReason?: string;
+    lastMessageAt?: string;
+    lastMessageId?: string;
+    roomId?: string;
+    callStartedAt?: string;
+    callEndedAt?: string;
+    callEndReason?: string;
+    consultationConsent?: Record<string, unknown>;
+    aiConsultationBrief?: Record<string, unknown>;
   }>;
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** POST /api/v1/consultations — input (Params/Query/Headers/Body theo tên field). */
@@ -1711,112 +2071,132 @@ export interface ConsultationsCreateResponse {
 }
 
 /** GET /api/v1/consultations/upcoming — input (Params/Query/Headers/Body theo tên field). */
-export interface ConsultationsUpcomingRequest {
-
-}
+export interface ConsultationsUpcomingRequest {}
 
 /** GET /api/v1/consultations/upcoming — response thành công theo return type thực tế. */
 export interface ConsultationsUpcomingResponse {
   statusCode: number;
   message: string;
-  data: Array<{ patientId: string;
-  doctorId: string;
-  patientCareProgramId?: string;
-  careAlertId?: string;
-  careTaskId?: string;
-  availabilitySlotId?: string;
-  mode: "on_demand" | "scheduled";
-  requestStatus: "pending" | "accepted" | "declined" | "cancelled" | "expired";
-  sessionStatus: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
-  requestedAt: string;
-  respondedAt?: string;
-  requestExpiresAt?: string;
-  onDemandTimeoutWarningQueuedAt?: string;
-  onDemandTimeoutExtensionExpiresAt?: string;
-  scheduledStaleReviewQueuedAt?: string;
-  declinedReason?: string;
-  scheduledStartAt?: string;
-  scheduledEndAt?: string;
-  timezone?: string;
-  expectedDurationMinutes: number;
-  estimatedWaitMinutes?: number;
-  overtimeStartedAt?: string;
-  bookingSettingsSnapshot?: Record<string, unknown>;
-  scheduledBookingKey?: string;
-  scheduledBookingRequestHash?: string;
-  lastRescheduleKey?: string;
-  lastRescheduleRequestHash?: string;
-  quotaPolicy?: "consultation_limit" | "care_program_included";
-  legacyQuotaExempt?: false | true;
-  patientNotes?: string;
-  doctorNotes?: string;
-  followUp?: Record<string, unknown>;
-  queueJoinedAt?: string;
-  queuePriorityAt?: string;
-  calledAt?: string;
-  checkInKey?: string;
-  checkInRequestHash?: string;
-  lastCallNextKey?: string;
-  lastCallNextRequestHash?: string;
-  sessionStartedAt?: string;
-  interruptedAt?: string;
-  interruptionReason?: string;
-  resumedAt?: string;
-  completedAt?: string;
-  followUpAt?: string;
-  completedBy?: string;
-  noShowAt?: string;
-  noShowReason?: string;
-  cancelledAt?: string;
-  cancelledBy?: string;
-  cancellationReason?: string;
-  lastMessageAt?: string;
-  lastMessageId?: string;
-  roomId?: string;
-  callStartedAt?: string;
-  callEndedAt?: string;
-  callEndReason?: string;
-  consultationConsent?: Record<string, unknown>;
-  aiConsultationBrief?: Record<string, unknown>;
+  data: Array<{
+    patientId: string;
+    doctorId: string;
+    patientCareProgramId?: string;
+    careAlertId?: string;
+    careTaskId?: string;
+    availabilitySlotId?: string;
+    mode: "on_demand" | "scheduled";
+    requestStatus:
+      | "pending"
+      | "accepted"
+      | "declined"
+      | "cancelled"
+      | "expired";
+    sessionStatus:
+      | "not_started"
+      | "waiting"
+      | "in_consultation"
+      | "interrupted"
+      | "completed"
+      | "no_show";
+    requestedAt: string;
+    respondedAt?: string;
+    requestExpiresAt?: string;
+    onDemandTimeoutWarningQueuedAt?: string;
+    onDemandTimeoutExtensionExpiresAt?: string;
+    scheduledStaleReviewQueuedAt?: string;
+    declinedReason?: string;
+    scheduledStartAt?: string;
+    scheduledEndAt?: string;
+    timezone?: string;
+    expectedDurationMinutes: number;
+    estimatedWaitMinutes?: number;
+    overtimeStartedAt?: string;
+    bookingSettingsSnapshot?: Record<string, unknown>;
+    scheduledBookingKey?: string;
+    scheduledBookingRequestHash?: string;
+    lastRescheduleKey?: string;
+    lastRescheduleRequestHash?: string;
+    quotaPolicy?: "consultation_limit" | "care_program_included";
+    legacyQuotaExempt?: false | true;
+    patientNotes?: string;
+    doctorNotes?: string;
+    followUp?: Record<string, unknown>;
+    queueJoinedAt?: string;
+    queuePriorityAt?: string;
+    calledAt?: string;
+    checkInKey?: string;
+    checkInRequestHash?: string;
+    lastCallNextKey?: string;
+    lastCallNextRequestHash?: string;
+    sessionStartedAt?: string;
+    interruptedAt?: string;
+    interruptionReason?: string;
+    resumedAt?: string;
+    completedAt?: string;
+    followUpAt?: string;
+    completedBy?: string;
+    noShowAt?: string;
+    noShowReason?: string;
+    cancelledAt?: string;
+    cancelledBy?: string;
+    cancellationReason?: string;
+    lastMessageAt?: string;
+    lastMessageId?: string;
+    roomId?: string;
+    callStartedAt?: string;
+    callEndedAt?: string;
+    callEndReason?: string;
+    consultationConsent?: Record<string, unknown>;
+    aiConsultationBrief?: Record<string, unknown>;
   }>;
   count: number;
 }
 
 /** POST /api/v1/consultations/{id}/check-in — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsCheckInRequest {
-  params: { id: string;
-  };
-  headers: { "Idempotency-Key": string;
-  };
+  params: { id: string };
+  headers: { "Idempotency-Key": string };
 }
 
 /** POST /api/v1/consultations/{id}/check-in — response thành công theo return type thực tế. */
 export interface ConsultationsCheckInResponse {
-  data: { id: string;
-  patientId: string;
-  doctorId: string;
-  requestStatus: "pending" | "accepted" | "declined" | "cancelled" | "expired";
-  sessionStatus: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
-  scheduledStartAt: undefined | string;
-  queueJoinedAt: undefined | string;
-  queuePriorityAt: undefined | string;
-  calledAt: undefined | string;
-  updatedAt: string;
+  data: {
+    id: string;
+    patientId: string;
+    doctorId: string;
+    requestStatus:
+      | "pending"
+      | "accepted"
+      | "declined"
+      | "cancelled"
+      | "expired";
+    sessionStatus:
+      | "not_started"
+      | "waiting"
+      | "in_consultation"
+      | "interrupted"
+      | "completed"
+      | "no_show";
+    scheduledStartAt: undefined | string;
+    queueJoinedAt: undefined | string;
+    queuePriorityAt: undefined | string;
+    calledAt: undefined | string;
+    updatedAt: string;
   };
-  queue: { consultationId: string;
-  status: "called" | "waiting";
-  position: number;
-  estimatedWaitMinutes: null;
-  etaReason: string;
-  updatedAt: string;
+  queue: {
+    consultationId: string;
+    status: "called" | "waiting";
+    position: number;
+    estimatedWaitMinutes: null;
+    etaReason: string;
+    updatedAt: string;
   };
   replayed: boolean;
 }
 
 /** GET /api/v1/consultations/{id}/queue — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsGetQueueRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/consultations/{id}/queue — response thành công theo return type thực tế. */
@@ -1831,8 +2211,7 @@ export interface ConsultationsGetQueueResponse {
 
 /** GET /api/v1/consultations/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsFindOneRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/consultations/{id} — response thành công theo return type thực tế. */
@@ -1844,12 +2223,12 @@ export interface ConsultationsFindOneResponse {
 
 /** PATCH /api/v1/consultations/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsUpdateRequest {
-  params: { id: string;
-  };
-  body: { patientNotes?: string;
-  doctorNotes?: string;
-  scheduledStartAt?: string;
-  reason?: string;
+  params: { id: string };
+  body: {
+    patientNotes?: string;
+    doctorNotes?: string;
+    scheduledStartAt?: string;
+    reason?: string;
   };
 }
 
@@ -1862,8 +2241,7 @@ export interface ConsultationsUpdateResponse {
 
 /** POST /api/v1/consultations/{id}/accept — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsAcceptRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** POST /api/v1/consultations/{id}/accept — response thành công theo return type thực tế. */
@@ -1875,12 +2253,12 @@ export interface ConsultationsAcceptResponse {
 
 /** POST /api/v1/consultations/{id}/decline — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsDeclineRequest {
-  params: { id: string;
-  };
-  body: { patientNotes?: string;
-  doctorNotes?: string;
-  scheduledStartAt?: string;
-  reason?: string;
+  params: { id: string };
+  body: {
+    patientNotes?: string;
+    doctorNotes?: string;
+    scheduledStartAt?: string;
+    reason?: string;
   };
 }
 
@@ -1893,8 +2271,7 @@ export interface ConsultationsDeclineResponse {
 
 /** POST /api/v1/consultations/{id}/start — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsStartRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** POST /api/v1/consultations/{id}/start — response thành công theo return type thực tế. */
@@ -1906,8 +2283,7 @@ export interface ConsultationsStartResponse {
 
 /** POST /api/v1/consultations/{id}/waiting-room-presence — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsRecordWaitingRoomPresenceRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** POST /api/v1/consultations/{id}/waiting-room-presence — response thành công theo return type thực tế. */
@@ -1918,12 +2294,12 @@ export interface ConsultationsRecordWaitingRoomPresenceResponse {
 
 /** POST /api/v1/consultations/{id}/complete — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsCompleteRequest {
-  params: { id: string;
-  };
-  body: { patientNotes?: string;
-  doctorNotes?: string;
-  scheduledStartAt?: string;
-  reason?: string;
+  params: { id: string };
+  body: {
+    patientNotes?: string;
+    doctorNotes?: string;
+    scheduledStartAt?: string;
+    reason?: string;
   };
 }
 
@@ -1936,12 +2312,12 @@ export interface ConsultationsCompleteResponse {
 
 /** POST /api/v1/consultations/{id}/no-show — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsMarkNoShowRequest {
-  params: { id: string;
-  };
-  body: { patientNotes?: string;
-  doctorNotes?: string;
-  scheduledStartAt?: string;
-  reason?: string;
+  params: { id: string };
+  body: {
+    patientNotes?: string;
+    doctorNotes?: string;
+    scheduledStartAt?: string;
+    reason?: string;
   };
 }
 
@@ -1954,12 +2330,12 @@ export interface ConsultationsMarkNoShowResponse {
 
 /** POST /api/v1/consultations/{id}/cancel — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsCancelRequest {
-  params: { id: string;
-  };
-  body: { patientNotes?: string;
-  doctorNotes?: string;
-  scheduledStartAt?: string;
-  reason?: string;
+  params: { id: string };
+  body: {
+    patientNotes?: string;
+    doctorNotes?: string;
+    scheduledStartAt?: string;
+    reason?: string;
   };
 }
 
@@ -1972,106 +2348,82 @@ export interface ConsultationsCancelResponse {
 
 /** POST /api/v1/consultations/{id}/reschedule — input (Params/Query/Headers/Body theo tên field). */
 export interface ConsultationsRescheduleRequest {
-  params: { id: string;
-  };
-  headers: { "Idempotency-Key": string;
-  };
-  body: { availabilitySlotId: string;
-  };
+  params: { id: string };
+  headers: { "Idempotency-Key": string };
+  body: { availabilitySlotId: string };
 }
 
 /** POST /api/v1/consultations/{id}/reschedule — response thành công theo return type thực tế. */
 export interface ConsultationsRescheduleResponse {
   statusCode: number;
-  data: { id: string;
-  };
+  data: { id: string };
 }
 
 // ==================== AVAILABILITY-SLOTS ====================
 
 /** GET /api/v1/availability-slots — input (Params/Query/Headers/Body theo tên field). */
 export interface AvailabilitySlotsListMineRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  from: string;
-  to: string;
-  status?: "available" | "booked" | "blocked" | "expired";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    from: string;
+    to: string;
+    status?: "available" | "booked" | "blocked" | "expired";
   };
 }
 
 /** GET /api/v1/availability-slots — response thành công theo return type thực tế. */
 export interface AvailabilitySlotsListMineResponse {
-  data: Array<{ id: string;
-  }>;
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  data: Array<{ id: string }>;
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** POST /api/v1/availability-slots — input (Params/Query/Headers/Body theo tên field). */
 export interface AvailabilitySlotsCreateRequest {
-  headers: { "Idempotency-Key"?: string;
-  };
-  body: { startAt: string;
-  endAt: string;
-  timezone: string;
-  };
+  headers: { "Idempotency-Key"?: string };
+  body: { startAt: string; endAt: string; timezone: string };
 }
 
 /** POST /api/v1/availability-slots — response thành công theo return type thực tế. */
 export interface AvailabilitySlotsCreateResponse {
   statusCode: number;
-  data: { id: string;
-  };
+  data: { id: string };
 }
 
 /** GET /api/v1/availability-slots/doctors/{doctorId} — input (Params/Query/Headers/Body theo tên field). */
 export interface AvailabilitySlotsListAvailableRequest {
-  params: { doctorId: string;
-  };
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  from: string;
-  to: string;
+  params: { doctorId: string };
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    from: string;
+    to: string;
   };
 }
 
 /** GET /api/v1/availability-slots/doctors/{doctorId} — response thành công theo return type thực tế. */
 export interface AvailabilitySlotsListAvailableResponse {
-  data: Array<{ id: string;
-  }>;
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  data: Array<{ id: string }>;
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** PATCH /api/v1/availability-slots/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface AvailabilitySlotsUpdateRequest {
-  params: { id: string;
-  };
-  body: { startAt?: string;
-  endAt?: string;
-  timezone?: string;
-  };
+  params: { id: string };
+  body: { startAt?: string; endAt?: string; timezone?: string };
 }
 
 /** PATCH /api/v1/availability-slots/{id} — response thành công theo return type thực tế. */
 export interface AvailabilitySlotsUpdateResponse {
   statusCode: number;
-  data: { id: string;
-  };
+  data: { id: string };
 }
 
 /** DELETE /api/v1/availability-slots/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface AvailabilitySlotsRemoveRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** DELETE /api/v1/availability-slots/{id} — response thành công theo return type thực tế. */
@@ -2079,74 +2431,87 @@ export type AvailabilitySlotsRemoveResponse = void;
 
 /** PATCH /api/v1/availability-slots/{id}/block — input (Params/Query/Headers/Body theo tên field). */
 export interface AvailabilitySlotsBlockRequest {
-  params: { id: string;
-  };
-  body: { reason: string;
-  };
+  params: { id: string };
+  body: { reason: string };
 }
 
 /** PATCH /api/v1/availability-slots/{id}/block — response thành công theo return type thực tế. */
-export type AvailabilitySlotsBlockResponse = undefined | { statusCode: number; data: { id: string; }; };
+export type AvailabilitySlotsBlockResponse =
+  | undefined
+  | { statusCode: number; data: { id: string } };
 
 // ==================== CONSULTATION-QUEUE ====================
 
 /** GET /api/v1/doctors/me/queue — input (Params/Query/Headers/Body theo tên field). */
 export interface DoctorQueueListRequest {
-  query: { page?: number;
-  limit?: number;
-  };
+  query: { page?: number; limit?: number };
 }
 
 /** GET /api/v1/doctors/me/queue — response thành công theo return type thực tế. */
 export interface DoctorQueueListResponse {
-  data: Array<{ consultationId: string;
-  patient: { id: string;
-  fullName?: undefined;
-  avatarUrl?: undefined;
-  } | { id: string;
-  fullName: undefined | string;
-  avatarUrl: undefined | string;
-  };
-  mode: "on_demand" | "scheduled";
-  scheduledStartAt: string;
-  queueJoinedAt: string;
-  queuePosition: number;
-  estimatedWaitMinutes: null;
-  etaReason: string;
-  isCurrent: boolean;
-  isLate: boolean;
-  calledAt: undefined | string;
+  data: Array<{
+    consultationId: string;
+    patient:
+      | { id: string; fullName?: undefined; avatarUrl?: undefined }
+      | {
+          id: string;
+          fullName: undefined | string;
+          avatarUrl: undefined | string;
+        };
+    mode: "on_demand" | "scheduled";
+    scheduledStartAt: string;
+    queueJoinedAt: string;
+    queuePosition: number;
+    estimatedWaitMinutes: null;
+    etaReason: string;
+    isCurrent: boolean;
+    isLate: boolean;
+    calledAt: undefined | string;
   }>;
-  currentSession: null | { consultationId: string;
-  patientId: string;
-  sessionStatus: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
-  sessionStartedAt: undefined | string;
+  currentSession: null | {
+    consultationId: string;
+    patientId: string;
+    sessionStatus:
+      | "not_started"
+      | "waiting"
+      | "in_consultation"
+      | "interrupted"
+      | "completed"
+      | "no_show";
+    sessionStartedAt: undefined | string;
   };
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** POST /api/v1/doctors/me/queue/call-next — input (Params/Query/Headers/Body theo tên field). */
 export interface DoctorQueueCallNextRequest {
-  headers: { "Idempotency-Key": string;
-  };
+  headers: { "Idempotency-Key": string };
 }
 
 /** POST /api/v1/doctors/me/queue/call-next — response thành công theo return type thực tế. */
 export interface DoctorQueueCallNextResponse {
-  data: { id: string;
-  patientId: string;
-  doctorId: string;
-  requestStatus: "pending" | "accepted" | "declined" | "cancelled" | "expired";
-  sessionStatus: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
-  scheduledStartAt: undefined | string;
-  queueJoinedAt: undefined | string;
-  queuePriorityAt: undefined | string;
-  calledAt: undefined | string;
-  updatedAt: string;
+  data: {
+    id: string;
+    patientId: string;
+    doctorId: string;
+    requestStatus:
+      | "pending"
+      | "accepted"
+      | "declined"
+      | "cancelled"
+      | "expired";
+    sessionStatus:
+      | "not_started"
+      | "waiting"
+      | "in_consultation"
+      | "interrupted"
+      | "completed"
+      | "no_show";
+    scheduledStartAt: undefined | string;
+    queueJoinedAt: undefined | string;
+    queuePriorityAt: undefined | string;
+    calledAt: undefined | string;
+    updatedAt: string;
   };
   replayed: boolean;
 }
@@ -2165,30 +2530,32 @@ export interface ChatSendMessageRequest {
 export interface ChatSendMessageResponse {
   statusCode: number;
   message: string;
-  data: { consultationId: string;
-  clientMessageId?: string;
-  senderId: string;
-  senderType: "patient" | "doctor";
-  content: string;
-  attachments?: Array<{ fileUrl: string;
-  fileName: string;
-  fileSize?: number;
-  mimeType?: string;
-  }>;
-  sentAt: string;
+  data: {
+    consultationId: string;
+    clientMessageId?: string;
+    senderId: string;
+    senderType: "patient" | "doctor";
+    content: string;
+    attachments?: Array<{
+      fileUrl: string;
+      fileName: string;
+      fileSize?: number;
+      mimeType?: string;
+    }>;
+    sentAt: string;
   };
 }
 
 /** GET /api/v1/chat/consultation/{consultationId} — input (Params/Query/Headers/Body theo tên field). */
 export interface ChatGetConsultationMessagesRequest {
-  params: { consultationId: string;
-  };
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  cursor?: string;
-  consultationId?: string;
-  sortBy?: "sentAt" | "createdAt";
+  params: { consultationId: string };
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    cursor?: string;
+    consultationId?: string;
+    sortBy?: "sentAt" | "createdAt";
   };
 }
 
@@ -2196,32 +2563,34 @@ export interface ChatGetConsultationMessagesRequest {
 export interface ChatGetConsultationMessagesResponse {
   statusCode: number;
   message: string;
-  data: Array<{ consultationId: string;
-  clientMessageId?: string;
-  senderId: string;
-  senderType: "patient" | "doctor";
-  content: string;
-  attachments?: Array<{ fileUrl: string;
-  fileName: string;
-  fileSize?: number;
-  mimeType?: string;
-  }>;
-  sentAt: string;
+  data: Array<{
+    consultationId: string;
+    clientMessageId?: string;
+    senderId: string;
+    senderType: "patient" | "doctor";
+    content: string;
+    attachments?: Array<{
+      fileUrl: string;
+      fileName: string;
+      fileSize?: number;
+      mimeType?: string;
+    }>;
+    sentAt: string;
   }>;
   nextCursor: null | string;
   hasNextPage: boolean;
-  pagination: { limit: number;
-  };
+  pagination: { limit: number };
 }
 
 /** GET /api/v1/chat — input (Params/Query/Headers/Body theo tên field). */
 export interface ChatFindAllRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  cursor?: string;
-  consultationId?: string;
-  sortBy?: "sentAt" | "createdAt";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    cursor?: string;
+    consultationId?: string;
+    sortBy?: "sentAt" | "createdAt";
   };
 }
 
@@ -2229,79 +2598,77 @@ export interface ChatFindAllRequest {
 export interface ChatFindAllResponse {
   statusCode: number;
   message: string;
-  data: Array<{ consultationId: string;
-  clientMessageId?: string;
-  senderId: string;
-  senderType: "patient" | "doctor";
-  content: string;
-  attachments?: Array<{ fileUrl: string;
-  fileName: string;
-  fileSize?: number;
-  mimeType?: string;
+  data: Array<{
+    consultationId: string;
+    clientMessageId?: string;
+    senderId: string;
+    senderType: "patient" | "doctor";
+    content: string;
+    attachments?: Array<{
+      fileUrl: string;
+      fileName: string;
+      fileSize?: number;
+      mimeType?: string;
+    }>;
+    sentAt: string;
   }>;
-  sentAt: string;
-  }>;
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** GET /api/v1/chat/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ChatFindOneRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/chat/{id} — response thành công theo return type thực tế. */
 export interface ChatFindOneResponse {
   statusCode: number;
   message: string;
-  data: { consultationId: string;
-  clientMessageId?: string;
-  senderId: string;
-  senderType: "patient" | "doctor";
-  content: string;
-  attachments?: Array<{ fileUrl: string;
-  fileName: string;
-  fileSize?: number;
-  mimeType?: string;
-  }>;
-  sentAt: string;
+  data: {
+    consultationId: string;
+    clientMessageId?: string;
+    senderId: string;
+    senderType: "patient" | "doctor";
+    content: string;
+    attachments?: Array<{
+      fileUrl: string;
+      fileName: string;
+      fileSize?: number;
+      mimeType?: string;
+    }>;
+    sentAt: string;
   };
 }
 
 /** PATCH /api/v1/chat/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ChatUpdateMessageRequest {
-  params: { id: string;
-  };
-  body: { content?: string;
-  };
+  params: { id: string };
+  body: { content?: string };
 }
 
 /** PATCH /api/v1/chat/{id} — response thành công theo return type thực tế. */
 export interface ChatUpdateMessageResponse {
   statusCode: number;
   message: string;
-  data: { consultationId: string;
-  clientMessageId?: string;
-  senderId: string;
-  senderType: "patient" | "doctor";
-  content: string;
-  attachments?: Array<{ fileUrl: string;
-  fileName: string;
-  fileSize?: number;
-  mimeType?: string;
-  }>;
-  sentAt: string;
+  data: {
+    consultationId: string;
+    clientMessageId?: string;
+    senderId: string;
+    senderType: "patient" | "doctor";
+    content: string;
+    attachments?: Array<{
+      fileUrl: string;
+      fileName: string;
+      fileSize?: number;
+      mimeType?: string;
+    }>;
+    sentAt: string;
   };
 }
 
 /** DELETE /api/v1/chat/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ChatRemoveMessageRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** DELETE /api/v1/chat/{id} — response thành công theo return type thực tế. */
@@ -2314,15 +2681,16 @@ export interface ChatRemoveMessageResponse {
 
 /** GET /api/v1/reviews — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsFindAllRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  cursor?: string;
-  consultationId?: string;
-  patientId?: string;
-  doctorId?: string;
-  rating?: number;
-  sortBy?: "createdAt" | "rating";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    cursor?: string;
+    consultationId?: string;
+    patientId?: string;
+    doctorId?: string;
+    rating?: number;
+    sortBy?: "createdAt" | "rating";
   };
 }
 
@@ -2330,21 +2698,18 @@ export interface ReviewsFindAllRequest {
 export interface ReviewsFindAllResponse {
   statusCode: number;
   message: string;
-  data: Array<{ patientId: string;
-  doctorId: string;
-  consultationId: string;
-  rating: number;
-  comment: string;
-  helpfulBy: Array<string>;
-  helpfulCount: number;
-  flagged: boolean;
-  adminNotes?: string;
+  data: Array<{
+    patientId: string;
+    doctorId: string;
+    consultationId: string;
+    rating: number;
+    comment: string;
+    helpfulBy: Array<string>;
+    helpfulCount: number;
+    flagged: boolean;
+    adminNotes?: string;
   }>;
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** POST /api/v1/reviews — input (Params/Query/Headers/Body theo tên field). */
@@ -2359,139 +2724,134 @@ export interface ReviewsCreateRequest {
 export interface ReviewsCreateResponse {
   statusCode: number;
   message: string;
-  data: { patientId: string;
-  doctorId: string;
-  consultationId: string;
-  rating: number;
-  comment: string;
-  helpfulBy: Array<string>;
-  helpfulCount: number;
-  flagged: boolean;
-  adminNotes?: string;
+  data: {
+    patientId: string;
+    doctorId: string;
+    consultationId: string;
+    rating: number;
+    comment: string;
+    helpfulBy: Array<string>;
+    helpfulCount: number;
+    flagged: boolean;
+    adminNotes?: string;
   };
 }
 
 /** GET /api/v1/reviews/doctor/{doctorId}/rating — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsGetDoctorRatingRequest {
-  params: { doctorId: string;
-  };
+  params: { doctorId: string };
 }
 
 /** GET /api/v1/reviews/doctor/{doctorId}/rating — response thành công theo return type thực tế. */
 export interface ReviewsGetDoctorRatingResponse {
   statusCode: number;
   message: string;
-  data: { doctorId: string;
-  averageRating: number;
-  totalReviews: unknown;
-  starDistribution: { fiveStar: unknown;
-  fourStar: unknown;
-  threeStar: unknown;
-  twoStar: unknown;
-  oneStar: unknown;
-  };
+  data: {
+    doctorId: string;
+    averageRating: number;
+    totalReviews: unknown;
+    starDistribution: {
+      fiveStar: unknown;
+      fourStar: unknown;
+      threeStar: unknown;
+      twoStar: unknown;
+      oneStar: unknown;
+    };
   };
 }
 
 /** GET /api/v1/reviews/doctor/{doctorId} — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsFindByDoctorRequest {
-  params: { doctorId: string;
-  };
+  params: { doctorId: string };
 }
 
 /** GET /api/v1/reviews/doctor/{doctorId} — response thành công theo return type thực tế. */
 export interface ReviewsFindByDoctorResponse {
   statusCode: number;
   message: string;
-  data: Array<{ patientId: string;
-  doctorId: string;
-  consultationId: string;
-  rating: number;
-  comment: string;
-  helpfulBy: Array<string>;
-  helpfulCount: number;
-  flagged: boolean;
-  adminNotes?: string;
+  data: Array<{
+    patientId: string;
+    doctorId: string;
+    consultationId: string;
+    rating: number;
+    comment: string;
+    helpfulBy: Array<string>;
+    helpfulCount: number;
+    flagged: boolean;
+    adminNotes?: string;
   }>;
   nextCursor: null | string;
   hasNextPage: boolean;
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** GET /api/v1/reviews/top/doctors — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsGetTopDoctorsRequest {
-  query: { limit?: number;
-  };
+  query: { limit?: number };
 }
 
 /** GET /api/v1/reviews/top/doctors — response thành công theo return type thực tế. */
 export interface ReviewsGetTopDoctorsResponse {
   statusCode: number;
   message: string;
-  data: Array<{ doctorId: string;
-  doctorName: string;
-  specialty: undefined | string;
-  avatarUrl: string;
-  averageRating: number;
-  totalReviews: number;
+  data: Array<{
+    doctorId: string;
+    doctorName: string;
+    specialty: undefined | string;
+    avatarUrl: string;
+    averageRating: number;
+    totalReviews: number;
   }>;
 }
 
 /** GET /api/v1/reviews/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsFindOneRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/reviews/{id} — response thành công theo return type thực tế. */
 export interface ReviewsFindOneResponse {
   statusCode: number;
   message: string;
-  data: { patientId: string;
-  doctorId: string;
-  consultationId: string;
-  rating: number;
-  comment: string;
-  helpfulBy: Array<string>;
-  helpfulCount: number;
-  flagged: boolean;
-  adminNotes?: string;
+  data: {
+    patientId: string;
+    doctorId: string;
+    consultationId: string;
+    rating: number;
+    comment: string;
+    helpfulBy: Array<string>;
+    helpfulCount: number;
+    flagged: boolean;
+    adminNotes?: string;
   };
 }
 
 /** PATCH /api/v1/reviews/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsUpdateRequest {
-  params: { id: string;
-  };
-  body: { rating?: number;
-  comment?: string;
-  };
+  params: { id: string };
+  body: { rating?: number; comment?: string };
 }
 
 /** PATCH /api/v1/reviews/{id} — response thành công theo return type thực tế. */
 export interface ReviewsUpdateResponse {
   statusCode: number;
   message: string;
-  data: { patientId: string;
-  doctorId: string;
-  consultationId: string;
-  rating: number;
-  comment: string;
-  helpfulBy: Array<string>;
-  helpfulCount: number;
-  flagged: boolean;
-  adminNotes?: string;
+  data: {
+    patientId: string;
+    doctorId: string;
+    consultationId: string;
+    rating: number;
+    comment: string;
+    helpfulBy: Array<string>;
+    helpfulCount: number;
+    flagged: boolean;
+    adminNotes?: string;
   };
 }
 
 /** DELETE /api/v1/reviews/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsRemoveRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** DELETE /api/v1/reviews/{id} — response thành công theo return type thực tế. */
@@ -2502,106 +2862,125 @@ export interface ReviewsRemoveResponse {
 
 /** GET /api/v1/reviews/consultation/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsFindByConsultationIdRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/reviews/consultation/{id} — response thành công theo return type thực tế. */
 export interface ReviewsFindByConsultationIdResponse {
   statusCode: number;
   message: string;
-  data: { patientId: string;
-  doctorId: string;
-  consultationId: string;
-  rating: number;
-  comment: string;
-  helpfulBy: Array<string>;
-  helpfulCount: number;
-  flagged: boolean;
-  adminNotes?: string;
+  data: {
+    patientId: string;
+    doctorId: string;
+    consultationId: string;
+    rating: number;
+    comment: string;
+    helpfulBy: Array<string>;
+    helpfulCount: number;
+    flagged: boolean;
+    adminNotes?: string;
   };
 }
 
 /** POST /api/v1/reviews/{id}/helpful — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsMarkHelpfulRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** POST /api/v1/reviews/{id}/helpful — response thành công theo return type thực tế. */
 export interface ReviewsMarkHelpfulResponse {
   statusCode: number;
   message: string;
-  data: { patientId: string;
-  doctorId: string;
-  consultationId: string;
-  rating: number;
-  comment: string;
-  helpfulBy: Array<string>;
-  helpfulCount: number;
-  flagged: boolean;
-  adminNotes?: string;
+  data: {
+    patientId: string;
+    doctorId: string;
+    consultationId: string;
+    rating: number;
+    comment: string;
+    helpfulBy: Array<string>;
+    helpfulCount: number;
+    flagged: boolean;
+    adminNotes?: string;
   };
 }
 
 /** DELETE /api/v1/reviews/{id}/helpful — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsUnmarkHelpfulRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** DELETE /api/v1/reviews/{id}/helpful — response thành công theo return type thực tế. */
 export interface ReviewsUnmarkHelpfulResponse {
   statusCode: number;
   message: string;
-  data: { patientId: string;
-  doctorId: string;
-  consultationId: string;
-  rating: number;
-  comment: string;
-  helpfulBy: Array<string>;
-  helpfulCount: number;
-  flagged: boolean;
-  adminNotes?: string;
+  data: {
+    patientId: string;
+    doctorId: string;
+    consultationId: string;
+    rating: number;
+    comment: string;
+    helpfulBy: Array<string>;
+    helpfulCount: number;
+    flagged: boolean;
+    adminNotes?: string;
   };
 }
 
 /** POST /api/v1/reviews/{id}/flag — input (Params/Query/Headers/Body theo tên field). */
 export interface ReviewsFlagReviewRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** POST /api/v1/reviews/{id}/flag — response thành công theo return type thực tế. */
 export interface ReviewsFlagReviewResponse {
   statusCode: number;
   message: string;
-  data: { patientId: string;
-  doctorId: string;
-  consultationId: string;
-  rating: number;
-  comment: string;
-  helpfulBy: Array<string>;
-  helpfulCount: number;
-  flagged: boolean;
-  adminNotes?: string;
+  data: {
+    patientId: string;
+    doctorId: string;
+    consultationId: string;
+    rating: number;
+    comment: string;
+    helpfulBy: Array<string>;
+    helpfulCount: number;
+    flagged: boolean;
+    adminNotes?: string;
   };
 }
 
 // ==================== BILLING-PLANS ====================
 
 /** GET /api/v1/billing/plans — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansListRequest {
-
-}
+export interface PlansListRequest {}
 
 /** GET /api/v1/billing/plans — response thành công theo return type thực tế. */
-export type PlansListResponse = Array<{ code: string; version: number; name: string; description?: string; price: number; currency: string; durationDays: number; aiRequestLimit: number; aiTokenLimit: number; aiQuotaPeriod: "day" | "subscription_cycle"; consultationLimitPerCycle: number; activeCareProgramLimit: number; benefits: Record<string, unknown>; refundPolicy: Record<string, unknown>; status: "draft" | "published" | "retired"; effectiveFrom?: string; effectiveUntil?: string; createdBy: string; publishedBy?: string; publishedAt?: string; retiredBy?: string; retiredAt?: string; }>;
+export type PlansListResponse = Array<{
+  code: string;
+  version: number;
+  name: string;
+  description?: string;
+  price: number;
+  currency: string;
+  durationDays: number;
+  aiRequestLimit: number;
+  aiTokenLimit: number;
+  aiQuotaPeriod: "day" | "subscription_cycle";
+  consultationLimitPerCycle: number;
+  activeCareProgramLimit: number;
+  benefits: Record<string, unknown>;
+  refundPolicy: Record<string, unknown>;
+  status: "draft" | "published" | "retired";
+  effectiveFrom?: string;
+  effectiveUntil?: string;
+  createdBy: string;
+  publishedBy?: string;
+  publishedAt?: string;
+  retiredBy?: string;
+  retiredAt?: string;
+}>;
 
 /** POST /api/v1/billing/plans/drafts — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansCreateRequest {
-
-}
+export interface PlansCreateRequest {}
 
 /** POST /api/v1/billing/plans/drafts — response thành công theo return type thực tế. */
 export interface PlansCreateResponse {
@@ -2631,17 +3010,37 @@ export interface PlansCreateResponse {
 }
 
 /** POST /api/v1/billing/plans/deploy-defaults — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansDeployDefaultsRequest {
-
-}
+export interface PlansDeployDefaultsRequest {}
 
 /** POST /api/v1/billing/plans/deploy-defaults — response thành công theo return type thực tế. */
-export type PlansDeployDefaultsResponse = Array<{ code: string; version: number; name: string; description?: string; price: number; currency: string; durationDays: number; aiRequestLimit: number; aiTokenLimit: number; aiQuotaPeriod: "day" | "subscription_cycle"; consultationLimitPerCycle: number; activeCareProgramLimit: number; benefits: Record<string, unknown>; refundPolicy: Record<string, unknown>; status: "draft" | "published" | "retired"; effectiveFrom?: string; effectiveUntil?: string; createdBy: string; publishedBy?: string; publishedAt?: string; retiredBy?: string; retiredAt?: string; }>;
+export type PlansDeployDefaultsResponse = Array<{
+  code: string;
+  version: number;
+  name: string;
+  description?: string;
+  price: number;
+  currency: string;
+  durationDays: number;
+  aiRequestLimit: number;
+  aiTokenLimit: number;
+  aiQuotaPeriod: "day" | "subscription_cycle";
+  consultationLimitPerCycle: number;
+  activeCareProgramLimit: number;
+  benefits: Record<string, unknown>;
+  refundPolicy: Record<string, unknown>;
+  status: "draft" | "published" | "retired";
+  effectiveFrom?: string;
+  effectiveUntil?: string;
+  createdBy: string;
+  publishedBy?: string;
+  publishedAt?: string;
+  retiredBy?: string;
+  retiredAt?: string;
+}>;
 
 /** POST /api/v1/billing/plans/{id}/publish — input (Params/Query/Headers/Body theo tên field). */
 export interface PlansPublishRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** POST /api/v1/billing/plans/{id}/publish — response thành công theo return type thực tế. */
@@ -2673,8 +3072,7 @@ export interface PlansPublishResponse {
 
 /** POST /api/v1/billing/plans/{id}/retire — input (Params/Query/Headers/Body theo tên field). */
 export interface PlansRetireRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** POST /api/v1/billing/plans/{id}/retire — response thành công theo return type thực tế. */
@@ -2707,30 +3105,47 @@ export interface PlansRetireResponse {
 
 /** GET /api/v1/billing/payments/orders — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsListRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  status?: "created" | "pending" | "processing" | "paid" | "expired" | "cancelled" | "failed" | "refund_pending" | "refunded";
-  sortBy?: "createdAt";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    status?:
+      | "created"
+      | "pending"
+      | "processing"
+      | "paid"
+      | "expired"
+      | "cancelled"
+      | "failed"
+      | "refund_pending"
+      | "refunded";
+    sortBy?: "createdAt";
   };
 }
 
 /** GET /api/v1/billing/payments/orders — response thành công theo return type thực tế. */
 export interface PaymentsListResponse {
-  items: Array<{ cancelledAt?: string;
-  paidAt?: string;
-  id: string;
-  orderCode: string;
-  status: "created" | "pending" | "processing" | "paid" | "expired" | "cancelled" | "failed" | "refund_pending" | "refunded";
-  amount: number;
-  currency: string;
-  plan: { code: string;
-  name: string;
-  version: number;
-  };
-  expiresAt: string;
-  createdAt: string;
-  updatedAt: string;
+  items: Array<{
+    cancelledAt?: string;
+    paidAt?: string;
+    id: string;
+    orderCode: string;
+    status:
+      | "created"
+      | "pending"
+      | "processing"
+      | "paid"
+      | "expired"
+      | "cancelled"
+      | "failed"
+      | "refund_pending"
+      | "refunded";
+    amount: number;
+    currency: string;
+    plan: { code: string; name: string; version: number };
+    expiresAt: string;
+    createdAt: string;
+    updatedAt: string;
   }>;
   total: number;
   totalPages: number;
@@ -2740,18 +3155,139 @@ export interface PaymentsListResponse {
 
 /** POST /api/v1/billing/payments/orders — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsCreateRequest {
-  headers: { "idempotency-key": string;
-  };
-  body: {  };
+  headers: { "idempotency-key": string };
+  body: {};
 }
 
 /** POST /api/v1/billing/payments/orders — response thành công theo return type thực tế. */
-export type PaymentsCreateResponse = { order: { userId: string; planId: string; orderCode: string; idempotencyKey: string; orderSnapshot: { code: string; version: number; name: string; durationDays: number; aiRequestLimit: number; aiTokenLimit: number; aiQuotaPeriod: "day" | "subscription_cycle"; consultationLimitPerCycle: number; activeCareProgramLimit: number; benefits: Record<string, unknown>; price: number; currency: string; }; amount: number; currency: string; status: "created" | "pending" | "processing" | "paid" | "expired" | "cancelled" | "failed" | "refund_pending" | "refunded"; expiresAt: string; paidAt?: string; cancelledAt?: string; cancelledBy?: string; cancellationReason?: string; }; paymentUrl: null; paymentQrDataUrl: null; } | { order: null | { userId: string; planId: string; orderCode: string; idempotencyKey: string; orderSnapshot: { code: string; version: number; name: string; durationDays: number; aiRequestLimit: number; aiTokenLimit: number; aiQuotaPeriod: "day" | "subscription_cycle"; consultationLimitPerCycle: number; activeCareProgramLimit: number; benefits: Record<string, unknown>; price: number; currency: string; }; amount: number; currency: string; status: "created" | "pending" | "processing" | "paid" | "expired" | "cancelled" | "failed" | "refund_pending" | "refunded"; expiresAt: string; paidAt?: string; cancelledAt?: string; cancelledBy?: string; cancellationReason?: string; }; paymentUrl: null; paymentQrDataUrl: null; } | { order: null | { userId: string; planId: string; orderCode: string; idempotencyKey: string; orderSnapshot: { code: string; version: number; name: string; durationDays: number; aiRequestLimit: number; aiTokenLimit: number; aiQuotaPeriod: "day" | "subscription_cycle"; consultationLimitPerCycle: number; activeCareProgramLimit: number; benefits: Record<string, unknown>; price: number; currency: string; }; amount: number; currency: string; status: "created" | "pending" | "processing" | "paid" | "expired" | "cancelled" | "failed" | "refund_pending" | "refunded"; expiresAt: string; paidAt?: string; cancelledAt?: string; cancelledBy?: string; cancellationReason?: string; }; paymentUrl: string; paymentQrDataUrl: string; };
+export type PaymentsCreateResponse =
+  | {
+      order: {
+        userId: string;
+        planId: string;
+        orderCode: string;
+        idempotencyKey: string;
+        orderSnapshot: {
+          code: string;
+          version: number;
+          name: string;
+          durationDays: number;
+          aiRequestLimit: number;
+          aiTokenLimit: number;
+          aiQuotaPeriod: "day" | "subscription_cycle";
+          consultationLimitPerCycle: number;
+          activeCareProgramLimit: number;
+          benefits: Record<string, unknown>;
+          price: number;
+          currency: string;
+        };
+        amount: number;
+        currency: string;
+        status:
+          | "created"
+          | "pending"
+          | "processing"
+          | "paid"
+          | "expired"
+          | "cancelled"
+          | "failed"
+          | "refund_pending"
+          | "refunded";
+        expiresAt: string;
+        paidAt?: string;
+        cancelledAt?: string;
+        cancelledBy?: string;
+        cancellationReason?: string;
+      };
+      paymentUrl: null;
+      paymentQrDataUrl: null;
+    }
+  | {
+      order: null | {
+        userId: string;
+        planId: string;
+        orderCode: string;
+        idempotencyKey: string;
+        orderSnapshot: {
+          code: string;
+          version: number;
+          name: string;
+          durationDays: number;
+          aiRequestLimit: number;
+          aiTokenLimit: number;
+          aiQuotaPeriod: "day" | "subscription_cycle";
+          consultationLimitPerCycle: number;
+          activeCareProgramLimit: number;
+          benefits: Record<string, unknown>;
+          price: number;
+          currency: string;
+        };
+        amount: number;
+        currency: string;
+        status:
+          | "created"
+          | "pending"
+          | "processing"
+          | "paid"
+          | "expired"
+          | "cancelled"
+          | "failed"
+          | "refund_pending"
+          | "refunded";
+        expiresAt: string;
+        paidAt?: string;
+        cancelledAt?: string;
+        cancelledBy?: string;
+        cancellationReason?: string;
+      };
+      paymentUrl: null;
+      paymentQrDataUrl: null;
+    }
+  | {
+      order: null | {
+        userId: string;
+        planId: string;
+        orderCode: string;
+        idempotencyKey: string;
+        orderSnapshot: {
+          code: string;
+          version: number;
+          name: string;
+          durationDays: number;
+          aiRequestLimit: number;
+          aiTokenLimit: number;
+          aiQuotaPeriod: "day" | "subscription_cycle";
+          consultationLimitPerCycle: number;
+          activeCareProgramLimit: number;
+          benefits: Record<string, unknown>;
+          price: number;
+          currency: string;
+        };
+        amount: number;
+        currency: string;
+        status:
+          | "created"
+          | "pending"
+          | "processing"
+          | "paid"
+          | "expired"
+          | "cancelled"
+          | "failed"
+          | "refund_pending"
+          | "refunded";
+        expiresAt: string;
+        paidAt?: string;
+        cancelledAt?: string;
+        cancelledBy?: string;
+        cancellationReason?: string;
+      };
+      paymentUrl: string;
+      paymentQrDataUrl: string;
+    };
 
 /** POST /api/v1/billing/payments/orders/{id}/cancel — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsCancelRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** POST /api/v1/billing/payments/orders/{id}/cancel — response thành công theo return type thực tế. */
@@ -2760,22 +3296,32 @@ export interface PaymentsCancelResponse {
   planId: string;
   orderCode: string;
   idempotencyKey: string;
-  orderSnapshot: { code: string;
-  version: number;
-  name: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  benefits: Record<string, unknown>;
-  price: number;
-  currency: string;
+  orderSnapshot: {
+    code: string;
+    version: number;
+    name: string;
+    durationDays: number;
+    aiRequestLimit: number;
+    aiTokenLimit: number;
+    aiQuotaPeriod: "day" | "subscription_cycle";
+    consultationLimitPerCycle: number;
+    activeCareProgramLimit: number;
+    benefits: Record<string, unknown>;
+    price: number;
+    currency: string;
   };
   amount: number;
   currency: string;
-  status: "created" | "pending" | "processing" | "paid" | "expired" | "cancelled" | "failed" | "refund_pending" | "refunded";
+  status:
+    | "created"
+    | "pending"
+    | "processing"
+    | "paid"
+    | "expired"
+    | "cancelled"
+    | "failed"
+    | "refund_pending"
+    | "refunded";
   expiresAt: string;
   paidAt?: string;
   cancelledAt?: string;
@@ -2785,8 +3331,7 @@ export interface PaymentsCancelResponse {
 
 /** GET /api/v1/billing/payments/orders/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsGetRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/billing/payments/orders/{id} — response thành công theo return type thực tế. */
@@ -2795,22 +3340,32 @@ export interface PaymentsGetResponse {
   planId: string;
   orderCode: string;
   idempotencyKey: string;
-  orderSnapshot: { code: string;
-  version: number;
-  name: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  benefits: Record<string, unknown>;
-  price: number;
-  currency: string;
+  orderSnapshot: {
+    code: string;
+    version: number;
+    name: string;
+    durationDays: number;
+    aiRequestLimit: number;
+    aiTokenLimit: number;
+    aiQuotaPeriod: "day" | "subscription_cycle";
+    consultationLimitPerCycle: number;
+    activeCareProgramLimit: number;
+    benefits: Record<string, unknown>;
+    price: number;
+    currency: string;
   };
   amount: number;
   currency: string;
-  status: "created" | "pending" | "processing" | "paid" | "expired" | "cancelled" | "failed" | "refund_pending" | "refunded";
+  status:
+    | "created"
+    | "pending"
+    | "processing"
+    | "paid"
+    | "expired"
+    | "cancelled"
+    | "failed"
+    | "refund_pending"
+    | "refunded";
   expiresAt: string;
   paidAt?: string;
   cancelledAt?: string;
@@ -2820,44 +3375,54 @@ export interface PaymentsGetResponse {
 
 /** GET /api/v1/billing/payments/orders/{id}/evidence — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsGetEvidenceRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/billing/payments/orders/{id}/evidence — response thành công theo return type thực tế. */
 export interface PaymentsGetEvidenceResponse {
-  order: { id: string;
-  status: "created" | "pending" | "processing" | "paid" | "expired" | "cancelled" | "failed" | "refund_pending" | "refunded";
-  amount: number;
-  currency: string;
-  paidAt: null | string;
+  order: {
+    id: string;
+    status:
+      | "created"
+      | "pending"
+      | "processing"
+      | "paid"
+      | "expired"
+      | "cancelled"
+      | "failed"
+      | "refund_pending"
+      | "refunded";
+    amount: number;
+    currency: string;
+    paidAt: null | string;
   };
-  transaction: null | { status: "pending" | "succeeded" | "failed";
-  responseCode: null | string;
-  bankCode: null | string;
-  providerTransactionNo: null | string;
-  ipnReceivedAt: null | string;
-  signatureVerifiedAt: null | string;
+  transaction: null | {
+    status: "pending" | "succeeded" | "failed";
+    responseCode: null | string;
+    bankCode: null | string;
+    providerTransactionNo: null | string;
+    ipnReceivedAt: null | string;
+    signatureVerifiedAt: null | string;
   };
-  outbox: null | { status: "pending" | "processing" | "delivered" | "dead";
-  attemptCount: number;
-  maxAttempts: number;
-  deliveredAt: null | string;
-  hasLastError: boolean;
+  outbox: null | {
+    status: "pending" | "processing" | "delivered" | "dead";
+    attemptCount: number;
+    maxAttempts: number;
+    deliveredAt: null | string;
+    hasLastError: boolean;
   };
-  subscriptionGrant: null | { status: "active" | "expired" | "cancelled";
-  source: "payment" | "free_grant" | "admin_demo";
-  grantMode: string;
-  startedAt: string;
-  expiresAt: string;
-  nextPlanStartsAt: null | string;
+  subscriptionGrant: null | {
+    status: "active" | "expired" | "cancelled";
+    source: "payment" | "free_grant" | "admin_demo";
+    grantMode: string;
+    startedAt: string;
+    expiresAt: string;
+    nextPlanStartsAt: null | string;
   };
 }
 
 /** GET /api/v1/billing/payments/vnpay/return — input (Params/Query/Headers/Body theo tên field). */
-export interface PaymentsReturnFromVnpayRequest {
-
-}
+export interface PaymentsReturnFromVnpayRequest {}
 
 /** GET /api/v1/billing/payments/vnpay/return — response thành công theo return type thực tế. */
 export interface PaymentsReturnFromVnpayResponse {
@@ -2866,9 +3431,7 @@ export interface PaymentsReturnFromVnpayResponse {
 }
 
 /** GET /api/v1/billing/payments/vnpay/ipn — input (Params/Query/Headers/Body theo tên field). */
-export interface PaymentsIpnRequest {
-
-}
+export interface PaymentsIpnRequest {}
 
 /** GET /api/v1/billing/payments/vnpay/ipn — response thành công theo return type thực tế. */
 export interface PaymentsIpnResponse {
@@ -2880,34 +3443,37 @@ export interface PaymentsIpnResponse {
 
 /** GET /api/v1/plans — input (Params/Query/Headers/Body theo tên field). */
 export interface PatientBillingReadListPlansRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  sortBy?: "code" | "name" | "price" | "version" | "effectiveFrom";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    sortBy?: "code" | "name" | "price" | "version" | "effectiveFrom";
   };
 }
 
 /** GET /api/v1/plans — response thành công theo return type thực tế. */
 export interface PatientBillingReadListPlansResponse {
-  items: Array<{ effectiveUntil?: string;
-  effectiveFrom?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  quota: { aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: unknown;
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  };
-  benefits: Record<string, unknown>;
-  available: boolean;
-  purchasable: boolean;
-  description?: string;
-  id: string;
-  code: string;
-  version: number;
-  name: string;
+  items: Array<{
+    effectiveUntil?: string;
+    effectiveFrom?: string;
+    price: number;
+    currency: string;
+    durationDays: number;
+    quota: {
+      aiRequestLimit: number;
+      aiTokenLimit: number;
+      aiQuotaPeriod: unknown;
+      consultationLimitPerCycle: number;
+      activeCareProgramLimit: number;
+    };
+    benefits: Record<string, unknown>;
+    available: boolean;
+    purchasable: boolean;
+    description?: string;
+    id: string;
+    code: string;
+    version: number;
+    name: string;
   }>;
   total: number;
   totalPages: number;
@@ -2917,8 +3483,7 @@ export interface PatientBillingReadListPlansResponse {
 
 /** GET /api/v1/plans/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface PatientBillingReadGetPlanRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/plans/{id} — response thành công theo return type thực tế. */
@@ -2928,11 +3493,12 @@ export interface PatientBillingReadGetPlanResponse {
   price: number;
   currency: string;
   durationDays: number;
-  quota: { aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: unknown;
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
+  quota: {
+    aiRequestLimit: number;
+    aiTokenLimit: number;
+    aiQuotaPeriod: unknown;
+    consultationLimitPerCycle: number;
+    activeCareProgramLimit: number;
   };
   benefits: Record<string, unknown>;
   available: boolean;
@@ -2946,97 +3512,90 @@ export interface PatientBillingReadGetPlanResponse {
 
 /** GET /api/v1/subscriptions/me — input (Params/Query/Headers/Body theo tên field). */
 export interface PatientBillingReadSubscriptionsRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  status?: "active" | "expired" | "cancelled";
-  sortBy?: "startedAt" | "currentPeriodStart" | "currentPeriodEnd" | "expiresAt";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    status?: "active" | "expired" | "cancelled";
+    sortBy?:
+      | "startedAt"
+      | "currentPeriodStart"
+      | "currentPeriodEnd"
+      | "expiresAt";
   };
 }
 
 /** GET /api/v1/subscriptions/me — response thành công theo return type thực tế. */
 export interface PatientBillingReadSubscriptionsResponse {
-  items: Array<{ updatedAt: string;
-  renewal?: { id: string;
-  code: string;
-  version: number;
-  name: string;
-  effectiveAt: string;
-  };
-  subscriptionId: string;
-  status: unknown;
-  plan: { id: string;
-  code: string;
-  version: number;
-  name: string;
-  };
-  cycle: { number: number;
-  startedAt: string;
-  endsAt: string;
-  };
-  entitlement: { aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  familyLinkLimit: number;
-  benefits: Record<string, unknown>;
-  };
-  startedAt: string;
-  expiresAt: string;
+  items: Array<{
+    updatedAt: string;
+    renewal?: {
+      id: string;
+      code: string;
+      version: number;
+      name: string;
+      effectiveAt: string;
+    };
+    subscriptionId: string;
+    status: unknown;
+    plan: { id: string; code: string; version: number; name: string };
+    cycle: { number: number; startedAt: string; endsAt: string };
+    entitlement: {
+      aiRequestLimit: number;
+      aiTokenLimit: number;
+      aiQuotaPeriod: "day" | "subscription_cycle";
+      consultationLimitPerCycle: number;
+      activeCareProgramLimit: number;
+      familyLinkLimit: number;
+      benefits: Record<string, unknown>;
+    };
+    startedAt: string;
+    expiresAt: string;
   }>;
   total: number;
   totalPages: number;
   page: number;
   limit: number;
-  effective: null | { updatedAt: string;
-  renewal?: { id: string;
-  code: string;
-  version: number;
-  name: string;
-  effectiveAt: string;
-  };
-  subscriptionId: string;
-  status: unknown;
-  plan: { id: string;
-  code: string;
-  version: number;
-  name: string;
-  };
-  cycle: { number: number;
-  startedAt: string;
-  endsAt: string;
-  };
-  entitlement: { aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  familyLinkLimit: number;
-  benefits: Record<string, unknown>;
-  };
-  startedAt: string;
-  expiresAt: string;
+  effective: null | {
+    updatedAt: string;
+    renewal?: {
+      id: string;
+      code: string;
+      version: number;
+      name: string;
+      effectiveAt: string;
+    };
+    subscriptionId: string;
+    status: unknown;
+    plan: { id: string; code: string; version: number; name: string };
+    cycle: { number: number; startedAt: string; endsAt: string };
+    entitlement: {
+      aiRequestLimit: number;
+      aiTokenLimit: number;
+      aiQuotaPeriod: "day" | "subscription_cycle";
+      consultationLimitPerCycle: number;
+      activeCareProgramLimit: number;
+      familyLinkLimit: number;
+      benefits: Record<string, unknown>;
+    };
+    startedAt: string;
+    expiresAt: string;
   };
 }
 
 /** GET /api/v1/subscriptions/me/usage — input (Params/Query/Headers/Body theo tên field). */
-export interface PatientBillingReadUsageRequest {
-
-}
+export interface PatientBillingReadUsageRequest {}
 
 /** GET /api/v1/subscriptions/me/usage — response thành công theo return type thực tế. */
 export interface PatientBillingReadUsageResponse {
   subscriptionId: string;
-  cycle: { number: number;
-  startedAt: string;
-  endsAt: string;
-  };
-  consultations: { limit: number;
-  counted: number;
-  reserved: number;
-  available: number;
-  unlimited: boolean;
+  cycle: { number: number; startedAt: string; endsAt: string };
+  consultations: {
+    limit: number;
+    counted: number;
+    reserved: number;
+    available: number;
+    unlimited: boolean;
   };
   asOf: string;
 }
@@ -3045,94 +3604,262 @@ export interface PatientBillingReadUsageResponse {
 
 /** GET /api/v1/admin/doctors/applications — input (Params/Query/Headers/Body theo tên field). */
 export interface AdminGetDoctorApplicationRequest {
-  query: { page?: number;
-  limit?: number;
-  };
+  query: { page?: number; limit?: number };
 }
 
 /** GET /api/v1/admin/doctors/applications — response thành công theo return type thực tế. */
 export interface AdminGetDoctorApplicationResponse {
-  data: Array<{ userId: { fullName: string;
-  email?: string;
-  passwordHash?: string;
-  gender: string;
-  dateOfBirth: string;
-  role: "patient" | "doctor" | "admin";
-  phoneNumber: string;
-  avatarUrl: string;
-  avatarPublicId: string;
-  accountStatus: "active" | "banned";
-  isOnline: boolean;
-  address: { street: string;
-  ward: string;
-  district: string;
-  city: string;
-  country: string;
-  };
-  banReason: string;
-  doctorProfile?: { specialty: string;
-  workplace: string;
-  verificationDocuments: Array<string>;
-  experienceYears: number;
-  averageRating: number;
-  ratingSum: number;
-  reviewCount: number;
-  verifiedAt: string;
-  rejectReason: string;
-  verificationStatus: "pending" | "approved" | "rejected";
-  };
-  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager";
-  };
-  };
-  specialty?: string;
-  workplace?: string;
-  verificationDocuments?: Array<string>;
-  experienceYears?: number;
-  averageRating?: number;
-  ratingSum?: number;
-  reviewCount?: number;
-  verifiedAt?: string;
-  rejectReason?: string;
-  verificationStatus?: "pending" | "approved" | "rejected";
+  data: Array<{
+    userId: {
+      fullName: string;
+      email?: string;
+      passwordHash?: string;
+      gender: string;
+      dateOfBirth: string;
+      role: "patient" | "doctor" | "admin";
+      phoneNumber: string;
+      avatarUrl: string;
+      avatarPublicId: string;
+      accountStatus: "active" | "banned";
+      isOnline: boolean;
+      address: {
+        street: string;
+        ward: string;
+        district: string;
+        city: string;
+        country: string;
+      };
+      banReason: string;
+      doctorProfile?: {
+        specialty: string;
+        workplace: string;
+        verificationDocuments: Array<string>;
+        experienceYears: number;
+        averageRating: number;
+        ratingSum: number;
+        reviewCount: number;
+        verifiedAt: string;
+        rejectReason: string;
+        verificationStatus: "pending" | "approved" | "rejected";
+      };
+      adminProfile?: {
+        adminRole: "super_admin" | "user_manager" | "ai_manager";
+      };
+    };
+    specialty?: string;
+    workplace?: string;
+    verificationDocuments?: Array<string>;
+    experienceYears?: number;
+    averageRating?: number;
+    ratingSum?: number;
+    reviewCount?: number;
+    verifiedAt?: string;
+    rejectReason?: string;
+    verificationStatus?: "pending" | "approved" | "rejected";
   }>;
-  pagination: { total: number;
-  page: number;
-  limit: number;
-  pages: number;
-  };
-  summary: { total: number;
-  pending: number;
-  approved: number;
-  rejected: number;
+  pagination: { total: number; page: number; limit: number; pages: number };
+  summary: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
   };
 }
 
 /** POST /api/v1/admin/doctors/{id}/verify — input (Params/Query/Headers/Body theo tên field). */
 export interface AdminVerifyDoctorRequest {
-  params: { id: string;
-  };
-  body: { verificationNotes?: string;
-  };
+  params: { id: string };
+  body: { verificationNotes?: string };
 }
 
 /** POST /api/v1/admin/doctors/{id}/verify — response thành công theo return type thực tế. */
-export type AdminVerifyDoctorResponse = { userId: { fullName: string; email?: string; passwordHash?: string; gender: string; dateOfBirth: string; role: "patient" | "doctor" | "admin"; phoneNumber: string; avatarUrl: string; avatarPublicId: string; accountStatus: "active" | "banned"; isOnline: boolean; address: { street: string; ward: string; district: string; city: string; country: string; }; banReason: string; doctorProfile?: { specialty: string; workplace: string; verificationDocuments: Array<string>; experienceYears: number; averageRating: number; ratingSum: number; reviewCount: number; verifiedAt: string; rejectReason: string; verificationStatus: "pending" | "approved" | "rejected"; }; adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager"; }; }; } | { userId: { fullName: string; email?: string; passwordHash?: string; gender: string; dateOfBirth: string; role: "patient" | "doctor" | "admin"; phoneNumber: string; avatarUrl: string; avatarPublicId: string; accountStatus: "active" | "banned"; isOnline: boolean; address: { street: string; ward: string; district: string; city: string; country: string; }; banReason: string; doctorProfile?: { specialty: string; workplace: string; verificationDocuments: Array<string>; experienceYears: number; averageRating: number; ratingSum: number; reviewCount: number; verifiedAt: string; rejectReason: string; verificationStatus: "pending" | "approved" | "rejected"; }; adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager"; }; }; specialty: string; workplace: string; verificationDocuments: Array<string>; experienceYears: number; averageRating: number; ratingSum: number; reviewCount: number; verifiedAt: string; rejectReason: string; verificationStatus: "pending" | "approved" | "rejected"; };
+export type AdminVerifyDoctorResponse =
+  | {
+      userId: {
+        fullName: string;
+        email?: string;
+        passwordHash?: string;
+        gender: string;
+        dateOfBirth: string;
+        role: "patient" | "doctor" | "admin";
+        phoneNumber: string;
+        avatarUrl: string;
+        avatarPublicId: string;
+        accountStatus: "active" | "banned";
+        isOnline: boolean;
+        address: {
+          street: string;
+          ward: string;
+          district: string;
+          city: string;
+          country: string;
+        };
+        banReason: string;
+        doctorProfile?: {
+          specialty: string;
+          workplace: string;
+          verificationDocuments: Array<string>;
+          experienceYears: number;
+          averageRating: number;
+          ratingSum: number;
+          reviewCount: number;
+          verifiedAt: string;
+          rejectReason: string;
+          verificationStatus: "pending" | "approved" | "rejected";
+        };
+        adminProfile?: {
+          adminRole: "super_admin" | "user_manager" | "ai_manager";
+        };
+      };
+    }
+  | {
+      userId: {
+        fullName: string;
+        email?: string;
+        passwordHash?: string;
+        gender: string;
+        dateOfBirth: string;
+        role: "patient" | "doctor" | "admin";
+        phoneNumber: string;
+        avatarUrl: string;
+        avatarPublicId: string;
+        accountStatus: "active" | "banned";
+        isOnline: boolean;
+        address: {
+          street: string;
+          ward: string;
+          district: string;
+          city: string;
+          country: string;
+        };
+        banReason: string;
+        doctorProfile?: {
+          specialty: string;
+          workplace: string;
+          verificationDocuments: Array<string>;
+          experienceYears: number;
+          averageRating: number;
+          ratingSum: number;
+          reviewCount: number;
+          verifiedAt: string;
+          rejectReason: string;
+          verificationStatus: "pending" | "approved" | "rejected";
+        };
+        adminProfile?: {
+          adminRole: "super_admin" | "user_manager" | "ai_manager";
+        };
+      };
+      specialty: string;
+      workplace: string;
+      verificationDocuments: Array<string>;
+      experienceYears: number;
+      averageRating: number;
+      ratingSum: number;
+      reviewCount: number;
+      verifiedAt: string;
+      rejectReason: string;
+      verificationStatus: "pending" | "approved" | "rejected";
+    };
 
 /** POST /api/v1/admin/doctors/{id}/reject — input (Params/Query/Headers/Body theo tên field). */
 export interface AdminRejectDoctorRequest {
-  params: { id: string;
-  };
-  body: {  };
+  params: { id: string };
+  body: {};
 }
 
 /** POST /api/v1/admin/doctors/{id}/reject — response thành công theo return type thực tế. */
-export type AdminRejectDoctorResponse = { userId: { fullName: string; email?: string; passwordHash?: string; gender: string; dateOfBirth: string; role: "patient" | "doctor" | "admin"; phoneNumber: string; avatarUrl: string; avatarPublicId: string; accountStatus: "active" | "banned"; isOnline: boolean; address: { street: string; ward: string; district: string; city: string; country: string; }; banReason: string; doctorProfile?: { specialty: string; workplace: string; verificationDocuments: Array<string>; experienceYears: number; averageRating: number; ratingSum: number; reviewCount: number; verifiedAt: string; rejectReason: string; verificationStatus: "pending" | "approved" | "rejected"; }; adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager"; }; }; } | { userId: { fullName: string; email?: string; passwordHash?: string; gender: string; dateOfBirth: string; role: "patient" | "doctor" | "admin"; phoneNumber: string; avatarUrl: string; avatarPublicId: string; accountStatus: "active" | "banned"; isOnline: boolean; address: { street: string; ward: string; district: string; city: string; country: string; }; banReason: string; doctorProfile?: { specialty: string; workplace: string; verificationDocuments: Array<string>; experienceYears: number; averageRating: number; ratingSum: number; reviewCount: number; verifiedAt: string; rejectReason: string; verificationStatus: "pending" | "approved" | "rejected"; }; adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager"; }; }; specialty: string; workplace: string; verificationDocuments: Array<string>; experienceYears: number; averageRating: number; ratingSum: number; reviewCount: number; verifiedAt: string; rejectReason: string; verificationStatus: "pending" | "approved" | "rejected"; };
+export type AdminRejectDoctorResponse =
+  | {
+      userId: {
+        fullName: string;
+        email?: string;
+        passwordHash?: string;
+        gender: string;
+        dateOfBirth: string;
+        role: "patient" | "doctor" | "admin";
+        phoneNumber: string;
+        avatarUrl: string;
+        avatarPublicId: string;
+        accountStatus: "active" | "banned";
+        isOnline: boolean;
+        address: {
+          street: string;
+          ward: string;
+          district: string;
+          city: string;
+          country: string;
+        };
+        banReason: string;
+        doctorProfile?: {
+          specialty: string;
+          workplace: string;
+          verificationDocuments: Array<string>;
+          experienceYears: number;
+          averageRating: number;
+          ratingSum: number;
+          reviewCount: number;
+          verifiedAt: string;
+          rejectReason: string;
+          verificationStatus: "pending" | "approved" | "rejected";
+        };
+        adminProfile?: {
+          adminRole: "super_admin" | "user_manager" | "ai_manager";
+        };
+      };
+    }
+  | {
+      userId: {
+        fullName: string;
+        email?: string;
+        passwordHash?: string;
+        gender: string;
+        dateOfBirth: string;
+        role: "patient" | "doctor" | "admin";
+        phoneNumber: string;
+        avatarUrl: string;
+        avatarPublicId: string;
+        accountStatus: "active" | "banned";
+        isOnline: boolean;
+        address: {
+          street: string;
+          ward: string;
+          district: string;
+          city: string;
+          country: string;
+        };
+        banReason: string;
+        doctorProfile?: {
+          specialty: string;
+          workplace: string;
+          verificationDocuments: Array<string>;
+          experienceYears: number;
+          averageRating: number;
+          ratingSum: number;
+          reviewCount: number;
+          verifiedAt: string;
+          rejectReason: string;
+          verificationStatus: "pending" | "approved" | "rejected";
+        };
+        adminProfile?: {
+          adminRole: "super_admin" | "user_manager" | "ai_manager";
+        };
+      };
+      specialty: string;
+      workplace: string;
+      verificationDocuments: Array<string>;
+      experienceYears: number;
+      averageRating: number;
+      ratingSum: number;
+      reviewCount: number;
+      verifiedAt: string;
+      rejectReason: string;
+      verificationStatus: "pending" | "approved" | "rejected";
+    };
 
 /** POST /api/v1/admin/users/{id}/lock — input (Params/Query/Headers/Body theo tên field). */
 export interface AdminLockAccountRequest {
-  params: { id: string;
-  };
-  body: {  };
+  params: { id: string };
+  body: {};
 }
 
 /** POST /api/v1/admin/users/{id}/lock — response thành công theo return type thực tế. */
@@ -3148,32 +3875,32 @@ export interface AdminLockAccountResponse {
   avatarPublicId: string;
   accountStatus: "active" | "banned";
   isOnline: boolean;
-  address: { street: string;
-  ward: string;
-  district: string;
-  city: string;
-  country: string;
+  address: {
+    street: string;
+    ward: string;
+    district: string;
+    city: string;
+    country: string;
   };
   banReason: string;
-  doctorProfile?: { specialty: string;
-  workplace: string;
-  verificationDocuments: Array<string>;
-  experienceYears: number;
-  averageRating: number;
-  ratingSum: number;
-  reviewCount: number;
-  verifiedAt: string;
-  rejectReason: string;
-  verificationStatus: "pending" | "approved" | "rejected";
+  doctorProfile?: {
+    specialty: string;
+    workplace: string;
+    verificationDocuments: Array<string>;
+    experienceYears: number;
+    averageRating: number;
+    ratingSum: number;
+    reviewCount: number;
+    verifiedAt: string;
+    rejectReason: string;
+    verificationStatus: "pending" | "approved" | "rejected";
   };
-  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager";
-  };
+  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager" };
 }
 
 /** POST /api/v1/admin/users/{id}/unlock — input (Params/Query/Headers/Body theo tên field). */
 export interface AdminUnlockAccountRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** POST /api/v1/admin/users/{id}/unlock — response thành công theo return type thực tế. */
@@ -3189,117 +3916,137 @@ export interface AdminUnlockAccountResponse {
   avatarPublicId: string;
   accountStatus: "active" | "banned";
   isOnline: boolean;
-  address: { street: string;
-  ward: string;
-  district: string;
-  city: string;
-  country: string;
+  address: {
+    street: string;
+    ward: string;
+    district: string;
+    city: string;
+    country: string;
   };
   banReason: string;
-  doctorProfile?: { specialty: string;
-  workplace: string;
-  verificationDocuments: Array<string>;
-  experienceYears: number;
-  averageRating: number;
-  ratingSum: number;
-  reviewCount: number;
-  verifiedAt: string;
-  rejectReason: string;
-  verificationStatus: "pending" | "approved" | "rejected";
+  doctorProfile?: {
+    specialty: string;
+    workplace: string;
+    verificationDocuments: Array<string>;
+    experienceYears: number;
+    averageRating: number;
+    ratingSum: number;
+    reviewCount: number;
+    verifiedAt: string;
+    rejectReason: string;
+    verificationStatus: "pending" | "approved" | "rejected";
   };
-  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager";
-  };
+  adminProfile?: { adminRole: "super_admin" | "user_manager" | "ai_manager" };
 }
 
 /** GET /api/v1/admin/consultations — input (Params/Query/Headers/Body theo tên field). */
 export interface AdminGetAllConsultationsRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  mode?: "on_demand" | "scheduled";
-  requestStatus?: "pending" | "accepted" | "declined" | "cancelled" | "expired";
-  sessionStatus?: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
-  doctorId?: string;
-  patientId?: string;
-  from?: string;
-  to?: string;
-  sortBy?: "requestedAt" | "scheduledStartAt" | "createdAt" | "updatedAt";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    mode?: "on_demand" | "scheduled";
+    requestStatus?:
+      | "pending"
+      | "accepted"
+      | "declined"
+      | "cancelled"
+      | "expired";
+    sessionStatus?:
+      | "not_started"
+      | "waiting"
+      | "in_consultation"
+      | "interrupted"
+      | "completed"
+      | "no_show";
+    doctorId?: string;
+    patientId?: string;
+    from?: string;
+    to?: string;
+    sortBy?: "requestedAt" | "scheduledStartAt" | "createdAt" | "updatedAt";
   };
 }
 
 /** GET /api/v1/admin/consultations — response thành công theo return type thực tế. */
 export interface AdminGetAllConsultationsResponse {
-  data: Array<{ patientId: string;
-  doctorId: string;
-  patientCareProgramId?: string;
-  careAlertId?: string;
-  careTaskId?: string;
-  availabilitySlotId?: string;
-  mode: "on_demand" | "scheduled";
-  requestStatus: "pending" | "accepted" | "declined" | "cancelled" | "expired";
-  sessionStatus: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
-  requestedAt: string;
-  respondedAt?: string;
-  requestExpiresAt?: string;
-  onDemandTimeoutWarningQueuedAt?: string;
-  onDemandTimeoutExtensionExpiresAt?: string;
-  scheduledStaleReviewQueuedAt?: string;
-  declinedReason?: string;
-  scheduledStartAt?: string;
-  scheduledEndAt?: string;
-  timezone?: string;
-  expectedDurationMinutes: number;
-  estimatedWaitMinutes?: number;
-  overtimeStartedAt?: string;
-  bookingSettingsSnapshot?: Record<string, unknown>;
-  scheduledBookingKey?: string;
-  scheduledBookingRequestHash?: string;
-  lastRescheduleKey?: string;
-  lastRescheduleRequestHash?: string;
-  quotaPolicy?: "consultation_limit" | "care_program_included";
-  legacyQuotaExempt?: false | true;
-  patientNotes?: string;
-  doctorNotes?: string;
-  followUp?: Record<string, unknown>;
-  queueJoinedAt?: string;
-  queuePriorityAt?: string;
-  calledAt?: string;
-  checkInKey?: string;
-  checkInRequestHash?: string;
-  lastCallNextKey?: string;
-  lastCallNextRequestHash?: string;
-  sessionStartedAt?: string;
-  interruptedAt?: string;
-  interruptionReason?: string;
-  resumedAt?: string;
-  completedAt?: string;
-  followUpAt?: string;
-  completedBy?: string;
-  noShowAt?: string;
-  noShowReason?: string;
-  cancelledAt?: string;
-  cancelledBy?: string;
-  cancellationReason?: string;
-  lastMessageAt?: string;
-  lastMessageId?: string;
-  roomId?: string;
-  callStartedAt?: string;
-  callEndedAt?: string;
-  callEndReason?: string;
-  consultationConsent?: Record<string, unknown>;
-  aiConsultationBrief?: Record<string, unknown>;
+  data: Array<{
+    patientId: string;
+    doctorId: string;
+    patientCareProgramId?: string;
+    careAlertId?: string;
+    careTaskId?: string;
+    availabilitySlotId?: string;
+    mode: "on_demand" | "scheduled";
+    requestStatus:
+      | "pending"
+      | "accepted"
+      | "declined"
+      | "cancelled"
+      | "expired";
+    sessionStatus:
+      | "not_started"
+      | "waiting"
+      | "in_consultation"
+      | "interrupted"
+      | "completed"
+      | "no_show";
+    requestedAt: string;
+    respondedAt?: string;
+    requestExpiresAt?: string;
+    onDemandTimeoutWarningQueuedAt?: string;
+    onDemandTimeoutExtensionExpiresAt?: string;
+    scheduledStaleReviewQueuedAt?: string;
+    declinedReason?: string;
+    scheduledStartAt?: string;
+    scheduledEndAt?: string;
+    timezone?: string;
+    expectedDurationMinutes: number;
+    estimatedWaitMinutes?: number;
+    overtimeStartedAt?: string;
+    bookingSettingsSnapshot?: Record<string, unknown>;
+    scheduledBookingKey?: string;
+    scheduledBookingRequestHash?: string;
+    lastRescheduleKey?: string;
+    lastRescheduleRequestHash?: string;
+    quotaPolicy?: "consultation_limit" | "care_program_included";
+    legacyQuotaExempt?: false | true;
+    patientNotes?: string;
+    doctorNotes?: string;
+    followUp?: Record<string, unknown>;
+    queueJoinedAt?: string;
+    queuePriorityAt?: string;
+    calledAt?: string;
+    checkInKey?: string;
+    checkInRequestHash?: string;
+    lastCallNextKey?: string;
+    lastCallNextRequestHash?: string;
+    sessionStartedAt?: string;
+    interruptedAt?: string;
+    interruptionReason?: string;
+    resumedAt?: string;
+    completedAt?: string;
+    followUpAt?: string;
+    completedBy?: string;
+    noShowAt?: string;
+    noShowReason?: string;
+    cancelledAt?: string;
+    cancelledBy?: string;
+    cancellationReason?: string;
+    lastMessageAt?: string;
+    lastMessageId?: string;
+    roomId?: string;
+    callStartedAt?: string;
+    callEndedAt?: string;
+    callEndReason?: string;
+    consultationConsent?: Record<string, unknown>;
+    aiConsultationBrief?: Record<string, unknown>;
   }>;
-  pagination: { total: number;
-  page: number;
-  limit: number;
-  pages: number;
-  };
+  pagination: { total: number; page: number; limit: number; pages: number };
 }
 
 /** GET /api/v1/admin/consultations/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface AdminGetConsultationByIdRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/admin/consultations/{id} — response thành công theo return type thực tế. */
@@ -3312,7 +4059,13 @@ export interface AdminGetConsultationByIdResponse {
   availabilitySlotId?: string;
   mode: "on_demand" | "scheduled";
   requestStatus: "pending" | "accepted" | "declined" | "cancelled" | "expired";
-  sessionStatus: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
+  sessionStatus:
+    | "not_started"
+    | "waiting"
+    | "in_consultation"
+    | "interrupted"
+    | "completed"
+    | "no_show";
   requestedAt: string;
   respondedAt?: string;
   requestExpiresAt?: string;
@@ -3366,28 +4119,20 @@ export interface AdminGetConsultationByIdResponse {
 }
 
 /** GET /api/v1/admin/dashboard/stats — input (Params/Query/Headers/Body theo tên field). */
-export interface AdminGetDashboardStatsRequest {
-
-}
+export interface AdminGetDashboardStatsRequest {}
 
 /** GET /api/v1/admin/dashboard/stats — response thành công theo return type thực tế. */
 export interface AdminGetDashboardStatsResponse {
-  users: { total: number;
-  doctors: number;
-  pendingDoctors: number;
-  };
-  consultations: { total: number;
-  };
-  security: { bannedAccounts: number;
-  };
+  users: { total: number; doctors: number; pendingDoctors: number };
+  consultations: { total: number };
+  security: { bannedAccounts: number };
 }
 
 // ==================== USERS ====================
 
 /** GET /api/v1/users/{id}/profile — input (Params/Query/Headers/Body theo tên field). */
 export interface UsersFindProfileRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/users/{id}/profile — response thành công theo return type thực tế. */
@@ -3403,29 +4148,33 @@ export interface UsersFindProfileResponse {
   address_display: string;
   role: "doctor" | "patient" | "admin";
   avatar_url?: string;
-  reports?: Array<{ id: string;
-  reason: string;
-  date: string;
-  resolved: boolean;
+  reports?: Array<{
+    id: string;
+    reason: string;
+    date: string;
+    resolved: boolean;
   }>;
-  doctor_reviews?: Array<{ id: string;
-  reviewer_name: string;
-  reviewer_avatar_initials?: string;
-  rating: number;
-  comment: string;
-  created_at: string;
+  doctor_reviews?: Array<{
+    id: string;
+    reviewer_name: string;
+    reviewer_avatar_initials?: string;
+    rating: number;
+    comment: string;
+    created_at: string;
   }>;
-  doctor_review_metrics?: { average_rating: number;
-  total_reviews: number;
-  rating_distribution: Record<string, unknown>;
+  doctor_review_metrics?: {
+    average_rating: number;
+    total_reviews: number;
+    rating_distribution: Record<string, unknown>;
   };
-  role_specific?: { specialty?: string;
-  workplace?: string;
-  experience_years?: number;
-  verified_at?: string;
-  verification_status?: "pending" | "approved" | "rejected";
-  reject_reason?: string;
-  admin_role?: "super_admin" | "user_manager" | "ai_manager";
+  role_specific?: {
+    specialty?: string;
+    workplace?: string;
+    experience_years?: number;
+    verified_at?: string;
+    verification_status?: "pending" | "approved" | "rejected";
+    reject_reason?: string;
+    admin_role?: "super_admin" | "user_manager" | "ai_manager";
   };
 }
 
@@ -3433,7 +4182,13 @@ export interface UsersFindProfileResponse {
 
 /** POST /api/v1/ai-assistant/conversations/start — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantStartConversationRequest {
-  type?: "health_inquiry" | "symptom_analysis" | "health_education" | "test_result_explanation" | "medication_info" | "general_consultation";
+  type?:
+    | "health_inquiry"
+    | "symptom_analysis"
+    | "health_education"
+    | "test_result_explanation"
+    | "medication_info"
+    | "general_consultation";
   initialQuestion: string;
   tags?: Array<string>;
 }
@@ -3442,38 +4197,50 @@ export interface AiAssistantStartConversationRequest {
 export interface AiAssistantStartConversationResponse {
   statusCode: number;
   message: string;
-  data: { userId: string;
-  type: "health_inquiry" | "symptom_analysis" | "health_education" | "test_result_explanation" | "medication_info" | "general_consultation";
-  topic: string;
-  summary?: string;
-  followUpAction?: { type: "schedule_appointment" | "consult_doctor" | "visit_clinic" | "none";
-  description: string;
-  priority: "low" | "medium" | "high";
-  };
-  totalTokensUsed: number;
-  messageCount: number;
-  lastMessageAt: string;
-  archivedAt?: string;
-  isFavorite: boolean;
-  rating?: number;
-  ratingComment?: string;
-  tags: Array<string>;
-  internalNotes?: string;
-  createdAt?: string;
-  updatedAt?: string;
+  data: {
+    userId: string;
+    type:
+      | "health_inquiry"
+      | "symptom_analysis"
+      | "health_education"
+      | "test_result_explanation"
+      | "medication_info"
+      | "general_consultation";
+    topic: string;
+    summary?: string;
+    followUpAction?: {
+      type: "schedule_appointment" | "consult_doctor" | "visit_clinic" | "none";
+      description: string;
+      priority: "low" | "medium" | "high";
+    };
+    totalTokensUsed: number;
+    messageCount: number;
+    lastMessageAt: string;
+    archivedAt?: string;
+    isFavorite: boolean;
+    rating?: number;
+    ratingComment?: string;
+    tags: Array<string>;
+    internalNotes?: string;
+    createdAt?: string;
+    updatedAt?: string;
   };
 }
 
 /** POST /api/v1/ai-assistant/conversations/{conversationId}/message — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantSendMessageRequest {
-  params: { conversationId: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { message?: string;
-  conversationType?: "health_inquiry" | "symptom_analysis" | "health_education" | "test_result_explanation" | "medication_info" | "general_consultation";
-  images?: Array<UploadBinary>;
+  params: { conversationId: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: {
+    message?: string;
+    conversationType?:
+      | "health_inquiry"
+      | "symptom_analysis"
+      | "health_education"
+      | "test_result_explanation"
+      | "medication_info"
+      | "general_consultation";
+    images?: Array<UploadBinary>;
   };
   images?: UploadBinary[];
 }
@@ -3482,39 +4249,40 @@ export interface AiAssistantSendMessageRequest {
 export interface AiAssistantSendMessageResponse {
   statusCode: number;
   message: string;
-  data: { conversationId: string;
-  topic: string;
-  userMessage: string;
-  attachments: Array<{ publicId: string;
-  secureUrl: string;
-  }>;
-  finalAiResponse: string;
-  messageCount: number;
-  groundedByRag: boolean;
-  citations: Array<{ source: string;
-  chunkId: string;
-  documentId: string;
-  score: number;
-  excerpt: string;
-  }>;
-  confidence: number;
+  data: {
+    conversationId: string;
+    topic: string;
+    userMessage: string;
+    attachments: Array<{ publicId: string; secureUrl: string }>;
+    finalAiResponse: string;
+    messageCount: number;
+    groundedByRag: boolean;
+    citations: Array<{
+      source: string;
+      chunkId: string;
+      documentId: string;
+      score: number;
+      excerpt: string;
+    }>;
+    confidence: number;
   };
 }
 
 /** GET /api/v1/ai-assistant/conversations — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantGetConversationsRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  cursor?: string;
-  type?: string;
-  isFavorite?: boolean;
-  isArchived?: boolean;
-  sortBy?: string;
-  startDate?: string;
-  endDate?: string;
-  searchQuery?: string;
-  tags?: Array<string>;
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    cursor?: string;
+    type?: string;
+    isFavorite?: boolean;
+    isArchived?: boolean;
+    sortBy?: string;
+    startDate?: string;
+    endDate?: string;
+    searchQuery?: string;
+    tags?: Array<string>;
   };
 }
 
@@ -3522,44 +4290,48 @@ export interface AiAssistantGetConversationsRequest {
 export interface AiAssistantGetConversationsResponse {
   statusCode: number;
   message: string;
-  data: Array<{ userId: string;
-  type: "health_inquiry" | "symptom_analysis" | "health_education" | "test_result_explanation" | "medication_info" | "general_consultation";
-  topic: string;
-  summary?: string;
-  followUpAction?: { type: "schedule_appointment" | "consult_doctor" | "visit_clinic" | "none";
-  description: string;
-  priority: "low" | "medium" | "high";
-  };
-  totalTokensUsed: number;
-  messageCount: number;
-  lastMessageAt: string;
-  archivedAt?: string;
-  isFavorite: boolean;
-  rating?: number;
-  ratingComment?: string;
-  tags: Array<string>;
-  internalNotes?: string;
-  createdAt?: string;
-  updatedAt?: string;
+  data: Array<{
+    userId: string;
+    type:
+      | "health_inquiry"
+      | "symptom_analysis"
+      | "health_education"
+      | "test_result_explanation"
+      | "medication_info"
+      | "general_consultation";
+    topic: string;
+    summary?: string;
+    followUpAction?: {
+      type: "schedule_appointment" | "consult_doctor" | "visit_clinic" | "none";
+      description: string;
+      priority: "low" | "medium" | "high";
+    };
+    totalTokensUsed: number;
+    messageCount: number;
+    lastMessageAt: string;
+    archivedAt?: string;
+    isFavorite: boolean;
+    rating?: number;
+    ratingComment?: string;
+    tags: Array<string>;
+    internalNotes?: string;
+    createdAt?: string;
+    updatedAt?: string;
   }>;
   nextCursor: null | string;
   hasNextPage: boolean;
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** GET /api/v1/ai-assistant/conversations/{conversationId} — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantGetConversationRequest {
-  params: { conversationId: string;
-  };
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  cursor?: string;
-  sortBy?: "timestamp";
+  params: { conversationId: string };
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    cursor?: string;
+    sortBy?: "timestamp";
   };
 }
 
@@ -3567,90 +4339,99 @@ export interface AiAssistantGetConversationRequest {
 export interface AiAssistantGetConversationResponse {
   statusCode: number;
   message: string;
-  data: { userId: string;
-  type: "health_inquiry" | "symptom_analysis" | "health_education" | "test_result_explanation" | "medication_info" | "general_consultation";
-  topic: string;
-  summary?: string;
-  followUpAction?: { type: "schedule_appointment" | "consult_doctor" | "visit_clinic" | "none";
-  description: string;
-  priority: "low" | "medium" | "high";
+  data: {
+    userId: string;
+    type:
+      | "health_inquiry"
+      | "symptom_analysis"
+      | "health_education"
+      | "test_result_explanation"
+      | "medication_info"
+      | "general_consultation";
+    topic: string;
+    summary?: string;
+    followUpAction?: {
+      type: "schedule_appointment" | "consult_doctor" | "visit_clinic" | "none";
+      description: string;
+      priority: "low" | "medium" | "high";
+    };
+    totalTokensUsed: number;
+    messageCount: number;
+    lastMessageAt: string;
+    archivedAt?: string;
+    isFavorite: boolean;
+    rating?: number;
+    ratingComment?: string;
+    tags: Array<string>;
+    internalNotes?: string;
+    createdAt?: string;
+    updatedAt?: string;
   };
-  totalTokensUsed: number;
-  messageCount: number;
-  lastMessageAt: string;
-  archivedAt?: string;
-  isFavorite: boolean;
-  rating?: number;
-  ratingComment?: string;
-  tags: Array<string>;
-  internalNotes?: string;
-  createdAt?: string;
-  updatedAt?: string;
-  };
-  messages: Array<{ conversationId: string;
-  role: "user" | "assistant";
-  content: string;
-  timestamp: string;
-  attachments?: Array<{ publicId: string;
-  secureUrl: string;
-  fileType: "image";
-  mimeType: string;
-  originalName: string;
-  size: number;
-  description?: string;
-  }>;
-  sentiment?: "positive" | "neutral" | "negative" | "urgent";
-  tokens?: number;
+  messages: Array<{
+    conversationId: string;
+    role: "user" | "assistant";
+    content: string;
+    timestamp: string;
+    attachments?: Array<{
+      publicId: string;
+      secureUrl: string;
+      fileType: "image";
+      mimeType: string;
+      originalName: string;
+      size: number;
+      description?: string;
+    }>;
+    sentiment?: "positive" | "neutral" | "negative" | "urgent";
+    tokens?: number;
   }>;
   nextCursor: null | string;
   hasNextPage: boolean;
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** PATCH /api/v1/ai-assistant/conversations/{conversationId} — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantUpdateConversationRequest {
-  params: { conversationId: string;
-  };
-  body: { topic?: string;
-  internalNotes?: string;
-  tags?: Array<string>;
-  };
+  params: { conversationId: string };
+  body: { topic?: string; internalNotes?: string; tags?: Array<string> };
 }
 
 /** PATCH /api/v1/ai-assistant/conversations/{conversationId} — response thành công theo return type thực tế. */
 export interface AiAssistantUpdateConversationResponse {
   statusCode: number;
   message: string;
-  data: { userId: string;
-  type: "health_inquiry" | "symptom_analysis" | "health_education" | "test_result_explanation" | "medication_info" | "general_consultation";
-  topic: string;
-  summary?: string;
-  followUpAction?: { type: "schedule_appointment" | "consult_doctor" | "visit_clinic" | "none";
-  description: string;
-  priority: "low" | "medium" | "high";
-  };
-  totalTokensUsed: number;
-  messageCount: number;
-  lastMessageAt: string;
-  archivedAt?: string;
-  isFavorite: boolean;
-  rating?: number;
-  ratingComment?: string;
-  tags: Array<string>;
-  internalNotes?: string;
-  createdAt?: string;
-  updatedAt?: string;
+  data: {
+    userId: string;
+    type:
+      | "health_inquiry"
+      | "symptom_analysis"
+      | "health_education"
+      | "test_result_explanation"
+      | "medication_info"
+      | "general_consultation";
+    topic: string;
+    summary?: string;
+    followUpAction?: {
+      type: "schedule_appointment" | "consult_doctor" | "visit_clinic" | "none";
+      description: string;
+      priority: "low" | "medium" | "high";
+    };
+    totalTokensUsed: number;
+    messageCount: number;
+    lastMessageAt: string;
+    archivedAt?: string;
+    isFavorite: boolean;
+    rating?: number;
+    ratingComment?: string;
+    tags: Array<string>;
+    internalNotes?: string;
+    createdAt?: string;
+    updatedAt?: string;
   };
 }
 
 /** DELETE /api/v1/ai-assistant/conversations/{conversationId} — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantDeleteConversationRequest {
-  params: { conversationId: string;
-  };
+  params: { conversationId: string };
 }
 
 /** DELETE /api/v1/ai-assistant/conversations/{conversationId} — response thành công theo return type thực tế. */
@@ -3661,78 +4442,72 @@ export interface AiAssistantDeleteConversationResponse {
 
 /** POST /api/v1/ai-assistant/conversations/{conversationId}/favorite — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantToggleFavoriteRequest {
-  params: { conversationId: string;
-  };
+  params: { conversationId: string };
 }
 
 /** POST /api/v1/ai-assistant/conversations/{conversationId}/favorite — response thành công theo return type thực tế. */
 export interface AiAssistantToggleFavoriteResponse {
   statusCode: number;
   message: string;
-  data: { isFavorite: boolean;
-  };
+  data: { isFavorite: boolean };
 }
 
 /** POST /api/v1/ai-assistant/conversations/{conversationId}/archive — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantArchiveConversationRequest {
-  params: { conversationId: string;
-  };
-  body: { isArchived: boolean;
-  };
+  params: { conversationId: string };
+  body: { isArchived: boolean };
 }
 
 /** POST /api/v1/ai-assistant/conversations/{conversationId}/archive — response thành công theo return type thực tế. */
 export interface AiAssistantArchiveConversationResponse {
   statusCode: number;
   message: string;
-  data: { archivedAt: null | string;
-  };
+  data: { archivedAt: null | string };
 }
 
 /** POST /api/v1/ai-assistant/conversations/{conversationId}/rate — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantRateConversationRequest {
-  params: { conversationId: string;
-  };
-  body: { rating: number;
-  comment?: string;
-  };
+  params: { conversationId: string };
+  body: { rating: number; comment?: string };
 }
 
 /** POST /api/v1/ai-assistant/conversations/{conversationId}/rate — response thành công theo return type thực tế. */
 export interface AiAssistantRateConversationResponse {
   statusCode: number;
   message: string;
-  data: { rating: number;
-  comment: undefined | string;
-  };
+  data: { rating: number; comment: undefined | string };
 }
 
 /** GET /api/v1/ai-assistant/conversations/{conversationId}/stats — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantGetConversationStatsRequest {
-  params: { conversationId: string;
-  };
+  params: { conversationId: string };
 }
 
 /** GET /api/v1/ai-assistant/conversations/{conversationId}/stats — response thành công theo return type thực tế. */
 export interface AiAssistantGetConversationStatsResponse {
   statusCode: number;
   message: string;
-  data: { totalMessages: unknown;
-  userMessages: unknown;
-  assistantMessages: unknown;
-  totalTokensUsed: number;
-  averageMessageLength: unknown;
-  conversationType: "health_inquiry" | "symptom_analysis" | "health_education" | "test_result_explanation" | "medication_info" | "general_consultation";
-  rating: undefined | number;
-  createdAt: undefined | string;
-  updatedAt: undefined | string;
+  data: {
+    totalMessages: unknown;
+    userMessages: unknown;
+    assistantMessages: unknown;
+    totalTokensUsed: number;
+    averageMessageLength: unknown;
+    conversationType:
+      | "health_inquiry"
+      | "symptom_analysis"
+      | "health_education"
+      | "test_result_explanation"
+      | "medication_info"
+      | "general_consultation";
+    rating: undefined | number;
+    createdAt: undefined | string;
+    updatedAt: undefined | string;
   };
 }
 
 /** GET /api/v1/ai-assistant/summary — input (Params/Query/Headers/Body theo tên field). */
-export interface AiAssistantGetUserConversationSummaryRequest {
-
-}
+export interface AiAssistantGetUserConversationSummaryRequest {}
 
 /** GET /api/v1/ai-assistant/summary — response thành công theo return type thực tế. */
 export interface AiAssistantGetUserConversationSummaryResponse {
@@ -3743,19 +4518,20 @@ export interface AiAssistantGetUserConversationSummaryResponse {
 
 /** GET /api/v1/ai-assistant/search — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantSearchConversationsRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  cursor?: string;
-  type?: string;
-  isFavorite?: boolean;
-  isArchived?: boolean;
-  sortBy?: string;
-  startDate?: string;
-  endDate?: string;
-  searchQuery?: string;
-  tags?: Array<string>;
-  q: string;
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    cursor?: string;
+    type?: string;
+    isFavorite?: boolean;
+    isArchived?: boolean;
+    sortBy?: string;
+    startDate?: string;
+    endDate?: string;
+    searchQuery?: string;
+    tags?: Array<string>;
+    q: string;
   };
 }
 
@@ -3763,31 +4539,35 @@ export interface AiAssistantSearchConversationsRequest {
 export interface AiAssistantSearchConversationsResponse {
   statusCode: number;
   message: string;
-  data: Array<{ userId: string;
-  type: "health_inquiry" | "symptom_analysis" | "health_education" | "test_result_explanation" | "medication_info" | "general_consultation";
-  topic: string;
-  summary?: string;
-  followUpAction?: { type: "schedule_appointment" | "consult_doctor" | "visit_clinic" | "none";
-  description: string;
-  priority: "low" | "medium" | "high";
-  };
-  totalTokensUsed: number;
-  messageCount: number;
-  lastMessageAt: string;
-  archivedAt?: string;
-  isFavorite: boolean;
-  rating?: number;
-  ratingComment?: string;
-  tags: Array<string>;
-  internalNotes?: string;
-  createdAt?: string;
-  updatedAt?: string;
+  data: Array<{
+    userId: string;
+    type:
+      | "health_inquiry"
+      | "symptom_analysis"
+      | "health_education"
+      | "test_result_explanation"
+      | "medication_info"
+      | "general_consultation";
+    topic: string;
+    summary?: string;
+    followUpAction?: {
+      type: "schedule_appointment" | "consult_doctor" | "visit_clinic" | "none";
+      description: string;
+      priority: "low" | "medium" | "high";
+    };
+    totalTokensUsed: number;
+    messageCount: number;
+    lastMessageAt: string;
+    archivedAt?: string;
+    isFavorite: boolean;
+    rating?: number;
+    ratingComment?: string;
+    tags: Array<string>;
+    internalNotes?: string;
+    createdAt?: string;
+    updatedAt?: string;
   }>;
-  pagination: { page: number;
-  limit: number;
-  total: number;
-  pages: number;
-  };
+  pagination: { page: number; limit: number; total: number; pages: number };
 }
 
 /** POST /api/v1/ai-assistant/conversations/summary — input (Params/Query/Headers/Body theo tên field). */
@@ -3802,20 +4582,18 @@ export type AiAssistantGetHealthProfileSummaryResponse = string;
 
 /** GET /api/v1/ai-feedbacks — input (Params/Query/Headers/Body theo tên field). */
 export interface AiFeedbacksGetAllFeedbacksRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  aiConversationId?: string;
-  sortBy?: string;
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    aiConversationId?: string;
+    sortBy?: string;
   };
 }
 
 /** GET /api/v1/ai-feedbacks — response thành công theo return type thực tế. */
 export interface AiFeedbacksGetAllFeedbacksResponse {
-  data: Array<{ patientId: string;
-  aiConversationId: string;
-  content: string;
-  }>;
+  data: Array<{ patientId: string; aiConversationId: string; content: string }>;
   total: number;
 }
 
@@ -3834,48 +4612,42 @@ export interface AiFeedbacksCreateResponse {
 
 /** GET /api/v1/ai-feedbacks/my-feedbacks — input (Params/Query/Headers/Body theo tên field). */
 export interface AiFeedbacksGetMyFeedbacksRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  aiConversationId?: string;
-  sortBy?: string;
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    aiConversationId?: string;
+    sortBy?: string;
   };
 }
 
 /** GET /api/v1/ai-feedbacks/my-feedbacks — response thành công theo return type thực tế. */
 export interface AiFeedbacksGetMyFeedbacksResponse {
-  data: Array<{ patientId: string;
-  aiConversationId: string;
-  content: string;
-  }>;
+  data: Array<{ patientId: string; aiConversationId: string; content: string }>;
   total: number;
 }
 
 /** GET /api/v1/ai-feedbacks/conversation/{conversationId} — input (Params/Query/Headers/Body theo tên field). */
 export interface AiFeedbacksGetConversationFeedbacksRequest {
-  params: { conversationId: string;
-  };
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  aiConversationId?: string;
-  sortBy?: string;
+  params: { conversationId: string };
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    aiConversationId?: string;
+    sortBy?: string;
   };
 }
 
 /** GET /api/v1/ai-feedbacks/conversation/{conversationId} — response thành công theo return type thực tế. */
 export interface AiFeedbacksGetConversationFeedbacksResponse {
-  data: Array<{ patientId: string;
-  aiConversationId: string;
-  content: string;
-  }>;
+  data: Array<{ patientId: string; aiConversationId: string; content: string }>;
   total: number;
 }
 
 /** GET /api/v1/ai-feedbacks/conversation/{conversationId}/stats — input (Params/Query/Headers/Body theo tên field). */
 export interface AiFeedbacksGetConversationStatsRequest {
-  params: { conversationId: string;
-  };
+  params: { conversationId: string };
 }
 
 /** GET /api/v1/ai-feedbacks/conversation/{conversationId}/stats — response thành công theo return type thực tế. */
@@ -3885,8 +4657,7 @@ export interface AiFeedbacksGetConversationStatsResponse {
 
 /** GET /api/v1/ai-feedbacks/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface AiFeedbacksGetFeedbackRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/ai-feedbacks/{id} — response thành công theo return type thực tế. */
@@ -3898,10 +4669,8 @@ export interface AiFeedbacksGetFeedbackResponse {
 
 /** PATCH /api/v1/ai-feedbacks/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface AiFeedbacksUpdateFeedbackRequest {
-  params: { id: string;
-  };
-  body: { content?: string;
-  };
+  params: { id: string };
+  body: { content?: string };
 }
 
 /** PATCH /api/v1/ai-feedbacks/{id} — response thành công theo return type thực tế. */
@@ -3913,8 +4682,7 @@ export interface AiFeedbacksUpdateFeedbackResponse {
 
 /** DELETE /api/v1/ai-feedbacks/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface AiFeedbacksDeleteFeedbackRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** DELETE /api/v1/ai-feedbacks/{id} — response thành công theo return type thực tế. */
@@ -3926,8 +4694,7 @@ export interface AiFeedbacksDeleteFeedbackResponse {
 
 /** PATCH /api/v1/ai-feedbacks/{id}/helpful — input (Params/Query/Headers/Body theo tên field). */
 export interface AiFeedbacksMarkHelpfulRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** PATCH /api/v1/ai-feedbacks/{id}/helpful — response thành công theo return type thực tế. */
@@ -3939,8 +4706,7 @@ export interface AiFeedbacksMarkHelpfulResponse {
 
 /** PATCH /api/v1/ai-feedbacks/{id}/verify — input (Params/Query/Headers/Body theo tên field). */
 export interface AiFeedbacksVerifyFeedbackRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** PATCH /api/v1/ai-feedbacks/{id}/verify — response thành công theo return type thực tế. */
@@ -3954,12 +4720,13 @@ export interface AiFeedbacksVerifyFeedbackResponse {
 
 /** GET /api/v1/care-programs — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRuleListProgramsRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  diseaseKey?: string;
-  status?: "draft" | "published" | "retired";
-  sortBy?: "publishedAt" | "name" | "programCode" | "version";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    diseaseKey?: string;
+    status?: "draft" | "published" | "retired";
+    sortBy?: "publishedAt" | "name" | "programCode" | "version";
   };
 }
 
@@ -3974,22 +4741,21 @@ export interface CareProgramRuleListProgramsResponse {
 
 /** POST /api/v1/care-programs — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRuleCreateProgramRequest {
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { programCode: string;
-  name: string;
-  diseaseKey: string;
-  description?: string;
-  eligibilityForm?: Record<string, unknown>;
-  baselineForm: Record<string, unknown>;
-  taskTemplates: Array<Record<string, unknown>>;
-  reminderPolicy: Record<string, unknown>;
-  reviewPolicy?: Record<string, unknown>;
-  completionCriteria?: Record<string, unknown>;
-  doctorEditableFields?: Array<string>;
-  contentJourney?: Array<Record<string, unknown>>;
-  dataSources?: Array<Record<string, unknown>>;
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: {
+    programCode: string;
+    name: string;
+    diseaseKey: string;
+    description?: string;
+    eligibilityForm?: Record<string, unknown>;
+    baselineForm: Record<string, unknown>;
+    taskTemplates: Array<Record<string, unknown>>;
+    reminderPolicy: Record<string, unknown>;
+    reviewPolicy?: Record<string, unknown>;
+    completionCriteria?: Record<string, unknown>;
+    doctorEditableFields?: Array<string>;
+    contentJourney?: Array<Record<string, unknown>>;
+    dataSources?: Array<Record<string, unknown>>;
   };
 }
 
@@ -4022,8 +4788,7 @@ export interface CareProgramRuleCreateProgramResponse {
 
 /** GET /api/v1/care-programs/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRuleGetProgramRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/care-programs/{id} — response thành công theo return type thực tế. */
@@ -4037,23 +4802,15 @@ export interface CareProgramRuleGetProgramResponse {
   status: "draft" | "published" | "retired";
   publishedAt?: string;
   retiredAt?: string;
-  eligibilityForm?: { [key: string]: unknown;
-  };
-  baselineForm?: { [key: string]: unknown;
-  };
-  taskTemplates?: Array<{ [key: string]: unknown;
-  }>;
-  reminderPolicy?: { [key: string]: unknown;
-  };
-  reviewPolicy?: { [key: string]: unknown;
-  };
-  completionCriteria?: { [key: string]: unknown;
-  };
+  eligibilityForm?: { [key: string]: unknown };
+  baselineForm?: { [key: string]: unknown };
+  taskTemplates?: Array<{ [key: string]: unknown }>;
+  reminderPolicy?: { [key: string]: unknown };
+  reviewPolicy?: { [key: string]: unknown };
+  completionCriteria?: { [key: string]: unknown };
   doctorEditableFields?: Array<string>;
-  contentJourney?: Array<{ [key: string]: unknown;
-  }>;
-  dataSources?: Array<{ [key: string]: unknown;
-  }>;
+  contentJourney?: Array<{ [key: string]: unknown }>;
+  dataSources?: Array<{ [key: string]: unknown }>;
   revision?: number;
   createdBy?: string;
   publishedBy?: string;
@@ -4064,13 +4821,9 @@ export interface CareProgramRuleGetProgramResponse {
 
 /** PATCH /api/v1/care-programs/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRuleUpdateProgramRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { expectedRevision: number;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { expectedRevision: number };
 }
 
 /** PATCH /api/v1/care-programs/{id} — response thành công theo return type thực tế. */
@@ -4102,25 +4855,75 @@ export interface CareProgramRuleUpdateProgramResponse {
 
 /** GET /api/v1/care-programs/{id}/rules — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRuleGetRuleRequest {
-  params: { id: string;
-  };
-  query: { view?: "active" | "draft";
-  };
+  params: { id: string };
+  query: { view?: "active" | "draft" };
 }
 
 /** GET /api/v1/care-programs/{id}/rules — response thành công theo return type thực tế. */
-export type CareProgramRuleGetRuleResponse = { id: string; careProgramId: string; version: number; status: "active"; testSummary?: { status: "passed" | "failed" | "unavailable"; total?: number; passed?: number; failed?: number; reasonCodes?: Array<string>; interpreterVersion?: string; executedAt?: string; }; } | { id: string; careProgramId: string; version: number; revision: number; status: "draft" | "active"; rules: Array<{ operator: string; key?: string; value?: string | number | false | true; min?: number; max?: number; rules?: Array<Record<string, unknown>>; reasonCode?: string; severity?: "attention" | "urgent"; }>; dataSources: Array<{ kind: "care_task_check_in"; schemaVersion: "health-check-in.v1"; templateKey: string; allowedFactPrefixes: Array<string>; }>; testSummary?: { status: "passed" | "failed" | "unavailable"; total?: number; passed?: number; failed?: number; reasonCodes?: Array<string>; interpreterVersion?: string; executedAt?: string; }; testResults?: Array<{ scenarioKey: string; passed: boolean; expectedSeverity?: "attention" | "urgent" | "normal"; actualSeverity?: "attention" | "urgent" | "normal"; reasonCodes?: Array<string>; }>; };
+export type CareProgramRuleGetRuleResponse =
+  | {
+      id: string;
+      careProgramId: string;
+      version: number;
+      status: "active";
+      testSummary?: {
+        status: "passed" | "failed" | "unavailable";
+        total?: number;
+        passed?: number;
+        failed?: number;
+        reasonCodes?: Array<string>;
+        interpreterVersion?: string;
+        executedAt?: string;
+      };
+    }
+  | {
+      id: string;
+      careProgramId: string;
+      version: number;
+      revision: number;
+      status: "draft" | "active";
+      rules: Array<{
+        operator: string;
+        key?: string;
+        value?: string | number | false | true;
+        min?: number;
+        max?: number;
+        rules?: Array<Record<string, unknown>>;
+        reasonCode?: string;
+        severity?: "attention" | "urgent";
+      }>;
+      dataSources: Array<{
+        kind: "care_task_check_in";
+        schemaVersion: "health-check-in.v1";
+        templateKey: string;
+        allowedFactPrefixes: Array<string>;
+      }>;
+      testSummary?: {
+        status: "passed" | "failed" | "unavailable";
+        total?: number;
+        passed?: number;
+        failed?: number;
+        reasonCodes?: Array<string>;
+        interpreterVersion?: string;
+        executedAt?: string;
+      };
+      testResults?: Array<{
+        scenarioKey: string;
+        passed: boolean;
+        expectedSeverity?: "attention" | "urgent" | "normal";
+        actualSeverity?: "attention" | "urgent" | "normal";
+        reasonCodes?: Array<string>;
+      }>;
+    };
 
 /** POST /api/v1/care-programs/{id}/rules — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRuleCreateRuleRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { rules: Array<Record<string, unknown>>;
-  dataSources?: Array<Record<string, unknown>>;
-  testResults?: Record<string, unknown>;
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: {
+    rules: Array<Record<string, unknown>>;
+    dataSources?: Array<Record<string, unknown>>;
+    testResults?: Record<string, unknown>;
   };
 }
 
@@ -4142,14 +4945,9 @@ export interface CareProgramRuleCreateRuleResponse {
 
 /** POST /api/v1/care-programs/{id}/publish — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRulePublishProgramRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-programs/{id}/publish — response thành công theo return type thực tế. */
@@ -4181,14 +4979,9 @@ export interface CareProgramRulePublishProgramResponse {
 
 /** POST /api/v1/care-programs/{id}/retire — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRuleRetireProgramRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-programs/{id}/retire — response thành công theo return type thực tế. */
@@ -4220,14 +5013,9 @@ export interface CareProgramRuleRetireProgramResponse {
 
 /** PATCH /api/v1/care-programs/{id}/rules/{ruleId} — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRuleUpdateRuleRequest {
-  params: { id: string;
-  ruleId: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { expectedRevision: number;
-  };
+  params: { id: string; ruleId: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { expectedRevision: number };
 }
 
 /** PATCH /api/v1/care-programs/{id}/rules/{ruleId} — response thành công theo return type thực tế. */
@@ -4248,15 +5036,9 @@ export interface CareProgramRuleUpdateRuleResponse {
 
 /** POST /api/v1/care-programs/{id}/rules/{ruleId}/activate — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRuleActivateRuleRequest {
-  params: { id: string;
-  ruleId: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string; ruleId: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-programs/{id}/rules/{ruleId}/activate — response thành công theo return type thực tế. */
@@ -4277,15 +5059,9 @@ export interface CareProgramRuleActivateRuleResponse {
 
 /** POST /api/v1/care-programs/{id}/rules/{ruleId}/retire — input (Params/Query/Headers/Body theo tên field). */
 export interface CareProgramRuleRetireRuleRequest {
-  params: { id: string;
-  ruleId: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string; ruleId: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-programs/{id}/rules/{ruleId}/retire — response thành công theo return type thực tế. */
@@ -4308,13 +5084,14 @@ export interface CareProgramRuleRetireRuleResponse {
 
 /** GET /api/v1/care-enrollments — input (Params/Query/Headers/Body theo tên field). */
 export interface CareEnrollmentListRequest {
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  status?: "pending" | "active" | "paused" | "completed" | "cancelled";
-  programCode?: string;
-  patientId?: string;
-  sortBy?: "createdAt" | "updatedAt";
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    status?: "pending" | "active" | "paused" | "completed" | "cancelled";
+    programCode?: string;
+    patientId?: string;
+    sortBy?: "createdAt" | "updatedAt";
   };
 }
 
@@ -4329,13 +5106,12 @@ export interface CareEnrollmentListResponse {
 
 /** POST /api/v1/care-enrollments — input (Params/Query/Headers/Body theo tên field). */
 export interface CareEnrollmentCreateRequest {
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { patientId: string;
-  programId: string;
-  timezone: string;
-  customSettings?: Record<string, unknown>;
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: {
+    patientId: string;
+    programId: string;
+    timezone: string;
+    customSettings?: Record<string, unknown>;
   };
 }
 
@@ -4376,34 +5152,36 @@ export interface CareEnrollmentCreateResponse {
 
 /** GET /api/v1/care-enrollments/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface CareEnrollmentDetailRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/care-enrollments/{id} — response thành công theo return type thực tế. */
 export interface CareEnrollmentDetailResponse {
   id: string;
   revision: number;
-  program: { id: string;
-  programCode: string;
-  version: number;
-  name: string;
-  diseaseKey: string;
-  description?: string;
-  status: "draft" | "published" | "retired";
-  publishedAt?: string;
-  retiredAt?: string;
+  program: {
+    id: string;
+    programCode: string;
+    version: number;
+    name: string;
+    diseaseKey: string;
+    description?: string;
+    status: "draft" | "published" | "retired";
+    publishedAt?: string;
+    retiredAt?: string;
   };
   status: "pending" | "active" | "paused" | "completed" | "cancelled";
-  patient?: { id: string;
-  fullName: string;
-  avatarUrl?: string;
-  specialty?: string;
+  patient?: {
+    id: string;
+    fullName: string;
+    avatarUrl?: string;
+    specialty?: string;
   };
-  assignedDoctor?: { id: string;
-  fullName: string;
-  avatarUrl?: string;
-  specialty?: string;
+  assignedDoctor?: {
+    id: string;
+    fullName: string;
+    avatarUrl?: string;
+    specialty?: string;
   };
   timezone: string;
   allowedActions: Array<string>;
@@ -4411,28 +5189,18 @@ export interface CareEnrollmentDetailResponse {
   expectedEndAt?: string;
   createdAt: string;
   updatedAt: string;
-  consent?: { [key: string]: unknown;
-  };
-  baseline?: { [key: string]: unknown;
-  };
-  taskSummary: { [key: string]: unknown;
-  };
-  alertSummary: { [key: string]: unknown;
-  };
-  latestReport?: { [key: string]: unknown;
-  };
+  consent?: { [key: string]: unknown };
+  baseline?: { [key: string]: unknown };
+  taskSummary: { [key: string]: unknown };
+  alertSummary: { [key: string]: unknown };
+  latestReport?: { [key: string]: unknown };
 }
 
 /** POST /api/v1/care-enrollments/{id}/consent — input (Params/Query/Headers/Body theo tên field). */
 export interface CareEnrollmentConsentRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { policyVersion: string;
-  purposes: Array<string>;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { policyVersion: string; purposes: Array<string> };
 }
 
 /** POST /api/v1/care-enrollments/{id}/consent — response thành công theo return type thực tế. */
@@ -4472,13 +5240,9 @@ export interface CareEnrollmentConsentResponse {
 
 /** POST /api/v1/care-enrollments/{id}/baseline — input (Params/Query/Headers/Body theo tên field). */
 export interface CareEnrollmentBaselineRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { answers: Record<string, unknown>;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { answers: Record<string, unknown> };
 }
 
 /** POST /api/v1/care-enrollments/{id}/baseline — response thành công theo return type thực tế. */
@@ -4518,14 +5282,9 @@ export interface CareEnrollmentBaselineResponse {
 
 /** POST /api/v1/care-enrollments/{id}/pause — input (Params/Query/Headers/Body theo tên field). */
 export interface CareEnrollmentPauseRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-enrollments/{id}/pause — response thành công theo return type thực tế. */
@@ -4565,14 +5324,9 @@ export interface CareEnrollmentPauseResponse {
 
 /** POST /api/v1/care-enrollments/{id}/resume — input (Params/Query/Headers/Body theo tên field). */
 export interface CareEnrollmentResumeRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-enrollments/{id}/resume — response thành công theo return type thực tế. */
@@ -4612,14 +5366,9 @@ export interface CareEnrollmentResumeResponse {
 
 /** POST /api/v1/care-enrollments/{id}/complete — input (Params/Query/Headers/Body theo tên field). */
 export interface CareEnrollmentCompleteRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-enrollments/{id}/complete — response thành công theo return type thực tế. */
@@ -4659,14 +5408,9 @@ export interface CareEnrollmentCompleteResponse {
 
 /** POST /api/v1/care-enrollments/{id}/cancel — input (Params/Query/Headers/Body theo tên field). */
 export interface CareEnrollmentCancelRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-enrollments/{id}/cancel — response thành công theo return type thực tế. */
@@ -4706,11 +5450,8 @@ export interface CareEnrollmentCancelResponse {
 
 /** POST /api/v1/care-enrollments/{id}/withdraw-consent — input (Params/Query/Headers/Body theo tên field). */
 export interface CareEnrollmentWithdrawRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
 }
 
 /** POST /api/v1/care-enrollments/{id}/withdraw-consent — response thành công theo return type thực tế. */
@@ -4751,9 +5492,7 @@ export interface CareEnrollmentWithdrawResponse {
 // ==================== CARE-TASKS ====================
 
 /** POST /api/v1/care-tasks/schedule — input (Params/Query/Headers/Body theo tên field). */
-export interface CareTaskScheduleRequest {
-
-}
+export interface CareTaskScheduleRequest {}
 
 /** POST /api/v1/care-tasks/schedule — response thành công theo return type thực tế. */
 export interface CareTaskScheduleResponse {
@@ -4763,16 +5502,21 @@ export interface CareTaskScheduleResponse {
 
 /** GET /api/v1/care-enrollments/{id}/tasks — input (Params/Query/Headers/Body theo tên field). */
 export interface CareTaskTasksRequest {
-  params: { id: string;
-  };
-  query: { page?: number;
-  limit?: number;
-  sortOrder?: -1 | 1;
-  status?: "scheduled" | "due" | "completed" | "missed" | "cancelled";
-  type?: "metric" | "check_in" | "education" | "appointment" | "doctor_review";
-  from?: string;
-  to?: string;
-  sortBy?: "scheduledFor" | "windowStart" | "updatedAt";
+  params: { id: string };
+  query: {
+    page?: number;
+    limit?: number;
+    sortOrder?: -1 | 1;
+    status?: "scheduled" | "due" | "completed" | "missed" | "cancelled";
+    type?:
+      | "metric"
+      | "check_in"
+      | "education"
+      | "appointment"
+      | "doctor_review";
+    from?: string;
+    to?: string;
+    sortBy?: "scheduledFor" | "windowStart" | "updatedAt";
   };
 }
 
@@ -4787,8 +5531,7 @@ export interface CareTaskTasksResponse {
 
 /** GET /api/v1/care-enrollments/{id}/completion-rate — input (Params/Query/Headers/Body theo tên field). */
 export interface CareTaskCompletionRateRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/care-enrollments/{id}/completion-rate — response thành công theo return type thực tế. */
@@ -4801,15 +5544,19 @@ export interface CareTaskCompletionRateResponse {
 
 /** GET /api/v1/care-tasks/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface CareTaskDetailRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/care-tasks/{id} — response thành công theo return type thực tế. */
 export interface CareTaskDetailResponse {
   id: string;
   enrollmentId: string;
-  taskType: "metric" | "check_in" | "education" | "appointment" | "doctor_review";
+  taskType:
+    | "metric"
+    | "check_in"
+    | "education"
+    | "appointment"
+    | "doctor_review";
   templateKey: string;
   status: "scheduled" | "due" | "completed" | "missed" | "cancelled";
   required: boolean;
@@ -4820,25 +5567,20 @@ export interface CareTaskDetailResponse {
   missedAt?: string;
   cancelledAt?: string;
   allowedActions: Array<string>;
-  presentation: { [key: string]: unknown;
-  };
-  progress: { [key: string]: unknown;
-  };
-  consultationReference?: { [key: string]: unknown;
-  };
+  presentation: { [key: string]: unknown };
+  progress: { [key: string]: unknown };
+  consultationReference?: { [key: string]: unknown };
 }
 
 /** POST /api/v1/care-tasks/{id}/responses — input (Params/Query/Headers/Body theo tên field). */
 export interface CareTaskRespondRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { action?: "acknowledge";
-  overallStatus?: "improved" | "stable" | "worsened";
-  symptomCodes?: Array<string>;
-  severity?: "none" | "mild" | "moderate" | "severe";
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: {
+    action?: "acknowledge";
+    overallStatus?: "improved" | "stable" | "worsened";
+    symptomCodes?: Array<string>;
+    severity?: "none" | "mild" | "moderate" | "severe";
   };
 }
 
@@ -4850,13 +5592,15 @@ export interface CareTaskRespondResponse {
 
 /** POST /api/v1/care-tasks/{id}/doctor-review — input (Params/Query/Headers/Body theo tên field). */
 export interface CareTaskDoctorReviewRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { reasonCode: "reviewed_no_action" | "follow_up_needed" | "consultation_recommended" | "care_plan_adjustment_needed";
-  note?: string;
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: {
+    reasonCode:
+      | "reviewed_no_action"
+      | "follow_up_needed"
+      | "consultation_recommended"
+      | "care_plan_adjustment_needed";
+    note?: string;
   };
 }
 
@@ -4868,13 +5612,9 @@ export interface CareTaskDoctorReviewResponse {
 
 /** POST /api/v1/care-tasks/{id}/appointment-link — input (Params/Query/Headers/Body theo tên field). */
 export interface CareTaskAppointmentLinkRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { consultationId: string;
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { consultationId: string };
 }
 
 /** POST /api/v1/care-tasks/{id}/appointment-link — response thành công theo return type thực tế. */
@@ -4887,34 +5627,36 @@ export interface CareTaskAppointmentLinkResponse {
 
 /** GET /api/v1/care-alerts — input (Params/Query/Headers/Body theo tên field). */
 export interface CareAlertInboxRequest {
-  query: { cursor?: string;
-  limit?: number;
-  status?: "open" | "acknowledged" | "resolved" | "dismissed";
-  severity?: "attention" | "urgent";
+  query: {
+    cursor?: string;
+    limit?: number;
+    status?: "open" | "acknowledged" | "resolved" | "dismissed";
+    severity?: "attention" | "urgent";
   };
 }
 
 /** GET /api/v1/care-alerts — response thành công theo return type thực tế. */
 export interface CareAlertInboxResponse {
-  items: Array<{ revision: number;
-  patientCareProgramId: string;
-  evaluationId: string;
-  patientId: string;
-  assignedDoctorId: string;
-  severity: "normal" | "attention" | "urgent";
-  status: "open" | "acknowledged" | "resolved" | "dismissed";
-  reasonCodes: Array<string>;
-  uniqueKey: string;
-  activeDeduplicationKey?: string;
-  detectedAt: string;
-  acknowledgedBy?: string;
-  acknowledgedAt?: string;
-  resolvedBy?: string;
-  resolvedAt?: string;
-  resolutionNote?: string;
-  dismissedBy?: string;
-  dismissedAt?: string;
-  dismissalReason?: string;
+  items: Array<{
+    revision: number;
+    patientCareProgramId: string;
+    evaluationId: string;
+    patientId: string;
+    assignedDoctorId: string;
+    severity: "normal" | "attention" | "urgent";
+    status: "open" | "acknowledged" | "resolved" | "dismissed";
+    reasonCodes: Array<string>;
+    uniqueKey: string;
+    activeDeduplicationKey?: string;
+    detectedAt: string;
+    acknowledgedBy?: string;
+    acknowledgedAt?: string;
+    resolvedBy?: string;
+    resolvedAt?: string;
+    resolutionNote?: string;
+    dismissedBy?: string;
+    dismissedAt?: string;
+    dismissalReason?: string;
   }>;
   hasNextPage: boolean;
   nextCursor: null | string;
@@ -4922,39 +5664,40 @@ export interface CareAlertInboxResponse {
 
 /** GET /api/v1/care-alerts/{id}/detail — input (Params/Query/Headers/Body theo tên field). */
 export interface CareAlertDoctorDetailRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/care-alerts/{id}/detail — response thành công theo return type thực tế. */
 export interface CareAlertDoctorDetailResponse {
-  evaluation: null | { patientCareProgramId: string;
-  patientId: string;
-  careTaskId?: string;
-  sourceType: "health_metric" | "care_task_check_in";
-  healthMetricId?: string;
-  careRuleId: string;
-  severity: "normal" | "attention" | "urgent";
-  reasonCodes: Array<string>;
-  inputData: Record<string, unknown>;
-  timeRange: Record<string, unknown>;
-  uniqueKey: string;
-  evaluatedAt: string;
-  replacesEvaluationId?: string;
+  evaluation: null | {
+    patientCareProgramId: string;
+    patientId: string;
+    careTaskId?: string;
+    sourceType: "health_metric" | "care_task_check_in";
+    healthMetricId?: string;
+    careRuleId: string;
+    severity: "normal" | "attention" | "urgent";
+    reasonCodes: Array<string>;
+    inputData: Record<string, unknown>;
+    timeRange: Record<string, unknown>;
+    uniqueKey: string;
+    evaluatedAt: string;
+    replacesEvaluationId?: string;
   };
-  timeline: Array<{ domain: string;
-  entityType: string;
-  entityId?: string;
-  action: string;
-  userId?: string;
-  actorId?: string;
-  fromStatus?: string;
-  toStatus?: string;
-  reason?: string;
-  metadata?: Record<string, unknown>;
-  ipAddress?: string;
-  userAgent?: string;
-  expiresAt?: string;
+  timeline: Array<{
+    domain: string;
+    entityType: string;
+    entityId?: string;
+    action: string;
+    userId?: string;
+    actorId?: string;
+    fromStatus?: string;
+    toStatus?: string;
+    reason?: string;
+    metadata?: Record<string, unknown>;
+    ipAddress?: string;
+    userAgent?: string;
+    expiresAt?: string;
   }>;
   allowedActions: Array<string>;
   revision: number;
@@ -4980,8 +5723,7 @@ export interface CareAlertDoctorDetailResponse {
 
 /** GET /api/v1/care-alerts/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface CareAlertGetRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/care-alerts/{id} — response thành công theo return type thực tế. */
@@ -4995,20 +5737,30 @@ export interface CareAlertGetResponse {
 
 /** GET /api/v1/care-alerts/{id}/audit — input (Params/Query/Headers/Body theo tên field). */
 export interface CareAlertAuditRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/care-alerts/{id}/audit — response thành công theo return type thực tế. */
-export type CareAlertAuditResponse = Array<{ domain: string; entityType: string; entityId?: string; action: string; userId?: string; actorId?: string; fromStatus?: string; toStatus?: string; reason?: string; metadata?: Record<string, unknown>; ipAddress?: string; userAgent?: string; expiresAt?: string; }>;
+export type CareAlertAuditResponse = Array<{
+  domain: string;
+  entityType: string;
+  entityId?: string;
+  action: string;
+  userId?: string;
+  actorId?: string;
+  fromStatus?: string;
+  toStatus?: string;
+  reason?: string;
+  metadata?: Record<string, unknown>;
+  ipAddress?: string;
+  userAgent?: string;
+  expiresAt?: string;
+}>;
 
 /** POST /api/v1/care-alerts/{id}/acknowledge — input (Params/Query/Headers/Body theo tên field). */
 export interface CareAlertAcknowledgeRequest {
-  params: { id: string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-alerts/{id}/acknowledge — response thành công theo return type thực tế. */
@@ -5036,11 +5788,8 @@ export interface CareAlertAcknowledgeResponse {
 
 /** POST /api/v1/care-alerts/{id}/resolve — input (Params/Query/Headers/Body theo tên field). */
 export interface CareAlertResolveRequest {
-  params: { id: string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-alerts/{id}/resolve — response thành công theo return type thực tế. */
@@ -5068,11 +5817,8 @@ export interface CareAlertResolveResponse {
 
 /** POST /api/v1/care-alerts/{id}/dismiss — input (Params/Query/Headers/Body theo tên field). */
 export interface CareAlertDismissRequest {
-  params: { id: string;
-  };
-  body: { expectedRevision: number;
-  reason: string;
-  };
+  params: { id: string };
+  body: { expectedRevision: number; reason: string };
 }
 
 /** POST /api/v1/care-alerts/{id}/dismiss — response thành công theo return type thực tế. */
@@ -5100,9 +5846,8 @@ export interface CareAlertDismissResponse {
 
 /** POST /api/v1/care-alerts/{id}/consultations — input (Params/Query/Headers/Body theo tên field). */
 export interface CareAlertCreateConsultationRequest {
-  params: { id: string;
-  };
-  body: {  };
+  params: { id: string };
+  body: {};
 }
 
 /** POST /api/v1/care-alerts/{id}/consultations — response thành công theo return type thực tế. */
@@ -5115,10 +5860,8 @@ export interface CareAlertCreateConsultationResponse {
 
 /** GET /api/v1/care-enrollments/{id}/reports — input (Params/Query/Headers/Body theo tên field). */
 export interface CareReportListRequest {
-  params: { id: string;
-  };
-  query: { reportType?: "weekly" | "thirty_day";
-  };
+  params: { id: string };
+  query: { reportType?: "weekly" | "thirty_day" };
 }
 
 /** GET /api/v1/care-enrollments/{id}/reports — response thành công theo return type thực tế. */
@@ -5126,11 +5869,8 @@ export type CareReportListResponse = Array<Record<string, unknown>>;
 
 /** POST /api/v1/care-enrollments/{id}/reports — input (Params/Query/Headers/Body theo tên field). */
 export interface CareReportGenerateRequest {
-  params: { id: string;
-  };
-  body: { reportType: "weekly" | "thirty_day";
-  dataUntil: string;
-  };
+  params: { id: string };
+  body: { reportType: "weekly" | "thirty_day"; dataUntil: string };
 }
 
 /** POST /api/v1/care-enrollments/{id}/reports — response thành công theo return type thực tế. */
@@ -5138,8 +5878,7 @@ export type CareReportGenerateResponse = Record<string, unknown>;
 
 /** GET /api/v1/care-reports/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface CareReportGetRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/care-reports/{id} — response thành công theo return type thực tế. */
@@ -5147,24 +5886,38 @@ export type CareReportGetResponse = Record<string, unknown>;
 
 /** POST /api/v1/care-reports/{id}/summaries — input (Params/Query/Headers/Body theo tên field). */
 export interface CareReportGenerateSummaryRequest {
-  params: { id: string;
-  };
-  body: { audience?: "doctor" | "patient";
-  };
+  params: { id: string };
+  body: { audience?: "doctor" | "patient" };
 }
 
 /** POST /api/v1/care-reports/{id}/summaries — response thành công theo return type thực tế. */
-export type CareReportGenerateSummaryResponse = null | { reportId: string; patientCareProgramId: string; patientId: string; careRuleId: string; audience: "doctor" | "patient"; status: "generated" | "fallback" | "failed"; summaryVersion: number; uniqueKey: string; content?: Record<string, unknown>; citations: Array<unknown>; provider?: string; promptVersion: string; ruleVersion: number; inputHash: string; validation: Record<string, unknown>; inputTokens?: number; outputTokens?: number; latencyMs?: number; errorCode?: string; };
+export type CareReportGenerateSummaryResponse = null | {
+  reportId: string;
+  patientCareProgramId: string;
+  patientId: string;
+  careRuleId: string;
+  audience: "doctor" | "patient";
+  status: "generated" | "fallback" | "failed";
+  summaryVersion: number;
+  uniqueKey: string;
+  content?: Record<string, unknown>;
+  citations: Array<unknown>;
+  provider?: string;
+  promptVersion: string;
+  ruleVersion: number;
+  inputHash: string;
+  validation: Record<string, unknown>;
+  inputTokens?: number;
+  outputTokens?: number;
+  latencyMs?: number;
+  errorCode?: string;
+};
 
 /** POST /api/v1/care-reports/{id}/exports — input (Params/Query/Headers/Body theo tên field). */
 export interface CareReportCreateExportRequest {
-  params: { id: string;
-  };
-  headers: { "idempotency-key": string;
-  "Idempotency-Key": string;
-  };
-  body: { format: "pdf" | "csv";
-  };
+  params: { id: string };
+  headers: { "idempotency-key": string; "Idempotency-Key": string };
+  body: { format: "pdf" | "csv" };
 }
 
 /** POST /api/v1/care-reports/{id}/exports — response thành công theo return type thực tế. */
@@ -5177,17 +5930,14 @@ export interface CareReportCreateExportResponse {
   createdAt: string;
   updatedAt: string;
   expiresAt?: string;
-  download?: { url: string;
-  expiresAt: string;
-  };
+  download?: { url: string; expiresAt: string };
   failureReasonCode?: string;
   replayed?: boolean;
 }
 
 /** GET /api/v1/care-report-exports/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface CareReportGetExportRequest {
-  params: { id: string;
-  };
+  params: { id: string };
 }
 
 /** GET /api/v1/care-report-exports/{id} — response thành công theo return type thực tế. */
@@ -5200,9 +5950,7 @@ export interface CareReportGetExportResponse {
   createdAt: string;
   updatedAt: string;
   expiresAt?: string;
-  download?: { url: string;
-  expiresAt: string;
-  };
+  download?: { url: string; expiresAt: string };
   failureReasonCode?: string;
   replayed?: boolean;
 }
@@ -5263,7 +6011,17 @@ export type RealtimeConsultationMessages = Record<string, unknown>;
 
 /** /consultations server→client consultation_changed. */
 export interface RealtimeConsultationChanged {
-  action: "created" | "updated" | "accepted" | "declined" | "started" | "completed" | "no_show" | "cancelled" | "checked_in" | "called";
+  action:
+    | "created"
+    | "updated"
+    | "accepted"
+    | "declined"
+    | "started"
+    | "completed"
+    | "no_show"
+    | "cancelled"
+    | "checked_in"
+    | "called";
   consultationId: string;
   patientId: string;
   doctorId: string;
@@ -5286,21 +6044,25 @@ export interface RealtimeQueueCalled {
 /** /notifications server→client notifications. */
 export interface RealtimeNotificationChanged {
   userId: string;
-  action: "send" | "mark_read" | "mark_all_read" | "deleted" | "care_alerts_invalidated";
-  notification?: { id: string;
-  title: string;
-  message: string;
-  isRead: boolean;
-  type?: string;
-  createdAt?: string;
-  readAt?: string;
+  action:
+    | "send"
+    | "mark_read"
+    | "mark_all_read"
+    | "deleted"
+    | "care_alerts_invalidated";
+  notification?: {
+    id: string;
+    title: string;
+    message: string;
+    isRead: boolean;
+    type?: string;
+    createdAt?: string;
+    readAt?: string;
   };
 }
 
 /** /notifications server→client consultation_message_notification. */
-export interface RealtimeConsultationMessageNotification {
-
-}
+export interface RealtimeConsultationMessageNotification {}
 
 /** /notifications server→client connected. */
 export interface RealtimeNotificationConnected {
@@ -5388,7 +6150,13 @@ export interface Da2ScheduledConsultation {
   availabilitySlotId: string;
   mode: "scheduled";
   requestStatus: "pending" | "accepted" | "declined" | "cancelled" | "expired";
-  sessionStatus: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
+  sessionStatus:
+    | "not_started"
+    | "waiting"
+    | "in_consultation"
+    | "interrupted"
+    | "completed"
+    | "no_show";
   quotaPolicy: "consultation_limit" | "care_program_included";
   scheduledStartAt: Da2IsoDateTime;
   scheduledEndAt: Da2IsoDateTime;
@@ -5424,7 +6192,13 @@ export interface Da2DoctorQueuePage {
   currentSession: {
     consultationId: string;
     patientId: string;
-    sessionStatus: "not_started" | "waiting" | "in_consultation" | "interrupted" | "completed" | "no_show";
+    sessionStatus:
+      | "not_started"
+      | "waiting"
+      | "in_consultation"
+      | "interrupted"
+      | "completed"
+      | "no_show";
     sessionStartedAt?: Da2IsoDateTime;
   } | null;
   pagination: Da2Pagination;
@@ -5467,7 +6241,12 @@ export interface Da2CareEnrollmentSummary {
 export interface Da2CareTaskSummary {
   id: string;
   enrollmentId: string;
-  taskType: "metric" | "check_in" | "education" | "appointment" | "doctor_review";
+  taskType:
+    | "metric"
+    | "check_in"
+    | "education"
+    | "appointment"
+    | "doctor_review";
   templateKey: string;
   status: "scheduled" | "due" | "completed" | "missed" | "cancelled";
   required: boolean;
@@ -5498,7 +6277,11 @@ export interface Da2EducationAcknowledgementRequest {
 }
 
 export interface Da2DoctorReviewRequest {
-  reasonCode: "reviewed_no_action" | "follow_up_needed" | "consultation_recommended" | "care_plan_adjustment_needed";
+  reasonCode:
+    | "reviewed_no_action"
+    | "follow_up_needed"
+    | "consultation_recommended"
+    | "care_plan_adjustment_needed";
   note?: string;
 }
 
@@ -5521,7 +6304,18 @@ export interface Da2DoctorCareRule {
 }
 
 export interface Da2SanitizedDeclarativeRule {
-  operator: "all" | "any" | "not" | "gt" | "gte" | "lt" | "lte" | "between" | "exists" | "equal" | "not_equal";
+  operator:
+    | "all"
+    | "any"
+    | "not"
+    | "gt"
+    | "gte"
+    | "lt"
+    | "lte"
+    | "between"
+    | "exists"
+    | "equal"
+    | "not_equal";
   key?: string;
   value?: number | string | boolean;
   min?: number;
@@ -5589,7 +6383,16 @@ export interface Da2PatientSubscriptionUsage {
 export interface Da2PaymentOrder {
   id: string;
   orderCode: string;
-  status: "created" | "pending" | "processing" | "paid" | "expired" | "cancelled" | "failed" | "refund_pending" | "refunded";
+  status:
+    | "created"
+    | "pending"
+    | "processing"
+    | "paid"
+    | "expired"
+    | "cancelled"
+    | "failed"
+    | "refund_pending"
+    | "refunded";
   amount: number;
   currency: string;
   plan: { code: string; name: string; version: number };
@@ -5622,18 +6425,18 @@ export interface Da2CareReportExport {
 
 /** Trạng thái xử lý tài liệu do các endpoint tài liệu tri thức trả về. */
 export type KnowledgeDocumentStatus =
-  | 'pending_ingestion'
-  | 'processing'
-  | 'ready_for_activation'
-  | 'active'
-  | 'error'
-  | 'inactive';
+  | "pending_ingestion"
+  | "processing"
+  | "ready_for_activation"
+  | "active"
+  | "error"
+  | "inactive";
 
 export type KnowledgeDocumentReviewStatus =
-  | 'pending_review'
-  | 'approved'
-  | 'rejected'
-  | 'archived';
+  | "pending_review"
+  | "approved"
+  | "rejected"
+  | "archived";
 
 export interface KnowledgeDocument {
   _id: string;
@@ -5675,7 +6478,7 @@ export interface KnowledgeDocumentsListRequest {
   limit?: number;
   status?: KnowledgeDocumentStatus;
   search?: string;
-  sortBy?: 'createdAt' | 'updatedAt' | 'title';
+  sortBy?: "createdAt" | "updatedAt" | "title";
   sortOrder?: 1 | -1;
 }
 
@@ -5718,9 +6521,9 @@ export interface AiRagEvidence {
 }
 
 export type KnowledgeCandidateStatus =
-  | 'pending_review'
-  | 'promoted'
-  | 'rejected';
+  | "pending_review"
+  | "promoted"
+  | "rejected";
 
 /** Chỉ chứa metadata PubMed công khai; API không nhận hoặc trả về abstract. */
 export interface KnowledgeCandidate {
@@ -5755,7 +6558,7 @@ export interface PromoteKnowledgeCandidateResponse {
 
 /** Cấu hình canonical áp dụng cho các lịch scheduled được tạo sau thời điểm lưu. */
 export interface DoctorBookingSettings {
-  bookingPolicy: 'instant';
+  bookingPolicy: "instant";
   bufferMinutes: number;
   minNoticeMinutes: number;
   cancellationDeadlineMinutes: number;
@@ -5768,16 +6571,15 @@ export interface DoctorBookingSettings {
 
 export type UpdateDoctorBookingSettingsRequest = Pick<
   DoctorBookingSettings,
-  | 'bookingPolicy'
-  | 'bufferMinutes'
-  | 'minNoticeMinutes'
-  | 'cancellationDeadlineMinutes'
-  | 'checkInEarlyMinutes'
-  | 'noShowAfterMinutes'
+  | "bookingPolicy"
+  | "bufferMinutes"
+  | "minNoticeMinutes"
+  | "cancellationDeadlineMinutes"
+  | "checkInEarlyMinutes"
+  | "noShowAfterMinutes"
 >;
 
-export interface OverrideDoctorBookingSettingsRequest
-  extends UpdateDoctorBookingSettingsRequest {
+export interface OverrideDoctorBookingSettingsRequest extends UpdateDoctorBookingSettingsRequest {
   overrideReason: string;
 }
 
@@ -5793,16 +6595,16 @@ export interface DoctorBookingSettingsResponse {
 // ============================================================================
 
 export type FamilyLinkStatus =
-  | 'pending'
-  | 'active'
-  | 'paused'
-  | 'revoked'
-  | 'declined'
-  | 'expired';
+  | "pending"
+  | "active"
+  | "paused"
+  | "revoked"
+  | "declined"
+  | "expired";
 
 export type FamilyReminderPermission =
-  | 'missed_task_reminder'
-  | 'weekly_progress';
+  | "missed_task_reminder"
+  | "weekly_progress";
 
 export interface FamilyLink {
   id: string;
@@ -5810,7 +6612,7 @@ export interface FamilyLink {
   relationship?: string;
   status: FamilyLinkStatus;
   invitationVersion: number;
-  invitationDelivery: 'shared_link' | 'selected_contact';
+  invitationDelivery: "shared_link" | "selected_contact";
   invitationExpiresAt: Da2IsoDateTime;
   shortCodeExpiresAt?: Da2IsoDateTime;
   permissions: FamilyReminderPermission[];
@@ -5822,7 +6624,7 @@ export interface FamilyLink {
   declinedAt?: Da2IsoDateTime;
   expiredAt?: Da2IsoDateTime;
   revokedAt?: Da2IsoDateTime;
-  allowedActions: Array<'accept' | 'decline' | 'pause' | 'resume' | 'revoke'>;
+  allowedActions: Array<"accept" | "decline" | "pause" | "resume" | "revoke">;
 }
 
 export interface CreateFamilyLinkRequest {
@@ -5915,15 +6717,36 @@ export interface CreateFamilyInvitationResponse {
 
 /** Các command thay đổi trạng thái Family Companion đều cần header ổn định khi retry. */
 export interface FamilyCompanionCommandHeaders {
-  'Idempotency-Key': string;
+  "Idempotency-Key": string;
 }
 
 /** Quyền chia sẻ chỉ số được Patient cấp riêng cho một FamilyLink. */
-export type FamilySharedMetricType = 'blood_pressure' | 'heart_rate' | 'blood_glucose' | 'oxygen_saturation' | 'body_temperature' | 'respiratory_rate' | 'bmi' | 'weight' | 'height' | 'water_intake' | 'kcal_intake';
-export type FamilyHealthMetricPeriod = 'week' | 'month' | 'quarter' | 'year' | 'all' | 'custom';
+export type FamilySharedMetricType =
+  | "blood_pressure"
+  | "heart_rate"
+  | "blood_glucose"
+  | "oxygen_saturation"
+  | "body_temperature"
+  | "respiratory_rate"
+  | "bmi"
+  | "weight"
+  | "height"
+  | "water_intake"
+  | "kcal_intake";
+export type FamilyHealthMetricPeriod =
+  | "week"
+  | "month"
+  | "quarter"
+  | "year"
+  | "all"
+  | "custom";
 export type FamilyHealthMetricSharingRequest =
-  | { scope?: 'all'; consentVersion: 'family-health-metric-sharing.v1' }
-  | { scope: 'selected'; metricTypes: FamilySharedMetricType[]; consentVersion: 'family-health-metric-sharing.v1' };
+  | { scope?: "all"; consentVersion: "family-health-metric-sharing.v1" }
+  | {
+      scope: "selected";
+      metricTypes: FamilySharedMetricType[];
+      consentVersion: "family-health-metric-sharing.v1";
+    };
 export interface FamilyHealthMetricPoint {
   metricType: FamilySharedMetricType;
   unit: string;
@@ -5944,34 +6767,68 @@ export interface FamilyHealthMetricQuery {
 }
 export interface FamilyHealthMetricTrendResponse {
   statusCode: number;
-  data: { items: FamilyHealthMetricPoint[]; nextCursor: string | null; window: FamilyHealthMetricWindow };
+  data: {
+    items: FamilyHealthMetricPoint[];
+    nextCursor: string | null;
+    window: FamilyHealthMetricWindow;
+  };
 }
-export type FamilyHealthMetricSummaryQuery = Omit<FamilyHealthMetricQuery, 'cursor' | 'limit'>;
+export type FamilyHealthMetricSummaryQuery = Omit<
+  FamilyHealthMetricQuery,
+  "cursor" | "limit"
+>;
 export interface FamilyHealthMetricSummaryResponse {
   statusCode: number;
-  data: { metricType: FamilySharedMetricType; count: number; average: number; minimum: number; maximum: number; latest: FamilyHealthMetricPoint; window: FamilyHealthMetricWindow };
+  data: {
+    metricType: FamilySharedMetricType;
+    count: number;
+    average: number;
+    minimum: number;
+    maximum: number;
+    latest: FamilyHealthMetricPoint;
+    window: FamilyHealthMetricWindow;
+  };
 }
 export interface FamilyHealthMetricWindow {
-  period: FamilyHealthMetricPeriod | 'legacy-range';
+  period: FamilyHealthMetricPeriod | "legacy-range";
   /** Anchor đã chuẩn hóa để FE có thể gọi cùng kỳ cho summary và trend. */
   anchor?: string;
-  timeZone: 'Asia/Ho_Chi_Minh';
+  timeZone: "Asia/Ho_Chi_Minh";
   from: Da2IsoDateTime | null;
   to: Da2IsoDateTime | null;
-  boundary: '[start,end)';
+  boundary: "[start,end)";
 }
 export interface FamilyHealthMetricSharingResponse {
   statusCode: number;
-  data: { linkStatus: string; sharing: null | { scope: 'all' | 'selected'; metricTypes: FamilySharedMetricType[]; revision: number; consentVersion: string; consentedAt: Da2IsoDateTime } };
+  data: {
+    linkStatus: string;
+    sharing: null | {
+      scope: "all" | "selected";
+      metricTypes: FamilySharedMetricType[];
+      revision: number;
+      consentVersion: string;
+      consentedAt: Da2IsoDateTime;
+    };
+  };
 }
 
 // ==================== E3 — MEDICAL FACILITY DIRECTORY ====================
 
-export type DirectoryFacilityType = 'hospital' | 'general_hospital' | 'medical_center' | 'clinic';
-export type DirectoryFacilityStatus = 'draft' | 'verified' | 'retired';
-export type DirectoryMappingScope = 'program' | 'disease';
-export type DirectoryMappingStatus = 'draft' | 'published' | 'retired';
-export type DirectorySearchReasonCode = 'manual_specialty_specialty_match' | 'program_mapping_specialty_match' | 'disease_mapping_specialty_match' | 'manual_specialty_specialty_match_nearby' | 'program_mapping_specialty_match_nearby' | 'disease_mapping_specialty_match_nearby';
+export type DirectoryFacilityType =
+  | "hospital"
+  | "general_hospital"
+  | "medical_center"
+  | "clinic";
+export type DirectoryFacilityStatus = "draft" | "verified" | "retired";
+export type DirectoryMappingScope = "program" | "disease";
+export type DirectoryMappingStatus = "draft" | "published" | "retired";
+export type DirectorySearchReasonCode =
+  | "manual_specialty_specialty_match"
+  | "program_mapping_specialty_match"
+  | "disease_mapping_specialty_match"
+  | "manual_specialty_specialty_match_nearby"
+  | "program_mapping_specialty_match_nearby"
+  | "disease_mapping_specialty_match_nearby";
 
 export interface FacilityDirectoryLocationRequest {
   longitude: number;
@@ -5997,8 +6854,8 @@ export interface FacilityDirectoryAddress {
   ward?: string;
   district?: string;
   province: string;
-  provinceCode: 'HCMC';
-  country: 'VN';
+  provinceCode: "HCMC";
+  country: "VN";
 }
 
 export interface FacilityDirectoryContact {
@@ -6011,7 +6868,12 @@ export interface FacilityDirectoryContact {
 export interface FacilityDirectoryDraftDetailsRequest {
   name?: string;
   facilityType?: DirectoryFacilityType;
-  address?: { street?: string; ward?: string; district?: string; province: string };
+  address?: {
+    street?: string;
+    ward?: string;
+    district?: string;
+    province: string;
+  };
   location?: FacilityDirectoryLocationRequest;
   specialtyCodes?: string[];
   services?: string[];
@@ -6027,8 +6889,8 @@ export interface FacilityDirectorySearchItem {
   matchedSpecialtyCodes: string[];
   contact?: FacilityDirectoryContact;
   distanceMeters?: number;
-  source: 'officially_verified_internal';
-  verificationLabel: 'verified' | 'needs_recheck';
+  source: "officially_verified_internal";
+  verificationLabel: "verified" | "needs_recheck";
   lastCheckedAt: Da2IsoDateTime;
   reasonCode: DirectorySearchReasonCode;
 }
@@ -6036,8 +6898,12 @@ export interface FacilityDirectorySearchItem {
 export interface FacilityDirectorySearchResponse {
   statusCode: number;
   data: {
-    mappingStatus: 'matched' | 'manual_specialty_required';
-    mappingSource: 'program_mapping' | 'disease_mapping' | 'manual_specialty' | null;
+    mappingStatus: "matched" | "manual_specialty_required";
+    mappingSource:
+      | "program_mapping"
+      | "disease_mapping"
+      | "manual_specialty"
+      | null;
     items: FacilityDirectorySearchItem[];
     pagination: PagePagination;
   };
@@ -6047,15 +6913,21 @@ export interface FacilityDirectorySpecialty {
   code: string;
   nameVi: string;
   synonyms: string[];
-  status: 'active';
+  status: "active";
   revision: number;
 }
 
-export interface FacilityDirectoryDetail extends Omit<FacilityDirectorySearchItem, 'matchedSpecialtyCodes' | 'distanceMeters' | 'reasonCode' | 'source'> {
-  location: { type: 'Point'; coordinates: [longitude: number, latitude: number] };
+export interface FacilityDirectoryDetail extends Omit<
+  FacilityDirectorySearchItem,
+  "matchedSpecialtyCodes" | "distanceMeters" | "reasonCode" | "source"
+> {
+  location: {
+    type: "Point";
+    coordinates: [longitude: number, latitude: number];
+  };
   specialtyCodes: string[];
   services: string[];
-  source: { type: 'officially_verified_internal'; reference: string };
+  source: { type: "officially_verified_internal"; reference: string };
   verifiedAt?: Da2IsoDateTime;
 }
 
@@ -6073,74 +6945,88 @@ export interface FacilityDirectoryMapCandidate {
   address?: string;
   location?: { latitude: number; longitude: number };
   mapsUrl?: string;
-  attribution: 'Google Maps';
+  attribution: "Google Maps";
   thirdPartyAttributions?: Array<{ provider: string; providerUrl?: string }>;
 }
 
 export interface FacilityDirectoryExternalSearchResponse {
   statusCode: number;
   data: {
-    source: 'google_maps';
+    source: "google_maps";
     verifiedInternally: false;
-    attribution: 'Google Maps';
+    attribution: "Google Maps";
     items: FacilityDirectoryMapCandidate[];
   };
 }
 
 export interface FacilityDirectoryCommandHeaders {
-  'Idempotency-Key': string;
+  "Idempotency-Key": string;
 }
 
 export type GooglePlaceTypeFilter =
-  | 'chiropractor'
-  | 'dental_clinic'
-  | 'dentist'
-  | 'doctor'
-  | 'drugstore'
-  | 'general_hospital'
-  | 'hospital'
-  | 'medical_center'
-  | 'medical_clinic'
-  | 'medical_lab'
-  | 'pharmacy'
-  | 'physiotherapist'
-  | 'skin_care_clinic'
-  | 'wellness_center';
+  | "chiropractor"
+  | "dental_clinic"
+  | "dentist"
+  | "doctor"
+  | "drugstore"
+  | "general_hospital"
+  | "hospital"
+  | "medical_center"
+  | "medical_clinic"
+  | "medical_lab"
+  | "pharmacy"
+  | "physiotherapist"
+  | "skin_care_clinic"
+  | "wellness_center";
 
 type AdminMapCandidateSearchOptions = { placeType?: GooglePlaceTypeFilter };
 
 /** Query tự do cho tên/chi nhánh/địa chỉ; area và location loại trừ nhau. */
-export type FacilityDirectoryAdminMapQueryRequest = AdminMapCandidateSearchOptions &
-  { query: string; specialtyCode?: never } & (
-    | { area?: string; location?: never }
-    | { area?: never; location: FacilityDirectoryLocationRequest; radiusKm?: number }
-    | { area?: never; location?: never }
-  );
+export type FacilityDirectoryAdminMapQueryRequest =
+  AdminMapCandidateSearchOptions & { query: string; specialtyCode?: never } & (
+      | { area?: string; location?: never }
+      | {
+          area?: never;
+          location: FacilityDirectoryLocationRequest;
+          radiusKm?: number;
+        }
+      | { area?: never; location?: never }
+    );
 
 /** Tìm theo specialty nội bộ đang active và đúng một area hoặc location. */
-export type FacilityDirectoryAdminMapSpecialtyRequest = AdminMapCandidateSearchOptions &
-  { specialtyCode: string; query?: never } & (
-    | { area: string; location?: never }
-    | { area?: never; location: FacilityDirectoryLocationRequest; radiusKm?: number }
-  );
+export type FacilityDirectoryAdminMapSpecialtyRequest =
+  AdminMapCandidateSearchOptions & { specialtyCode: string; query?: never } & (
+      | { area: string; location?: never }
+      | {
+          area?: never;
+          location: FacilityDirectoryLocationRequest;
+          radiusKm?: number;
+        }
+    );
 
 export type FacilityDirectoryAdminMapSearchRequest =
   | FacilityDirectoryAdminMapQueryRequest
   | FacilityDirectoryAdminMapSpecialtyRequest;
 
 export type FacilityDirectoryMapPreview = FacilityDirectoryMapCandidate & {
-  source: 'google_maps';
+  source: "google_maps";
   verifiedInternally: false;
 };
 
-export type FacilityDirectoryAdminSpecialty = Omit<FacilityDirectorySpecialty, 'status'> & {
-  status: 'active' | 'retired';
+export type FacilityDirectoryAdminSpecialty = Omit<
+  FacilityDirectorySpecialty,
+  "status"
+> & {
+  status: "active" | "retired";
 };
 
-export type FacilityDirectoryStoredDetails = Omit<FacilityDirectoryDraftDetailsRequest, 'address' | 'location'> & {
+export type FacilityDirectoryStoredDetails = Omit<
+  FacilityDirectoryDraftDetailsRequest,
+  "address" | "location"
+> & {
   normalizedName?: string;
   address?: FacilityDirectoryAddress;
-  location?: FacilityDirectoryDetail['location'];
+  location?: FacilityDirectoryDetail["location"];
 };
 
 export interface FacilityDirectoryAdminRecord {
@@ -6160,9 +7046,9 @@ export interface FacilityDirectoryAdminRecord {
 }
 
 export type FacilityDirectoryDuplicateReasonCode =
-  | 'similar_name'
-  | 'similar_address'
-  | 'nearby_location';
+  | "similar_name"
+  | "similar_address"
+  | "nearby_location";
 
 export interface FacilityDirectoryDuplicateCandidate {
   id: string;
@@ -6191,7 +7077,7 @@ export interface FacilityDirectoryDuplicateDecision {
 
 export interface FacilityDirectoryDuplicateConflict {
   statusCode: 409;
-  code: 'FACILITY_POSSIBLE_DUPLICATE';
+  code: "FACILITY_POSSIBLE_DUPLICATE";
   message: string;
   details: {
     candidates: FacilityDirectoryDuplicateCandidate[];
@@ -6239,7 +7125,7 @@ export interface FacilityDirectoryRevision {
   facilityId: string;
   version: number;
   revision: number;
-  status: 'draft' | 'verified' | 'superseded';
+  status: "draft" | "verified" | "superseded";
   details: FacilityDirectoryStoredDetails;
 }
 

@@ -1,62 +1,11 @@
 import {
   IsString,
-  IsNotEmpty,
   IsOptional,
-  IsEnum,
   IsBoolean,
-  MaxLength,
   IsIn,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-import { NotificationType } from '../../domain/entities/notification.entity';
 import { PageSortQueryDto } from '../../../../common/pagination';
-
-export class CreateNotificationDto {
-  @ApiProperty({
-    description: 'User ID to receive notification (Admin/Doctor only)',
-    example: 'user_id_here',
-  })
-  @IsNotEmpty()
-  @IsString()
-  userId: string;
-
-  @ApiProperty({
-    enum: NotificationType,
-    example: NotificationType.INFO,
-  })
-  @IsNotEmpty()
-  @IsEnum(NotificationType)
-  type: NotificationType;
-
-  @ApiProperty({
-    description: 'Notification title',
-    example: 'Alert',
-  })
-  @IsNotEmpty()
-  @IsString()
-  @MaxLength(200)
-  title: string;
-
-  @ApiProperty({
-    description: 'Notification message',
-    example: 'This is a notification message',
-    maxLength: 1000,
-  })
-  @IsNotEmpty()
-  @IsString()
-  @MaxLength(1000)
-  message: string;
-
-  @ApiProperty({
-    required: false,
-    maxLength: 120,
-    description: 'Stable client or command idempotency key',
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  idempotencyKey?: string;
-}
 
 export class UpdateNotificationDto {
   @ApiProperty({
@@ -79,10 +28,10 @@ export class QueryNotificationDto extends PageSortQueryDto {
   @IsOptional()
   @IsString()
   cursor?: string;
-  @ApiProperty({ required: false })
+  @ApiProperty({ required: false, enum: ['info', 'success', 'warning', 'critical'] })
   @IsOptional()
-  @IsString()
-  type?: string;
+  @IsIn(['info', 'success', 'warning', 'critical'])
+  severity?: string;
 
   @ApiProperty({ required: false })
   @IsOptional()

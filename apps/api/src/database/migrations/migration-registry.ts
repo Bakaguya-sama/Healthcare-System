@@ -401,6 +401,21 @@ import {
   E3_FACILITY_DUPLICATE_REVIEW_NAME,
   E3_FACILITY_DUPLICATE_REVIEW_VERSION,
 } from './202611271000-e3-facility-duplicate-review';
+import {
+  applyE4NotificationChannels,
+  E4_NOTIFICATION_CHANNELS_CHECKSUM,
+  E4_NOTIFICATION_CHANNELS_NAME,
+  E4_NOTIFICATION_CHANNELS_VERSION,
+} from './202611271100-e4-notification-campaign-fcm';
+import {
+  applyE4NotificationReadStateValidator,
+  E4_NOTIFICATION_READ_STATE_CHECKSUM,
+  E4_NOTIFICATION_READ_STATE_NAME,
+  E4_NOTIFICATION_READ_STATE_VERSION,
+} from './202611271120-e4-notification-read-state-validator';
+
+import { USER_DEVICE_MIGRATION } from './202611301000-e4-user-devices';
+import { USER_DEVICE_SESSION_MIGRATION } from './202611301100-e4-device-session-family';
 
 export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
   {
@@ -805,6 +820,20 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
     checksum: E3_FACILITY_DUPLICATE_REVIEW_CHECKSUM,
     up: applyE3FacilityDuplicateReview,
   },
+  {
+    version: E4_NOTIFICATION_CHANNELS_VERSION,
+    name: E4_NOTIFICATION_CHANNELS_NAME,
+    checksum: E4_NOTIFICATION_CHANNELS_CHECKSUM,
+    up: applyE4NotificationChannels,
+  },
+  {
+    version: E4_NOTIFICATION_READ_STATE_VERSION,
+    name: E4_NOTIFICATION_READ_STATE_NAME,
+    checksum: E4_NOTIFICATION_READ_STATE_CHECKSUM,
+    up: applyE4NotificationReadStateValidator,
+  },
+  USER_DEVICE_MIGRATION,
+  USER_DEVICE_SESSION_MIGRATION,
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(

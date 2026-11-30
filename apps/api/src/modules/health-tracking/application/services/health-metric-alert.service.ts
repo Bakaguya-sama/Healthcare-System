@@ -17,7 +17,8 @@ import {
 } from '../../domain/entities/health-metric.entity';
 import {
   NotificationsService,
-  NotificationType,
+  NotificationSeverity,
+  NotificationCategory,
 } from '../../../notifications/public-api';
 import { UsersService } from '../../../users/public-api';
 
@@ -208,11 +209,14 @@ export class HealthMetricAlertService {
     const metricUnit = this.resolveUnitForType(metricType);
     const advice = `${statusLabel}: ${metricLabel} (${metricValue} ${metricUnit}) is outside the configured safe threshold. This is an advisory notification, not a diagnosis. Please contact a healthcare professional if you have concerning symptoms.`;
 
-    const notification = await this.notificationsService.create(userId, {
+    const notification = await this.notificationsService.create({
       userId: userId,
-      type: NotificationType.CRITICAL,
+      severity: NotificationSeverity.CRITICAL,
+      category: NotificationCategory.HEALTH_METRIC,
       title: `Critical ${metricLabel} alert`,
       message: advice,
+      resourceType: 'health_metric',
+      uniqueKey: `health.metric.alert.${userId}.${metricType}.${recordedAt.getTime()}`,
     });
 
     return notification.data;

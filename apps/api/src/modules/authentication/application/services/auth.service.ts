@@ -11,7 +11,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomUUID } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
-import { Model, Types } from 'mongoose';
+import { Connection, Model, Types } from 'mongoose';
+import { InjectConnection } from '@nestjs/mongoose';
 import {
   User,
   UserDocument,
@@ -55,6 +56,7 @@ export class AuthService {
     private readonly sessions: Model<AuthSessionDocument>,
     @InjectModel(AuthEvent.name)
     private readonly events: Model<AuthEventDocument>,
+    @InjectConnection() private readonly connection: Connection,
     @Inject(GOOGLE_PATIENT_ACCOUNT_REPOSITORY)
     private readonly googlePatientAccounts: GooglePatientAccountRepositoryPort,
     private readonly jwt: JwtService,
@@ -467,10 +469,10 @@ export class AuthService {
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
     }
-    if (!p.sub || !p.jti || !Types.ObjectId.isValid(p.jti))
+    if (!p.sub || !p.jti || !Types.ObjectId.isValid(p.sub) || !Types.ObjectId.isValid(p.jti))
       throw new UnauthorizedException('Invalid refresh token');
     const session = await this.sessions
-      .findOne({ _id: p.jti, userId: p.sub })
+      .findOne({ _id: new Types.ObjectId(p.jti), userId: new Types.ObjectId(p.sub) })
       .select('+refreshTokenHash');
     if (
       !session ||
@@ -496,19 +498,17 @@ export class AuthService {
       })
     )
       throw new UnauthorizedException('Access denied');
-    await this.sessions.updateOne(
-      { _id: session._id, revokedAt: null },
-      {
-        $set: {
-          revokedAt: new Date(),
-          revokeReason: 'rotated',
-          lastActiveAt: new Date(),
-        },
-      },
-    );
-    const result = await this.issueSession(user, meta, session.familyId);
-    await this.record(AuthEventType.REFRESH_ROTATED, user._id);
-    return result;
+    return this.connection.transaction(async (transaction) => {
+      const rotated = await this.sessions.updateOne(
+        { _id: session._id, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokeReason: 'rotated', lastActiveAt: new Date() } },
+        { session: transaction },
+      );
+      if (!rotated.matchedCount) throw new UnauthorizedException('Refresh token is invalid');
+      const result = await this.issueSession(user, meta, session.familyId, transaction);
+      await this.record(AuthEventType.REFRESH_ROTATED, user._id, undefined, transaction);
+      return result;
+    });
   }
 
   async listSessions(userId: string, currentSessionId?: string) {
@@ -535,21 +535,60 @@ export class AuthService {
     sessionId: string,
     reason = 'owner_revoke',
   ) {
-    const r = await this.sessions.updateOne(
-      { _id: sessionId, userId, revokedAt: null },
-      { $set: { revokedAt: new Date(), revokeReason: reason } },
-    );
-    if (!r.matchedCount) throw new NotFoundException('Session not found');
-    await this.record(AuthEventType.LOGOUT, userId, { reason });
+    if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(sessionId))
+      throw new NotFoundException('Session not found');
+    await this.connection.transaction(async (session) => {
+      const revokedAt = new Date();
+      const target = await this.sessions.findOne({
+        _id: new Types.ObjectId(sessionId), userId: new Types.ObjectId(userId),
+        $or: [{ revokedAt: null }, { revokeReason: 'rotated' }],
+      }).select('familyId').session(session).lean().exec();
+      if (!target) throw new NotFoundException('Session not found');
+      const familySessions = await this.sessions.find({
+        userId: new Types.ObjectId(userId), familyId: target.familyId, revokedAt: null,
+      }).select('_id').session(session).lean().exec();
+      const result = await this.sessions.updateMany(
+        { userId: new Types.ObjectId(userId), familyId: target.familyId, revokedAt: null },
+        { $set: { revokedAt, revokeReason: reason } },
+        { session },
+      );
+      if (!result.matchedCount) throw new NotFoundException('Session not found');
+      await this.record(AuthEventType.LOGOUT, userId, { reason }, session);
+      for (const familySession of familySessions) await this.outbox.enqueue({
+        eventType: 'auth.session.revoked.v1',
+        aggregateType: 'auth_session',
+        aggregateId: familySession._id,
+        idempotencyKey: `auth.session.revoked.${String(familySession._id)}`,
+        payload: { userId, sessionId: String(familySession._id) },
+      }, session);
+    });
     return { message: 'Session revoked' };
   }
 
   async revokeAllSessions(userId: string, reason = 'logout_all') {
-    await this.sessions.updateMany(
-      { userId, revokedAt: null },
-      { $set: { revokedAt: new Date(), revokeReason: reason } },
-    );
-    await this.record(AuthEventType.LOGOUT_ALL, userId, { reason });
+    if (!Types.ObjectId.isValid(userId)) throw new BadRequestException('Invalid user ID');
+    await this.connection.transaction(async (session) => {
+      const activeSessions = await this.sessions.find({
+        userId: new Types.ObjectId(userId), revokedAt: null,
+      }).select('_id').session(session).lean().exec();
+      const revokedAt = new Date();
+      await this.sessions.updateMany(
+        { userId: new Types.ObjectId(userId), revokedAt: null },
+        { $set: { revokedAt, revokeReason: reason } },
+        { session },
+      );
+      await this.record(AuthEventType.LOGOUT_ALL, userId, { reason }, session);
+      for (const authSession of activeSessions) {
+        const sessionId = String(authSession._id);
+        await this.outbox.enqueue({
+          eventType: 'auth.session.revoked.v1',
+          aggregateType: 'auth_session',
+          aggregateId: authSession._id,
+          idempotencyKey: `auth.session.revoked.${sessionId}`,
+          payload: { userId, sessionId },
+        }, session);
+      }
+    });
     return { message: 'All sessions revoked' };
   }
 
@@ -566,6 +605,7 @@ export class AuthService {
     user: UserDocument | GooglePatientAccount,
     meta: Meta,
     familyId: string = randomUUID(),
+    transaction?: import('mongoose').ClientSession,
   ) {
     const isMongooseUser = '_id' in user;
     const userId = isMongooseUser ? user._id.toString() : user.id;
@@ -580,7 +620,7 @@ export class AuthService {
       { expiresIn: '7d' },
     );
     const now = new Date();
-    await this.sessions.create({
+    const sessionRecord = {
       _id: sid,
       userId: new Types.ObjectId(userId),
       familyId,
@@ -591,7 +631,9 @@ export class AuthService {
       userAgent: this.safeUA(meta.userAgent),
       deviceLabel: this.safeUA(meta.userAgent),
       networkFingerprint: meta.networkFingerprint,
-    });
+    };
+    if (transaction) await this.sessions.create([sessionRecord], { session: transaction });
+    else await this.sessions.create(sessionRecord);
     return {
       accessToken,
       refreshToken,
@@ -618,11 +660,14 @@ export class AuthService {
     eventType: AuthEventType,
     userId?: string | Types.ObjectId,
     metadata?: Record<string, unknown>,
+    session?: import('mongoose').ClientSession,
   ) {
-    await this.events.create({
+    const event = {
       eventType,
       userId: userId ?? null,
       metadata: metadata ?? null,
-    });
+    };
+    if (session) await this.events.create([event], { session });
+    else await this.events.create(event);
   }
 }

@@ -6,11 +6,7 @@ import { RedisModule } from '../redis/redis.module';
 import { OutboxModule } from './outbox.module';
 import { OutboxWorkerService } from './outbox-worker.service';
 import { MongooseModule } from '@nestjs/mongoose';
-import {
-  Notification,
-  NotificationSchema,
-} from '../../modules/notifications/domain/entities/notification.entity';
-import { NotificationsService } from '../../modules/notifications/application/services/notifications.service';
+import { NotificationsModule } from '../../modules/notifications/notifications.module';
 import { PlatformAuditModule } from '../../modules/platform-audit/platform-audit.module';
 import { HEALTH_METRIC } from '../../modules/health-tracking/public-api';
 import {
@@ -79,8 +75,8 @@ import { FamilyCompanionModule } from '../../modules/family-companion/family-com
     CacheModule,
     AiAdvisoryModule,
     FamilyCompanionModule,
+    NotificationsModule,
     MongooseModule.forFeature([
-      { name: Notification.name, schema: NotificationSchema },
       { name: HealthMetric.name, schema: HealthMetricSchema },
       { name: CareTask.name, schema: CareTaskSchema },
       { name: PatientCareProgram.name, schema: PatientCareProgramSchema },
@@ -93,7 +89,6 @@ import { FamilyCompanionModule } from '../../modules/family-companion/family-com
   ],
   providers: [
     OutboxWorkerService,
-    NotificationsService,
     HealthMetricQueryService,
     { provide: HEALTH_METRIC, useExisting: HealthMetricQueryService },
     OutboxCareTaskQueue,

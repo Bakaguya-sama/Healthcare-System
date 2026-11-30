@@ -1,7 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
-export type ConsultationDocument = HydratedDocument<Consultation>;
+export type ConsultationDocument = HydratedDocument<Consultation> & {
+  createdAt: Date;
+  updatedAt: Date;
+};
 
 export enum ConsultationMode {
   ON_DEMAND = 'on_demand',
