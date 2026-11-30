@@ -373,19 +373,8 @@ describe('AuthService session lifecycle, ObjectId schemas, and auth profile', ()
       findById: userFindById,
     };
 
-    const sessionFindOne = jest.fn<
-      { select: jest.Mock<Promise<unknown>, [string]> },
-      [Record<string, unknown>]
-    >();
-    const sessionFind = jest.fn<
-      {
-        sort: jest.Mock<
-          { lean: jest.Mock<Promise<unknown[]>, []> },
-          [Record<string, unknown>]
-        >;
-      },
-      [Record<string, unknown>]
-    >();
+    const sessionFindOne = jest.fn<unknown, [Record<string, unknown>]>();
+    const sessionFind = jest.fn<unknown, [Record<string, unknown>]>();
     const sessionCreate = jest.fn<
       Promise<unknown>,
       [Record<string, unknown>]
@@ -395,7 +384,7 @@ describe('AuthService session lifecycle, ObjectId schemas, and auth profile', ()
       [Record<string, unknown>, Record<string, unknown>]
     >();
     const sessionUpdateMany = jest.fn<
-      Promise<{ modifiedCount?: number }>,
+      Promise<{ matchedCount?: number; modifiedCount?: number }>,
       [Record<string, unknown>, Record<string, unknown>]
     >();
     const sessions = {
@@ -409,6 +398,13 @@ describe('AuthService session lifecycle, ObjectId schemas, and auth profile', ()
     const eventCreate = jest.fn<Promise<void>, [Record<string, unknown>]>()
       .mockResolvedValue(undefined);
     const events = { create: eventCreate };
+    const connection = {
+      transaction: jest.fn(
+        async (callback: (session: unknown) => Promise<unknown>) => callback({}),
+      ),
+    };
+    const outboxEnqueue = jest.fn<Promise<void>, [Record<string, unknown>, unknown?]>()
+      .mockResolvedValue(undefined);
 
     const jwtVerify = jest.fn<unknown, [string]>();
     const jwtSign = jest.fn<string, [Record<string, unknown>, Record<string, unknown>]>();
@@ -417,9 +413,10 @@ describe('AuthService session lifecycle, ObjectId schemas, and auth profile', ()
       users as never,
       sessions as never,
       events as never,
+      connection as never,
       {} as never,
       { verify: jwtVerify, sign: jwtSign } as never,
-      {} as never,
+      { enqueue: outboxEnqueue } as never,
       {} as never,
       { get: jest.fn() } as never,
       {} as never,
@@ -434,6 +431,7 @@ describe('AuthService session lifecycle, ObjectId schemas, and auth profile', ()
       sessionUpdateOne,
       sessionUpdateMany,
       eventCreate,
+      outboxEnqueue,
       jwtVerify,
       jwtSign,
     };
@@ -608,24 +606,56 @@ describe('AuthService session lifecycle, ObjectId schemas, and auth profile', ()
   });
 
   it('revokes single session and all user sessions using ObjectId filters', async () => {
-    const { service, sessionUpdateOne, sessionUpdateMany } = setupSessionSuite();
+    const {
+      service,
+      sessionFindOne,
+      sessionFind,
+      sessionUpdateMany,
+      outboxEnqueue,
+    } = setupSessionSuite();
     const userId = new Types.ObjectId().toString();
     const sessionId = new Types.ObjectId().toString();
-    sessionUpdateOne.mockResolvedValue({ matchedCount: 1 });
-    sessionUpdateMany.mockResolvedValue({ modifiedCount: 2 });
+    const sessionObjectId = new Types.ObjectId(sessionId);
+
+    const mockChain = (resolved: unknown) => {
+      const exec = jest.fn().mockResolvedValue(resolved);
+      const lean = jest.fn().mockReturnValue({ exec });
+      const sessionFn = jest.fn().mockReturnValue({ lean });
+      const selectFn = jest.fn().mockReturnValue({ session: sessionFn });
+      return { select: selectFn };
+    };
+
+    sessionFindOne.mockReturnValueOnce(
+      mockChain({ familyId: 'family-single' }),
+    );
+    sessionFind
+      .mockReturnValueOnce(mockChain([{ _id: sessionObjectId }]))
+      .mockReturnValueOnce(mockChain([{ _id: sessionObjectId }]));
+    sessionUpdateMany.mockResolvedValue({ matchedCount: 1, modifiedCount: 2 });
 
     await expect(service.revokeSession(userId, sessionId)).resolves.toEqual({
       message: 'Session revoked',
     });
-    const revokeFilter = sessionUpdateOne.mock.calls[0][0];
-    expect(revokeFilter._id).toBeInstanceOf(Types.ObjectId);
+    const targetFilter = sessionFindOne.mock.calls[0][0];
+    expect(targetFilter._id).toBeInstanceOf(Types.ObjectId);
+    expect(targetFilter.userId).toBeInstanceOf(Types.ObjectId);
+    const revokeFilter = sessionUpdateMany.mock.calls[0][0];
     expect(revokeFilter.userId).toBeInstanceOf(Types.ObjectId);
+    expect(revokeFilter.familyId).toBe('family-single');
+    expect(outboxEnqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'auth.session.revoked.v1',
+        payload: { userId, sessionId },
+      }),
+      expect.anything(),
+    );
 
     await expect(service.revokeAllSessions(userId)).resolves.toEqual({
       message: 'All sessions revoked',
     });
-    const revokeAllFilter = sessionUpdateMany.mock.calls[0][0];
+    const revokeAllFilter = sessionUpdateMany.mock.calls[1][0];
     expect(revokeAllFilter.userId).toBeInstanceOf(Types.ObjectId);
+    expect(outboxEnqueue).toHaveBeenCalledTimes(2);
   });
 
   it('returns hasPassword and authProvider in getProfile without exposing passwordHash', async () => {

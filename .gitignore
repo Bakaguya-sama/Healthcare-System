@@ -39,3 +39,7 @@ yarn-error.log*
 # Misc
 .DS_Store
 *.pem
+
+# Firebase credentials
+*-firebase-adminsdk-*.json
+google-services.json
