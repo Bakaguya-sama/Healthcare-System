@@ -53,3 +53,5 @@ và runbook RTC-02 để theo dõi gate nghiệm thu client.
 - Cần rollout lần lượt: migration/verifier → API/worker với flags tắt → in-app campaign → device opt-in → FCM → TURN/RTC. Bật từng flag sau smoke tương ứng.
 - Chỉ local Mongo replica-set/Redis, synthetic HTTP/integration test và generated contract chứng minh được trong worktree. Chúng không thay thế staging, FCM device smoke, TURN relay với hai client, hoặc FE/mobile consumer validation.
 - NTF-01 và RTC-01 chưa được đánh dấu hoàn tất trước khi có evidence bên ngoài nêu trên. DEL-01/MOB-01 giữ trạng thái độc lập.
+
+Metered được hỗ trợ qua provider port với credential cấu hình sẵn, không tạo credential theo cuộc gọi. Credential được cấp cho client sau authorization và không có expiry do backend xác định; cần rotation thủ công và kiểm thử relay riêng. Tài liệu provider: [tạo credential](https://www.metered.ca/docs/turn-server-service/creating-turn-credentials/) và [rotation](https://www.metered.ca/docs/turnserver-guides/rotating-turn-credentials/), kiểm tra ngày 2026-11-30.

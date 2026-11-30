@@ -1166,8 +1166,8 @@ export interface GetConsultationCallIceServersResponse {
   message: string;
   data: {
     consultationId: string;
-    iceServers: Array<{ urls: string[]; username: string; credential: string }>;
-    expiresAt: string;
+    iceServers: Array<{ urls: string[]; username?: string; credential?: string }>;
+    expiresAt: string | null;
   };
 }
 // ==================== PRESENCE ====================

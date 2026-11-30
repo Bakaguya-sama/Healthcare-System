@@ -1,4 +1,3 @@
-import { createHmac } from 'node:crypto';
 import {
   ForbiddenException,
   Inject,
@@ -12,6 +11,10 @@ import {
 } from '../../../../authentication/public-api';
 import { canJoinConsultationCall } from '../../../domain/policies/consultation-call.policy';
 import { ConsultationsService } from './consultations.service';
+import {
+  ICE_SERVER_PROVIDER,
+  type IceServerProvider,
+} from '../../ports/ice-server-provider.port';
 import { UsersService } from '../../../../users/public-api';
 
 export type ConsultationCallParticipant = {
@@ -34,6 +37,7 @@ export class ConsultationCallService {
     private readonly config: ConfigService,
     @Inject(AUTH_SESSION_ACCESS)
     private readonly sessions: AuthSessionAccessPort,
+    @Inject(ICE_SERVER_PROVIDER) private readonly ice: IceServerProvider,
   ) {}
 
   async authorizeParticipant(
@@ -116,28 +120,16 @@ export class ConsultationCallService {
       actorId,
       sessionId,
     );
-    const urls = (this.config.get<string>('RTC_TURN_URLS') ?? '')
-      .split(',')
-      .map((url) => url.trim())
-      .filter(Boolean);
-    const secret = this.config.get<string>('RTC_TURN_SHARED_SECRET') ?? '';
-    if (!urls.length || secret.length < 32)
-      throw new ServiceUnavailableException('Call relay is not configured');
-    const ttl =
-      this.config.get<number>('RTC_TURN_CREDENTIAL_TTL_SECONDS') ?? 300;
-    const expiresAtSeconds = Math.floor(Date.now() / 1000) + ttl;
-    const username = `${expiresAtSeconds}:${actorId}`;
-    const credential = createHmac('sha1', secret)
-      .update(username)
-      .digest('base64');
+    let ice;
+    try {
+      ice = this.ice.getIceServers(actorId);
+    } catch {
+      throw new ServiceUnavailableException('Call relay is unavailable');
+    }
     return {
       statusCode: 200,
       message: 'Call relay configuration created',
-      data: {
-        consultationId: participant.consultationId,
-        iceServers: [{ urls, username, credential }],
-        expiresAt: new Date(expiresAtSeconds * 1000).toISOString(),
-      },
+      data: { consultationId: participant.consultationId, ...ice },
     };
   }
 }

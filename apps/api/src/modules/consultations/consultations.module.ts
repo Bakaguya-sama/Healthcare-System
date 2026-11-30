@@ -1,3 +1,9 @@
+import { ICE_SERVER_PROVIDER } from './application/ports/ice-server-provider.port';
+import { ConfigService } from '@nestjs/config';
+import {
+  MeteredIceServerProvider,
+  SharedSecretIceServerProvider,
+} from './infrastructure/ice-server.provider';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -51,7 +57,10 @@ import { CallInvitationsController } from './presentation/controllers/consultati
 import { CallInvitationsService } from './application/services/consultations/call-invitations.service';
 import { CALL_INVITATIONS } from './application/ports/call-invitations.port';
 import { MongooseCallInvitationsRepository } from './infrastructure/mongoose/repositories/mongoose-call-invitations.repository';
-import { CallInvitationRecord, CallInvitationSchema } from './infrastructure/mongoose/schemas/call-invitation.schema';
+import {
+  CallInvitationRecord,
+  CallInvitationSchema,
+} from './infrastructure/mongoose/schemas/call-invitation.schema';
 import { DeliverCallInvitation } from './application/services/consultations/deliver-call-invitation.service';
 
 @Module({
@@ -88,7 +97,10 @@ import { DeliverCallInvitation } from './application/services/consultations/deli
     DeliverCallInvitation,
     CallInvitationsService,
     MongooseCallInvitationsRepository,
-    { provide: CALL_INVITATIONS, useExisting: MongooseCallInvitationsRepository },
+    {
+      provide: CALL_INVITATIONS,
+      useExisting: MongooseCallInvitationsRepository,
+    },
     ConsultationsService,
     ConsultationsGateway,
     ConsultationHeartbeatService,
@@ -103,6 +115,24 @@ import { DeliverCallInvitation } from './application/services/consultations/deli
     ConsultationQueueService,
     CareTaskConsultationLinkService,
     ConsultationCallService,
+    MeteredIceServerProvider,
+    SharedSecretIceServerProvider,
+    {
+      provide: ICE_SERVER_PROVIDER,
+      inject: [
+        ConfigService,
+        MeteredIceServerProvider,
+        SharedSecretIceServerProvider,
+      ],
+      useFactory: (
+        config: ConfigService,
+        metered: MeteredIceServerProvider,
+        shared: SharedSecretIceServerProvider,
+      ) =>
+        config.get<string>('RTC_TURN_PROVIDER') === 'metered'
+          ? metered
+          : shared,
+    },
     RedisConsultationCallSignalingAdapter,
     {
       provide: CONSULTATION_CALL_SIGNALING,

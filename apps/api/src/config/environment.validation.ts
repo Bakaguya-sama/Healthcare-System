@@ -246,11 +246,51 @@ export function validateEnvironment(
     );
   const rtcTurnUrls = stringValue(config, 'RTC_TURN_URLS', '').trim();
   const rtcTurnSecret = stringValue(config, 'RTC_TURN_SHARED_SECRET', '');
-  if (rtcEnabled && (!rtcTurnUrls || rtcTurnSecret.trim().length < 32)) {
+  const rtcTurnProvider = stringValue(
+    config,
+    'RTC_TURN_PROVIDER',
+    'shared-secret',
+  ).trim();
+  if (!['shared-secret', 'metered'].includes(rtcTurnProvider))
+    throw new Error('RTC_TURN_PROVIDER must be shared-secret or metered');
+  const meteredStun = stringValue(config, 'RTC_METERED_STUN_URLS', '').trim();
+  const meteredTurn = stringValue(config, 'RTC_METERED_TURN_URLS', '').trim();
+  const meteredUser = stringValue(
+    config,
+    'RTC_METERED_TURN_USERNAME',
+    '',
+  ).trim();
+  const meteredCredential = stringValue(
+    config,
+    'RTC_METERED_TURN_CREDENTIAL',
+    '',
+  ).trim();
+  const validIceUrls = (value: string, schemes: string) =>
+    value.split(',').every((part) => {
+      const url = part.trim();
+      const match = new RegExp(
+        `^(?:${schemes}):(?:\\[[0-9a-fA-F:]+\\]|[a-zA-Z0-9.-]+)(?::([1-9][0-9]{0,4}))?(?:\\?transport=(?:udp|tcp))?$`,
+      ).exec(url);
+      return !!match && (!match[1] || Number(match[1]) <= 65535);
+    });
+  if (
+    rtcEnabled &&
+    rtcTurnProvider === 'shared-secret' &&
+    (!rtcTurnUrls || rtcTurnSecret.trim().length < 32)
+  )
     throw new Error(
       'RTC_TURN_URLS and a 32-character RTC_TURN_SHARED_SECRET are required when RTC_ENABLED is true',
     );
-  }
+  if (
+    rtcEnabled &&
+    rtcTurnProvider === 'metered' &&
+    (!meteredTurn ||
+      !meteredUser ||
+      !meteredCredential ||
+      !validIceUrls(meteredTurn, 'turn|turns') ||
+      (meteredStun && !validIceUrls(meteredStun, 'stun|stuns')))
+  )
+    throw new Error('Metered TURN configuration is missing or invalid');
   if (googleMapsPlacesEnabled && !googleMapsApiKey) {
     throw new Error(
       'GOOGLE_MAPS_API_KEY is required when GOOGLE_MAPS_PLACES_ENABLED=true',
@@ -465,6 +505,11 @@ export function validateEnvironment(
     RTC_ENABLED: rtcEnabled,
     RTC_INVITATIONS_ENABLED: rtcInvitationsEnabled,
     RTC_ANDROID_RINGING_ENABLED: rtcAndroidRingingEnabled,
+    RTC_TURN_PROVIDER: rtcTurnProvider,
+    RTC_METERED_STUN_URLS: meteredStun,
+    RTC_METERED_TURN_URLS: meteredTurn,
+    RTC_METERED_TURN_USERNAME: meteredUser,
+    RTC_METERED_TURN_CREDENTIAL: meteredCredential,
     RTC_TURN_URLS: rtcTurnUrls,
     RTC_TURN_SHARED_SECRET: rtcTurnSecret,
     RTC_TURN_CREDENTIAL_TTL_SECONDS: integer(

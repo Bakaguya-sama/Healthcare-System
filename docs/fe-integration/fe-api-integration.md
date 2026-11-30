@@ -145,13 +145,13 @@ PeerConnection. Người gọi tạo offer khi đã ready và nhận ready từ 
 
 | STT | Nhóm | Tên | Method + Endpoint | Auth | Input | Response | Error | Mục đích |
 | --: | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | Cuộc gọi | Lấy cấu hình ICE/TURN ngắn hạn | `GET /api/v1/consultations/{id}/call/ice-servers` | Bearer JWT của Patient/Doctor tham gia consultation | Path `id`; session ID lấy từ JWT | `GetConsultationCallIceServersResponse` | 401; 403 nếu không đúng participant/trạng thái; 503 nếu RTC/TURN tắt hoặc chưa cấu hình | Lấy TURN credential HMAC ngắn hạn; không lưu hoặc ghi log credential. |
+| 1 | Cuộc gọi | Lấy cấu hình ICE/TURN | `GET /api/v1/consultations/{id}/call/ice-servers` | Bearer JWT của Patient/Doctor tham gia consultation | Path `id`; session ID lấy từ JWT | `GetConsultationCallIceServersResponse` | 401; 403 nếu không đúng participant/trạng thái; 503 nếu RTC/TURN tắt hoặc chưa cấu hình | Lấy cấu hình ICE theo provider; không lưu hoặc ghi log credential. |
 
 Media RTC-01 vẫn chạy audio/video 1:1 foreground trong consultation đã được chấp nhận và session đang `in_consultation` hoặc được phép reconnect từ `interrupted`. RTC-02 bổ sung kênh nhận lời mời khi Android chạy nền. Quyền gọi khác quyền đọc chat. Server tự suy ra consultation/peer, kiểm tra account và session còn active khi join, heartbeat, relay và end. Mỗi user chỉ có một socket device lease trong call. Khi socket mất kết nối, lease được giải phóng hoặc tự hết hạn. Media đi trực tiếp hoặc qua TURN. Backend chỉ relay SDP/ICE và không ghi hình.
 
 | Event trên `/consultations` | Hướng | Payload / kết quả | Hành vi FE |
 | :--- | :--- | :--- | :--- |
-| `call.v1.join` | Client → server | `{ consultationId }`; ack chứa `version`, `consultationId`, `iceServers`, `relayCredentialExpiresAt` | Chỉ gọi khi UI call foreground đã mở; xử lý lỗi quyền/thiết bị đang dùng. |
+| `call.v1.join` | Client → server | `{ consultationId }`; ack chứa `version`, `consultationId`, `iceServers`, `relayCredentialExpiresAt` (`string` cho shared-secret, `null` cho Metered) | Chỉ gọi khi UI call foreground đã mở; xử lý lỗi quyền/thiết bị đang dùng. |
 | `call.v1.heartbeat` | Client → server | `{ consultationId }`; ack `{ version, consultationId, renewed }` | Gửi định kỳ; nếu lease hết hạn thì đóng PeerConnection và join lại sau khi kiểm tra quyền. |
 | `call.v1.ready` | Hai chiều qua relay server | `{ consultationId }` | Đồng bộ trạng thái sẵn sàng với peer. |
 | `call.v1.offer` / `call.v1.answer` | Client → server → đúng peer | `{ consultationId, description: { type, sdp } }` | Giới hạn 20.000 ký tự; không log SDP. |
@@ -1443,3 +1443,9 @@ key nhưng payload khác trả conflict. Admin list hỗ trợ `status`, `needsR
 Empty/loading/error/forbidden cần được xác nhận trên FE consumer thật; contract
 và HTTP E2E trong repo backend không thay thế được kiểm thử UI. AI-assisted
 Facility search chưa có trong E3.
+
+### TURN Metered và ICE servers
+
+Sau khi được phép join, dùng `iceServers` từ ack `call.v1.join` hoặc `data.iceServers` từ API ICE để tạo `new RTCPeerConnection({ iceServers })`. STUN không có credential; TURN có username và credential. Không log hoặc lưu cấu hình ICE lâu hơn cần thiết. `relayCredentialExpiresAt` trong ack và `data.expiresAt` của REST là `null` với Metered cấu hình sẵn; client phải xử lý giá trị này trước khi bật Metered. Với shared-secret, thời hạn vẫn là chuỗi ISO.
+
+TURN relay chỉ dùng khi ICE chọn candidate relay; TCP/TLS là lựa chọn transport, không đảm bảo kết nối thành công. Khi reconnect hoặc ICE thất bại, client cần xử lý lại kết nối và quyền theo trạng thái server; backend không tự khôi phục media.

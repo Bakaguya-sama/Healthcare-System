@@ -48,7 +48,7 @@ Không bật flag ở production chỉ từ file cấu hình. Thay đổi secret
 
 ## Chuẩn bị RTC-01
 
-1. Cấu hình `RTC_TURN_URLS`, `RTC_TURN_SHARED_SECRET` (tối thiểu 32 ký tự) và `RTC_TURN_CREDENTIAL_TTL_SECONDS` trong secret/config manager. Chỉ dùng credential ngắn hạn trả cho participant hợp lệ.
+1. Với provider shared-secret, cấu hình `RTC_TURN_URLS`, `RTC_TURN_SHARED_SECRET` (tối thiểu 32 ký tự) và `RTC_TURN_CREDENTIAL_TTL_SECONDS` trong secret/config manager. Metered dùng cấu hình riêng mô tả bên dưới. Chỉ cấp credential cho participant hợp lệ.
 2. Kiểm tra TURN relay từ hai client test trên hai mạng có NAT khác nhau; ghi nhận candidate pair đã dùng relay. Unit/mock signaling không phải bằng chứng media relay.
 3. Khởi chạy tối thiểu hai API instance dùng cùng Redis; xác minh join/offer/answer/ICE/leave qua hai instance và chỉ đúng peer nhận event.
 4. Kiểm tra một account chỉ giữ một socket call active; reconnect cần join/heartbeat mới. Đóng tab/app phải release lease hoặc chờ TTL cleanup.
@@ -75,3 +75,11 @@ Ghi môi trường (`local`, `staging`, `production`), actor, thời điểm, bu
 - [ ] Kill switch từng flag và rollback/recovery.
 
 Evidence hiện có được ghi tại `docs/evidence/phase-e4-ntf-rtc-2026-11-27.md`; local synthetic evidence không được gọi là staging/production smoke.
+
+## Metered TURN (cấu hình sẵn)
+
+Chọn `RTC_TURN_PROVIDER=metered`; cấu hình `RTC_METERED_STUN_URLS`, `RTC_METERED_TURN_URLS`, `RTC_METERED_TURN_USERNAME`, `RTC_METERED_TURN_CREDENTIAL` trong secret manager hoặc `.env` local không commit. Khởi động lại API sau khi thay cấu hình. `RTC_TURN_PROVIDER=shared-secret` giữ cơ chế cũ.
+
+Tạo credential tại Metered Dashboard → TURN Server → Credentials, lấy ICE servers và đợi propagation tới hai phút trước kiểm thử. Xác thực bằng allocation, rồi test hai client buộc `iceTransportPolicy: relay` và xác nhận media qua relay; cấu hình hợp lệ không chứng minh relay hoạt động. Kiểm tra quota/billing trên Metered. Nếu lộ credential, vô hiệu hóa ngay và triển khai credential thay thế; khi rotation thông thường, chuẩn bị credential mới trước, đợi propagation, cập nhật API rồi thu hồi credential cũ sau khoảng chồng lấp phù hợp. Tắt RTC để rollback; kết nối P2P hiện hữu cần client teardown. Credential được cấp cho client và có thể bị sao chép đến khi hết hạn hoặc bị thu hồi.
+
+Tài liệu Metered kiểm tra ngày 2026-11-30: [Creating credentials](https://www.metered.ca/docs/turn-server-service/creating-turn-credentials/), [Rotation](https://www.metered.ca/docs/turnserver-guides/rotating-turn-credentials/). Không gọi API quản lý Metered trong adapter này.

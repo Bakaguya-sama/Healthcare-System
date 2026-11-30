@@ -707,6 +707,8 @@ thiết bị thật, quyền hệ điều hành, trạng thái khóa/nền, push
 adherence read; MOD-01 bắt đầu bằng offline evaluation trên dữ liệu đã redacted,
 sau đó mới thêm suggestion UI có audit. Không bật automated clinical/moderation action.
 
+Metered TURN có thể được cấu hình thay shared-secret; credential tĩnh trả thời hạn `null`. Gate relay thực, consumer và staging vẫn cần evidence riêng.
+
 ## 10. Giai đoạn F — Hậu DA2: `CC-OPS-001` Product/operations metrics
 
 **Trạng thái:** ⏳ Hoãn sau DA2

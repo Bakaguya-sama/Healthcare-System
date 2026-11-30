@@ -2574,3 +2574,5 @@ Retry cùng key trả cùng `data.link` và
 phát lại secret. Regenerate cần key mới để phát artifact mới; receipt cũ không
 được áp dụng sang `invitationVersion` mới. Xem kiểu response trong
 `docs/fe-integration/fe-api-types.ts`.
+
+ICE configuration hỗ trợ shared-secret và Metered cấu hình sẵn. Với Metered, `expiresAt` của REST và `relayCredentialExpiresAt` trong ack join là `null` vì backend không biết thời điểm hết hạn. STUN entry không có username/credential; TURN entry có. Consumer phải xử lý contract này trước khi bật Metered.

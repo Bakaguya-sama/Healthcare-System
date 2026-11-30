@@ -7,6 +7,7 @@ import {
   Post,
   Query,
   Headers,
+  Header,
   Optional,
   UseGuards,
 } from '@nestjs/common';
@@ -121,6 +122,7 @@ export class ConsultationsController {
   }
 
   @Get(':id/call/ice-servers')
+  @Header('Cache-Control', 'no-store')
   @ApiOkResponse({
     description: 'TURN credentials ngắn hạn cho participant đang hoạt động',
   })
