@@ -35,6 +35,7 @@ import {
 } from '../src/infrastructure/outbox/entities/outbox-event.entity';
 import { OutboxService } from '../src/infrastructure/outbox/outbox.service';
 import { NotificationsService } from '../src/modules/notifications/application/services/notifications.service';
+import { MongooseNotificationInboxRepository } from '../src/modules/notifications/infrastructure/mongoose/repositories/mongoose-notification-inbox.repository';
 import { MongooseFamilyReminderDeliveryStore } from '../src/modules/family-companion/infrastructure/mongoose/mongoose-family-reminder-delivery.store';
 import {
   CareTask,
@@ -131,11 +132,7 @@ describe('Family reminder delivery persistence (MongoDB replica set)', () => {
       PatientCareProgramSchema,
     ) as unknown as Model<PatientCareProgramDocument>;
     outbox = new OutboxService(outboxEvents);
-    notificationsService = new NotificationsService(
-      notifications,
-      outbox,
-      connection,
-    );
+    notificationsService = new NotificationsService(new MongooseNotificationInboxRepository(notifications, outbox, connection));
     store = new MongooseFamilyReminderDeliveryStore(
       reminders,
       links,
@@ -369,7 +366,7 @@ describe('Family reminder delivery persistence (MongoDB replica set)', () => {
 
     expect(
       await notifications.countDocuments({
-        idempotencyKey: `care.task.missed-reminder.${taskId}`,
+        uniqueKey: `care.task.missed-reminder.${taskId}`,
         userId: patientId,
       }),
     ).toBe(1);
@@ -387,7 +384,7 @@ describe('Family reminder delivery persistence (MongoDB replica set)', () => {
     await (worker as any).deliverEvent(String(patientEvent._id), 1, 8);
     expect(
       await notifications.countDocuments({
-        idempotencyKey: `care.task.missed-reminder.${taskId}`,
+        uniqueKey: `care.task.missed-reminder.${taskId}`,
         userId: patientId,
       }),
     ).toBe(1);
@@ -450,11 +447,7 @@ describe('Family reminder delivery persistence (MongoDB replica set)', () => {
         .fn()
         .mockRejectedValue(new Error('synthetic outbox failure')),
     } as unknown as OutboxService;
-    const failingNotifications = new NotificationsService(
-      notifications,
-      failingOutbox,
-      connection,
-    );
+    const failingNotifications = new NotificationsService(new MongooseNotificationInboxRepository(notifications, failingOutbox, connection));
     const failingStore = new MongooseFamilyReminderDeliveryStore(
       reminders,
       links,
@@ -495,11 +488,7 @@ describe('Family reminder delivery persistence (MongoDB replica set)', () => {
         .fn()
         .mockRejectedValue(new Error('synthetic ack failure')),
     } as unknown as OutboxService;
-    const transactionalNotifications = new NotificationsService(
-      notifications,
-      failingOutbox,
-      connection,
-    );
+    const transactionalNotifications = new NotificationsService(new MongooseNotificationInboxRepository(notifications, failingOutbox, connection));
     const failingStore = new MongooseFamilyReminderDeliveryStore(
       reminders,
       links,

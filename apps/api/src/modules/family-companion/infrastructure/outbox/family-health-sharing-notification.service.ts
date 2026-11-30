@@ -3,7 +3,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
   NotificationsService,
-  NotificationType,
+  NotificationSeverity,
+  NotificationCategory,
 } from '../../../notifications/public-api';
 import { FamilyLink, FamilyLinkDocument } from '../mongoose/family-link.schema';
 import {
@@ -50,12 +51,15 @@ export class FamilyHealthSharingNotificationService {
     });
     if (!active) return;
     const recipient = String(link.familyUserId);
-    await this.notifications.create(recipient, {
+    await this.notifications.create({
       userId: recipient,
-      type: NotificationType.INFO,
-      title: 'Quyền xem chỉ số sức khỏe',
-      message: 'Người bạn hỗ trợ đã cập nhật quyền xem chỉ số sức khỏe của họ.',
-      idempotencyKey: `family.health-sharing.notification.${input.familyLinkId}.${input.invitationVersion}.${input.revision}`,
+      severity: NotificationSeverity.INFO,
+      category: NotificationCategory.FAMILY_COMPANION,
+      title: 'Health metric access',
+      message: 'The person you support updated access to their health metrics.',
+      uniqueKey: `family.health-sharing.notification.${input.familyLinkId}.${input.invitationVersion}.${input.revision}`,
+      resourceType: 'family_link',
+      resourceId: input.familyLinkId,
     });
   }
 }

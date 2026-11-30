@@ -1,3 +1,9 @@
+import { ICE_SERVER_PROVIDER } from './application/ports/ice-server-provider.port';
+import { ConfigService } from '@nestjs/config';
+import {
+  MeteredIceServerProvider,
+  SharedSecretIceServerProvider,
+} from './infrastructure/ice-server.provider';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -43,10 +49,24 @@ import { ConsultationQueueService } from './application/services/consultations/c
 import { DoctorQueueController } from './presentation/controllers/consultations/doctor-queue.controller';
 import { CARE_TASK_CONSULTATION_PORT } from './application/ports/care-task-consultation.port';
 import { CareTaskConsultationLinkService } from './application/services/consultations/care-task-consultation-link.service';
+import { ConsultationCallService } from './application/services/consultations/consultation-call.service';
+import { CONSULTATION_CALL_SIGNALING } from './application/ports/consultation-call-signaling.port';
+import { RedisConsultationCallSignalingAdapter } from './infrastructure/redis-consultation-call-signaling.adapter';
+import { AuthenticationModule } from '../authentication/authentication.module';
+import { CallInvitationsController } from './presentation/controllers/consultations/call-invitations.controller';
+import { CallInvitationsService } from './application/services/consultations/call-invitations.service';
+import { CALL_INVITATIONS } from './application/ports/call-invitations.port';
+import { MongooseCallInvitationsRepository } from './infrastructure/mongoose/repositories/mongoose-call-invitations.repository';
+import {
+  CallInvitationRecord,
+  CallInvitationSchema,
+} from './infrastructure/mongoose/schemas/call-invitation.schema';
+import { DeliverCallInvitation } from './application/services/consultations/deliver-call-invitation.service';
 
 @Module({
   imports: [
     UsersModule,
+    AuthenticationModule,
     NotificationsModule,
     FilesModule,
     PresenceModule,
@@ -54,6 +74,7 @@ import { CareTaskConsultationLinkService } from './application/services/consulta
     OutboxModule,
     BillingModule,
     MongooseModule.forFeature([
+      { name: CallInvitationRecord.name, schema: CallInvitationSchema },
       { name: Consultation.name, schema: ConsultationSchema },
       { name: Message.name, schema: MessageSchema },
       { name: Review.name, schema: ReviewSchema },
@@ -65,6 +86,7 @@ import { CareTaskConsultationLinkService } from './application/services/consulta
     ]),
   ],
   controllers: [
+    CallInvitationsController,
     ConsultationsController,
     AvailabilitySlotsController,
     DoctorQueueController,
@@ -72,6 +94,13 @@ import { CareTaskConsultationLinkService } from './application/services/consulta
     ReviewsController,
   ],
   providers: [
+    DeliverCallInvitation,
+    CallInvitationsService,
+    MongooseCallInvitationsRepository,
+    {
+      provide: CALL_INVITATIONS,
+      useExisting: MongooseCallInvitationsRepository,
+    },
     ConsultationsService,
     ConsultationsGateway,
     ConsultationHeartbeatService,
@@ -85,6 +114,30 @@ import { CareTaskConsultationLinkService } from './application/services/consulta
     ScheduledBookingService,
     ConsultationQueueService,
     CareTaskConsultationLinkService,
+    ConsultationCallService,
+    MeteredIceServerProvider,
+    SharedSecretIceServerProvider,
+    {
+      provide: ICE_SERVER_PROVIDER,
+      inject: [
+        ConfigService,
+        MeteredIceServerProvider,
+        SharedSecretIceServerProvider,
+      ],
+      useFactory: (
+        config: ConfigService,
+        metered: MeteredIceServerProvider,
+        shared: SharedSecretIceServerProvider,
+      ) =>
+        config.get<string>('RTC_TURN_PROVIDER') === 'metered'
+          ? metered
+          : shared,
+    },
+    RedisConsultationCallSignalingAdapter,
+    {
+      provide: CONSULTATION_CALL_SIGNALING,
+      useExisting: RedisConsultationCallSignalingAdapter,
+    },
     {
       provide: CARE_REPORT_PORT,
       useExisting: ConsultationsService,
@@ -99,6 +152,8 @@ import { CareTaskConsultationLinkService } from './application/services/consulta
     },
   ],
   exports: [
+    DeliverCallInvitation,
+    CallInvitationsService,
     ConsultationsService,
     ChatService,
     ReviewsService,

@@ -31,9 +31,9 @@ describe('family health sharing notification', () => {
     await service.deliver(event);
     expect(notifications.create).toHaveBeenCalledTimes(1);
     expect(notifications.create).toHaveBeenCalledWith(
-      String(recipient),
       expect.objectContaining({
-        idempotencyKey: `family.health-sharing.notification.${String(id)}.1.2`,
+        userId: String(recipient),
+        uniqueKey: `family.health-sharing.notification.${String(id)}.1.2`,
       }),
     );
   });

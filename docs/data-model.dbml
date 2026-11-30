@@ -95,16 +95,16 @@ Table UserDevices {
   id ObjectID [pk]
   userId ObjectID [not null]
   platform varchar [not null, note: "web, android, ios"]
-  pushToken varchar [not null, unique]
-  appVersion varchar
-  lastSeenAt datetime
-  disabledAt datetime
+  tokenHash varchar [not null, unique, note: "SHA-256 lookup/dedup; never returned by API"]
+  tokenCiphertext varchar [not null, note: "AES-256-GCM v1 envelope; decrypted by FCM adapter or controlled key-rotation tool"]
+  sessionFamilyId varchar [note: "Internal session family binding; unbound legacy devices cannot receive push until re-registered"]
+  lastSeenAt datetime [not null]
   createdAt datetime
   updatedAt datetime
 
   Indexes {
-    pushToken [unique]
-    (userId, disabledAt)
+    tokenHash [unique]
+    (userId, lastSeenAt, id)
   }
 }
 
@@ -194,6 +194,28 @@ Table Consultations {
     (doctorId, sessionStatus, scheduledStartAt, queuePriorityAt)
     (patientId, doctorId) [note: "Partial unique where mode=on_demand and requestStatus=pending"]
     doctorId [note: "Partial unique where sessionStatus=in_consultation"]
+  }
+}
+
+// Runtime collection: consultationcallinvitations.
+Table ConsultationCallInvitations {
+  id varchar [pk, note: 'Opaque ObjectId string used by the API']
+  consultationId varchar [not null]
+  callerId varchar [not null]
+  calleeId varchar [not null]
+  callerFamily varchar [not null, note: 'Internal session binding']
+  calleeFamily varchar [note: 'Internal binding of the first successful accept']
+  mode varchar [not null]
+  status varchar [not null]
+  version int [not null]
+  requestKey varchar [not null]
+  active boolean [not null, note: 'Partial unique index on consultationId for active=true']
+  expiresAt datetime [not null]
+  createdAt datetime [not null]
+  updatedAt datetime [not null]
+
+  indexes {
+    (consultationId, callerId, requestKey) [unique]
   }
 }
 
@@ -1268,53 +1290,36 @@ Table AuditLogs {
   }
 }
 
+// E4 runtime schema; deployed only by forward migration 202611271100.
 Table NotificationCampaigns {
   id ObjectID [pk]
   title varchar [not null]
   message text [not null]
-  type varchar [not null, note: "info, success, warning, critical"]
+  severity varchar [not null]
   targetType varchar [not null, note: "individual, segment, all"]
-  targetFilter json [not null, note: "Snapshot such as { userIds[] } or { roles[], planCodes[], careProgramId, province }; all uses an empty filter"]
-  audienceSnapshotAt datetime [not null, note: "Time at which the exact audience is materialized into NotificationCampaignRecipients"]
-  audienceMaterializedAt datetime
-  status varchar [not null, note: "draft, scheduled, processing, completed, cancelled"]
+  targetFilter json [not null, note: "Allowlisted selectors; frozen when scheduled"]
+  pushEnabled boolean [not null, default: false]
+  status varchar [not null, note: "draft, scheduled, processing, completed, failed, cancelled"]
   scheduledAt datetime
-  sentAt datetime
+  startedAt datetime
   completedAt datetime
   totalRecipients int [not null, default: 0]
-  processedRecipients int [not null, default: 0]
-  failedRecipients int [not null, default: 0]
-  readCount int [not null, default: 0]
-  createdBy ObjectID
+  stats json [not null, note: "{ processed, failed }; inbox outcomes"]
+  batchCursor json [note: "Keyset cursor { createdAt, userId }; exclusive continuation point"]
+  audienceUpperBound json [note: "Fixed pair { createdAt, userId } captured at startedAt; users created after this pair are excluded"]
+  batchAttemptCount int [not null, default: 0]
+  batchAttemptCursor varchar [note: "Identifies which cursor is being retried so moving forward resets the attempt count"]
+  batchRetryAt datetime
+  failureReasonCode varchar
+  createdBy ObjectID [not null]
+  revision int [not null, default: 1]
   createdAt datetime
   updatedAt datetime
 
   Indexes {
-    createdBy
-    (status, scheduledAt)
-    (targetType, createdAt)
-  }
-}
-
-Table NotificationCampaignRecipients {
-  id ObjectID [pk]
-  campaignId ObjectID [not null]
-  userId ObjectID [not null]
-  status varchar [not null, note: "pending, materialized, failed, skipped"]
-  uniqueKey varchar [not null, unique, note: "Stable campaign/user key used for retry-safe audience materialization"]
-  notificationId ObjectID [note: "Set after the per-user Notifications record is created"]
-  selectedAt datetime [not null]
-  processedAt datetime
-  failureCode varchar [note: "Stable safe code only; transport retry details belong to OutboxEvents"]
-  createdAt datetime
-  updatedAt datetime
-
-  Indexes {
-    (campaignId, userId) [unique]
-    uniqueKey [unique]
-    (campaignId, status, id)
-    (userId, createdAt)
-    notificationId [unique, note: "Sparse unique MongoDB index"]
+    (status, scheduledAt, id)
+    (status, startedAt, id)
+    (createdBy, createdAt, id)
   }
 }
 
@@ -1324,29 +1329,29 @@ Table Notifications {
   campaignId ObjectID
   title varchar [not null]
   message text [not null]
-  type varchar [not null, note: "info, success, warning, critical"]
-  resourceType varchar [note: "consultation, paymentOrder, paymentRefund, subscription, violation, patientCareProgram, careTask, careAlert, careReport, familyLink, medicalFacility"]
-  resourceId ObjectID
-  data json [note: "Deep-link payload for web/mobile"]
-  channels json [not null, note: "in_app, push, email; in_app is always persisted before external delivery"]
-  delivery json [note: "Per-channel status/timestamps/provider message IDs; never store provider secrets"]
-  uniqueKey varchar [not null, unique, note: "Prevents duplicate per-user notification when workers retry"]
+  severity varchar [not null, note: "info, success, warning, critical"]
+  category varchar [not null, note: "Server-owned category used for channel policy"]
+  resourceType varchar
+  resourceId varchar
+  data json [note: "Allowlisted consumer payload"]
+  delivery json [note: "{ push?, email? }; accepted means provider accepted the request"]
+  uniqueKey varchar [not null, unique]
   isRead boolean [not null, default: false]
   readAt datetime
   createdAt datetime
   updatedAt datetime
 
   Indexes {
-    (userId, isRead, createdAt)
+    (userId, createdAt, id)
+    (userId, isRead, createdAt, id)
     uniqueKey [unique]
-    campaignId
-    (resourceType, resourceId)
+    (category, createdAt)
   }
 }
 
 Table OutboxEvents {
   id ObjectID [pk]
-  eventType varchar [not null, note: "notification.deliver, appointment.reminder, care.enrollment.tasks.sync.v1, care.task.materialize, care.task.reminder, care.evaluate, care.summary.generate, care.contact.remind, subscription.grant_requested, subscription.granted, payment.paid, payment.cancelled, refund.requested, refund.approved, refund.rejected, refund.succeeded, refund.failed, refund.manual_review"]
+  eventType varchar [not null, note: "notification.created, notification.realtime, notification.push.requested.v1, notification.campaign.command.v1, auth.session.revoked.v1, appointment.reminder, care.enrollment.tasks.sync.v1, care.task.materialize, care.task.reminder, care.evaluate, care.summary.generate, care.contact.remind, subscription.grant_requested, subscription.granted, payment.paid, payment.cancelled, refund.requested, refund.approved, refund.rejected, refund.succeeded, refund.failed, refund.manual_review"]
   aggregateType varchar [not null, note: "consultation, patientCareProgram, careTask, careAlert, careReport, familyLink, paymentOrder, paymentRefund, subscription, notification"]
   aggregateId ObjectID [not null]
   payload json [not null]
@@ -1473,9 +1478,6 @@ Ref: PaymentRefunds.userId > Users.id
 Ref: PaymentRefunds.requestedBy > Users.id
 Ref: PaymentRefunds.reviewedBy > Users.id
 Ref: NotificationCampaigns.createdBy > Users.id
-Ref: NotificationCampaignRecipients.campaignId > NotificationCampaigns.id
-Ref: NotificationCampaignRecipients.userId > Users.id
-Ref: NotificationCampaignRecipients.notificationId > Notifications.id
 Ref: Notifications.userId > Users.id
 Ref: Notifications.campaignId > NotificationCampaigns.id
 Ref: ViolationReports.reporterId > Users.id

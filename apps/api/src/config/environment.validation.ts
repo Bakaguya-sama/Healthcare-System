@@ -189,10 +189,112 @@ export function validateEnvironment(
     'GOOGLE_OAUTH_MOBILE_REDIRECT_URL',
     '',
   ).trim();
-  const googleMapsPlacesEnabled = boolean(config, 'GOOGLE_MAPS_PLACES_ENABLED', false);
-  const googleMapsApiKey = stringValue(config, 'GOOGLE_MAPS_API_KEY', '').trim();
+  const googleMapsPlacesEnabled = boolean(
+    config,
+    'GOOGLE_MAPS_PLACES_ENABLED',
+    false,
+  );
+  const googleMapsApiKey = stringValue(
+    config,
+    'GOOGLE_MAPS_API_KEY',
+    '',
+  ).trim();
+  const notificationFcmEnabled = boolean(
+    config,
+    'NOTIFICATION_FCM_ENABLED',
+    false,
+  );
+  const pushTokenKey = stringValue(config, 'PUSH_TOKEN_ENCRYPTION_KEY', '');
+  const previousPushTokenKey = stringValue(
+    config,
+    'PUSH_TOKEN_PREVIOUS_ENCRYPTION_KEY',
+    '',
+  );
+  if (previousPushTokenKey && !/^[a-f\d]{64}$/i.test(previousPushTokenKey))
+    throw new Error(
+      'PUSH_TOKEN_PREVIOUS_ENCRYPTION_KEY requires 32 bytes encoded as hex',
+    );
+  if (notificationFcmEnabled && !/^[a-f\d]{64}$/i.test(pushTokenKey))
+    throw new Error(
+      'PUSH_TOKEN_ENCRYPTION_KEY requires 32 bytes encoded as hex when FCM is enabled',
+    );
+  const fcmProjectId = stringValue(config, 'FCM_PROJECT_ID', '').trim();
+  if (notificationFcmEnabled && !fcmProjectId) {
+    throw new Error(
+      'FCM_PROJECT_ID is required when NOTIFICATION_FCM_ENABLED is true',
+    );
+  }
+  const rtcEnabled = boolean(config, 'RTC_ENABLED', false);
+  const rtcInvitationsEnabled = boolean(
+    config,
+    'RTC_INVITATIONS_ENABLED',
+    false,
+  );
+  const rtcAndroidRingingEnabled = boolean(
+    config,
+    'RTC_ANDROID_RINGING_ENABLED',
+    false,
+  );
+  if (rtcInvitationsEnabled && !rtcEnabled)
+    throw new Error('RTC_INVITATIONS_ENABLED requires RTC_ENABLED');
+  if (
+    rtcAndroidRingingEnabled &&
+    (!rtcInvitationsEnabled || !notificationFcmEnabled)
+  )
+    throw new Error(
+      'RTC_ANDROID_RINGING_ENABLED requires enabled invitations and FCM',
+    );
+  const rtcTurnUrls = stringValue(config, 'RTC_TURN_URLS', '').trim();
+  const rtcTurnSecret = stringValue(config, 'RTC_TURN_SHARED_SECRET', '');
+  const rtcTurnProvider = stringValue(
+    config,
+    'RTC_TURN_PROVIDER',
+    'shared-secret',
+  ).trim();
+  if (!['shared-secret', 'metered'].includes(rtcTurnProvider))
+    throw new Error('RTC_TURN_PROVIDER must be shared-secret or metered');
+  const meteredStun = stringValue(config, 'RTC_METERED_STUN_URLS', '').trim();
+  const meteredTurn = stringValue(config, 'RTC_METERED_TURN_URLS', '').trim();
+  const meteredUser = stringValue(
+    config,
+    'RTC_METERED_TURN_USERNAME',
+    '',
+  ).trim();
+  const meteredCredential = stringValue(
+    config,
+    'RTC_METERED_TURN_CREDENTIAL',
+    '',
+  ).trim();
+  const validIceUrls = (value: string, schemes: string) =>
+    value.split(',').every((part) => {
+      const url = part.trim();
+      const match = new RegExp(
+        `^(?:${schemes}):(?:\\[[0-9a-fA-F:]+\\]|[a-zA-Z0-9.-]+)(?::([1-9][0-9]{0,4}))?(?:\\?transport=(?:udp|tcp))?$`,
+      ).exec(url);
+      return !!match && (!match[1] || Number(match[1]) <= 65535);
+    });
+  if (
+    rtcEnabled &&
+    rtcTurnProvider === 'shared-secret' &&
+    (!rtcTurnUrls || rtcTurnSecret.trim().length < 32)
+  )
+    throw new Error(
+      'RTC_TURN_URLS and a 32-character RTC_TURN_SHARED_SECRET are required when RTC_ENABLED is true',
+    );
+  if (
+    rtcEnabled &&
+    rtcTurnProvider === 'metered' &&
+    (!meteredTurn ||
+      !meteredUser ||
+      !meteredCredential ||
+      !validIceUrls(meteredTurn, 'turn|turns') ||
+      (meteredStun && !validIceUrls(meteredStun, 'stun|stuns')))
+  )
+    throw new Error('Metered TURN configuration is missing or invalid');
   if (googleMapsPlacesEnabled && !googleMapsApiKey) {
-    throw new Error('GOOGLE_MAPS_API_KEY is required when GOOGLE_MAPS_PLACES_ENABLED=true');
+    throw new Error(
+      'GOOGLE_MAPS_API_KEY is required when GOOGLE_MAPS_PLACES_ENABLED=true',
+    );
   }
   const vnpayMobileReturnDeepLink = stringValue(
     config,
@@ -285,12 +387,34 @@ export function validateEnvironment(
     GOOGLE_OAUTH_CALLBACK_URL: googleOauthCallbackUrl,
     GOOGLE_OAUTH_MOBILE_REDIRECT_URL: googleOauthMobileRedirectUrl,
     OAUTH_STATE_ENCRYPTION_SECRET: oauthStateEncryptionSecret,
-    FACILITY_DIRECTORY_ENABLED: boolean(config, 'FACILITY_DIRECTORY_ENABLED', false),
+    FACILITY_DIRECTORY_ENABLED: boolean(
+      config,
+      'FACILITY_DIRECTORY_ENABLED',
+      false,
+    ),
     GOOGLE_MAPS_PLACES_ENABLED: googleMapsPlacesEnabled,
     GOOGLE_MAPS_API_KEY: googleMapsApiKey,
-    FACILITY_FRESHNESS_DAYS: integer(config, 'FACILITY_FRESHNESS_DAYS', 180, 1, 3_650),
-    GOOGLE_MAPS_REQUESTS_PER_MINUTE_PER_ACTOR: integer(config, 'GOOGLE_MAPS_REQUESTS_PER_MINUTE_PER_ACTOR', 5, 1, 100),
-    GOOGLE_MAPS_REQUESTS_PER_MINUTE_GLOBAL: integer(config, 'GOOGLE_MAPS_REQUESTS_PER_MINUTE_GLOBAL', 60, 1, 1_000),
+    FACILITY_FRESHNESS_DAYS: integer(
+      config,
+      'FACILITY_FRESHNESS_DAYS',
+      180,
+      1,
+      3_650,
+    ),
+    GOOGLE_MAPS_REQUESTS_PER_MINUTE_PER_ACTOR: integer(
+      config,
+      'GOOGLE_MAPS_REQUESTS_PER_MINUTE_PER_ACTOR',
+      5,
+      1,
+      100,
+    ),
+    GOOGLE_MAPS_REQUESTS_PER_MINUTE_GLOBAL: integer(
+      config,
+      'GOOGLE_MAPS_REQUESTS_PER_MINUTE_GLOBAL',
+      60,
+      1,
+      1_000,
+    ),
     NODE_ENV: nodeEnv,
     PORT: integer(config, 'PORT', 3000, 1, 65_535),
     API_PREFIX: normalizePath(config, 'API_PREFIX', 'api'),
@@ -370,6 +494,30 @@ export function validateEnvironment(
       90,
       15,
       600,
+    ),
+    NOTIFICATION_CAMPAIGNS_ENABLED: boolean(
+      config,
+      'NOTIFICATION_CAMPAIGNS_ENABLED',
+      false,
+    ),
+    NOTIFICATION_FCM_ENABLED: notificationFcmEnabled,
+    FCM_PROJECT_ID: fcmProjectId,
+    RTC_ENABLED: rtcEnabled,
+    RTC_INVITATIONS_ENABLED: rtcInvitationsEnabled,
+    RTC_ANDROID_RINGING_ENABLED: rtcAndroidRingingEnabled,
+    RTC_TURN_PROVIDER: rtcTurnProvider,
+    RTC_METERED_STUN_URLS: meteredStun,
+    RTC_METERED_TURN_URLS: meteredTurn,
+    RTC_METERED_TURN_USERNAME: meteredUser,
+    RTC_METERED_TURN_CREDENTIAL: meteredCredential,
+    RTC_TURN_URLS: rtcTurnUrls,
+    RTC_TURN_SHARED_SECRET: rtcTurnSecret,
+    RTC_TURN_CREDENTIAL_TTL_SECONDS: integer(
+      config,
+      'RTC_TURN_CREDENTIAL_TTL_SECONDS',
+      300,
+      60,
+      1800,
     ),
     MONGO_SERVER_SELECTION_TIMEOUT_MS: integer(
       config,

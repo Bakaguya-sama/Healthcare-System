@@ -6,64 +6,99 @@ export type NotificationDocument = HydratedDocument<Notification> & {
   updatedAt: Date;
 };
 
-export enum NotificationType {
-  INFO = 'info', // Thông tin chung
-  SUCCESS = 'success', // Thành công
-  WARNING = 'warning', // Cảnh báo
-  CRITICAL = 'critical', // Khẩn cấp
+export enum NotificationSeverity {
+  INFO = 'info',
+  SUCCESS = 'success',
+  WARNING = 'warning',
+  CRITICAL = 'critical',
 }
 
-@Schema({ timestamps: true })
+export enum NotificationCategory {
+  APPOINTMENT = 'appointment',
+  CONSULTATION_UPDATE = 'consultation_update',
+  PATIENT_TASK_REMINDER = 'patient_task_reminder',
+  CAMPAIGN = 'campaign',
+  FAMILY_COMPANION = 'family_companion',
+  CARE_ALERT = 'care_alert',
+  HEALTH_METRIC = 'health_metric',
+  SYSTEM = 'system',
+}
+
+export enum PushDeliveryStatus {
+  NOT_REQUESTED = 'not_requested',
+  PENDING = 'pending',
+  ACCEPTED = 'accepted',
+  PARTIAL = 'partial',
+  FAILED = 'failed',
+  SKIPPED = 'skipped',
+}
+
+@Schema({ timestamps: true, collection: 'notifications' })
 export class Notification {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
-  userId: Types.ObjectId; // Người nhận thông báo
+  userId!: Types.ObjectId;
+
+  @Prop({ type: Types.ObjectId, ref: 'NotificationCampaign', default: null })
+  campaignId?: Types.ObjectId | null;
+
+  @Prop({ type: String, enum: NotificationSeverity, required: true })
+  severity!: NotificationSeverity;
 
   @Prop({
-    enum: NotificationType,
+    type: String,
+    enum: NotificationCategory,
     required: true,
+    default: NotificationCategory.SYSTEM,
   })
-  type: NotificationType;
+  category!: NotificationCategory;
 
-  @Prop({ required: true })
-  title: string;
+  @Prop({ required: true, trim: true, maxlength: 200 })
+  title!: string;
 
-  @Prop({ required: true, maxlength: 1000 })
-  message: string;
+  @Prop({ required: true, trim: true, maxlength: 1000 })
+  message!: string;
 
-  @Prop({ default: false })
-  isRead: boolean;
+  @Prop({ type: String, maxlength: 80 })
+  resourceType?: string;
 
-  @Prop({ type: Date })
-  readAt?: Date; // Thời điểm đánh dấu là read
+  @Prop({ type: String, maxlength: 120 })
+  resourceId?: string;
 
-  // ✅ NEW: Hỗ trợ file attachments (images, documents)
-  @Prop({ type: Array, default: [] })
-  attachments?: Array<{
-    url: string; // Cloudinary URL
-    publicId: string; // Để delete later
-    fileName: string;
-    fileType: 'image' | 'document';
-    size: number;
-    uploadedAt: Date;
-  }>;
-
-  // ✅ NEW: Metadata cho notification (tùy chọn)
   @Prop({ type: Object })
-  metadata?: {
-    relatedEntityId?: string; // Example: consultationId, documentId
-    relatedEntityType?: string; // VD: 'session', 'document'
-    action?: string; // VD: 'view', 'download'
+  data?: Record<string, unknown>;
+
+  @Prop({
+    type: Object,
+    default: () => ({ push: { status: PushDeliveryStatus.NOT_REQUESTED } }),
+  })
+  delivery!: {
+    push?: {
+      status: PushDeliveryStatus;
+      attemptedAt?: Date;
+      acceptedAt?: Date;
+      errorCode?: string;
+      acceptedDeviceIds?: string[];
+      invalidDeviceIds?: string[];
+    };
+    email?: {
+      status: string;
+      attemptedAt?: Date;
+      acceptedAt?: Date;
+      errorCode?: string;
+    };
   };
 
+  @Prop({ default: false })
+  isRead!: boolean;
+
   @Prop({ type: Date })
-  expiresAt?: Date; // Notification tự xóa sau khoảng thời gian
-  @Prop({ type: String, maxlength: 120, sparse: true })
-  idempotencyKey?: string;
+  readAt?: Date;
+
+  @Prop({ type: String, required: true, maxlength: 180 })
+  uniqueKey!: string;
 }
 
 export const NotificationSchema = SchemaFactory.createForClass(Notification);
-
-// Indexes for better query performance
 NotificationSchema.index(
   { userId: 1, createdAt: -1, _id: -1 },
   { name: 'userId_1_createdAt_-1__id_-1' },
@@ -73,6 +108,10 @@ NotificationSchema.index(
   { name: 'userId_1_isRead_1_createdAt_-1__id_-1' },
 );
 NotificationSchema.index(
-  { idempotencyKey: 1 },
-  { name: 'idempotencyKey_unique', unique: true, sparse: true },
+  { uniqueKey: 1 },
+  { name: 'uniqueKey_unique', unique: true },
+);
+NotificationSchema.index(
+  { category: 1, createdAt: -1 },
+  { name: 'category_1_createdAt_-1' },
 );

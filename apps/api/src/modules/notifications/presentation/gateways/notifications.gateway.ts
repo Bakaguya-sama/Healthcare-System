@@ -11,7 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import type { AuthSocket } from '../../../../core/types/auth-socket.type';
 import { getUserIdFromSocket } from '../../../../core/utils/socket-auth.utils';
 import { RedisService } from '../../../../infrastructure/redis/redis.service';
-import { NOTIFICATION_REALTIME_CHANNEL } from '../../../../infrastructure/outbox/outbox-worker.service';
+import { NOTIFICATION_REALTIME_CHANNEL } from '../../../../infrastructure/realtime/notification-realtime-channel';
 import type { RedisClientType } from 'redis';
 
 type NotificationGatewayActions =
@@ -51,8 +51,8 @@ export class NotificationsGateway
     await this.subscriber.subscribe(NOTIFICATION_REALTIME_CHANNEL, (raw) => {
       try {
         this.handleNotifications(JSON.parse(raw));
-      } catch (error) {
-        this.logger.error(`Invalid notification event: ${String(error)}`);
+      } catch {
+        this.logger.warn('Dropped malformed notification event');
       }
     });
   }
@@ -95,7 +95,7 @@ export class NotificationsGateway
         timestamp: new Date().toISOString(),
       });
     } catch (error) {
-      this.logger.error(`Authentication error: ${error.message}`);
+      this.logger.warn('Notification socket authentication failed');
       return client.disconnect();
     }
   }
@@ -121,20 +121,21 @@ export class NotificationsGateway
 
   handleNotifications(payload: {
     userId: string;
-    action: NotificationGatewayActions;
-    notification?: {
-      id: string;
-      title: string;
-      message: string;
-      isRead: boolean;
-      type?: string;
-      createdAt?: string | Date;
-      readAt?: string | Date;
-    };
+    action?: NotificationGatewayActions;
+    notificationId?: string;
+    category?: string;
+    eventType?: string;
   }) {
+    if (!payload.userId) return;
     this.server
       .to(`user_${payload.userId}_notifications`)
-      .emit('notifications', payload);
+      .emit('notifications.v1', {
+        version: 1,
+        type: payload.eventType ?? 'notification.realtime',
+        action: payload.action,
+        notificationId: payload.notificationId,
+        category: payload.category,
+      });
   }
 
   /**

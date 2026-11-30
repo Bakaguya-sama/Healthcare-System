@@ -61,6 +61,7 @@ import {
   NotificationSchema,
 } from '../src/modules/notifications/domain/entities/notification.entity';
 import { NotificationsService } from '../src/modules/notifications/application/services/notifications.service';
+import { MongooseNotificationInboxRepository } from '../src/modules/notifications/infrastructure/mongoose/repositories/mongoose-notification-inbox.repository';
 import { FamilyHealthSharingNotificationService } from '../src/modules/family-companion/infrastructure/outbox/family-health-sharing-notification.service';
 import { OutboxWorkerService } from '../src/infrastructure/outbox/outbox-worker.service';
 import { Test } from '@nestjs/testing';
@@ -313,11 +314,7 @@ describe('Family Companion invitation lifecycle', () => {
       connection.models[Notification.name] ??
       connection.model(Notification.name, NotificationSchema);
     const outboxService = new OutboxService(outboxModel as never);
-    const notificationService = new NotificationsService(
-      notificationModel as never,
-      outboxService,
-      connection,
-    );
+    const notificationService = new NotificationsService(new MongooseNotificationInboxRepository(notificationModel as never, outboxService, connection));
     const delivery = new FamilyHealthSharingNotificationService(
       links as never,
       sharingModel as never,
@@ -348,7 +345,7 @@ describe('Family Companion invitation lifecycle', () => {
     expect(
       await notificationModel.countDocuments({
         userId: contactId,
-        idempotencyKey: `family.health-sharing.notification.${String(link._id)}.1.1`,
+        uniqueKey: `family.health-sharing.notification.${String(link._id)}.1.1`,
       }),
     ).toBe(1);
     expect((await outboxModel.findById(event!._id).lean())?.status).toBe(

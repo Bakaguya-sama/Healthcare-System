@@ -625,14 +625,76 @@ mục này chưa có.
 
 | Slice  | Nội dung                                                           | Exit gate chính                                                         |
 | ------ | ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| NTF-01 | Notification campaign/FCM, audience snapshot, batch/outbox, opt-in | Không fan-out trong HTTP; retry/dead-letter/idempotency/privacy tests   |
+| NTF-01 | Campaign in-app, audience theo batch/cursor, FCM và opt-in theo thiết bị | Worker resume/retry không trùng inbox hoặc số đếm; FCM smoke trên thiết bị |
 | RTC-01 | WebRTC foreground call, TURN và multi-instance realtime adapter    | Room/signaling authorize server-side; reconnect/load/failure evidence   |
+| RTC-02 | Incoming call và ringing cho Consultation 1:1 | Invitation lifecycle, quyền participant, xử lý race/reconnect và consumer evidence |
 | MOB-01 | Mobile Patient/Doctor critical flow                                | Contract pin, security/privacy và critical E2E; không có Admin mobile   |
 | DEL-01 | Web Patient/Doctor/Admin và Payment Return consumer                | Generated client/contract tests và full Web E2E tại frontend repository |
 
-**Trình tự thực hiện:** ưu tiên DEL-01 để consumer xác minh P0 contract; sau đó
-NTF-01 (in-app campaign trước, FCM sau), RTC-01 và MOB-01 chỉ khi có owner/thiết bị/
-hạ tầng test. Không đưa push/call vào critical safety workflow nếu provider lỗi.
+**Phạm vi đợt đã duyệt:** NTF-01 và RTC-01. Triển khai campaign in-app trước,
+sau đó đăng ký thiết bị và FCM. WebRTC foreground có thể triển khai song song
+sau khi chốt quyền theo lifecycle Consultation. DEL-01 và MOB-01 vẫn ở backlog
+E4; kiểm thử consumer push/call vẫn thuộc exit gate của hai slice đã nhận.
+
+**Quyết định E4:** audience được đánh giá theo batch trong ranh giới tập user
+cố định khi bắt đầu. Không dùng bảng recipient. Chỉ super_admin quản lý campaign
+và chỉ hủy ở draft/scheduled. Inbox dùng chung cho campaign và thông báo hệ
+thống; FCM áp dụng theo category và opt-in từng thiết bị. Email delivery để sau.
+Đổi trực tiếp contract notification trong môi trường dữ liệu test. Chi tiết
+quyết định và tiêu chí nghiệm thu nằm trong
+[prompt triển khai E4](../docs/e4-implementation-prompt.md).
+
+**Trạng thái cập nhật 27/11/2026:** đã triển khai backend core cho NTF-01 và
+RTC-01 trong source; chưa đóng exit gate vận hành. Local Mongo replica-set,
+Redis và synthetic HTTP/integration tests không thay thế FCM device smoke, TURN
+relay smoke, staging hoặc FE/mobile consumer validation. NTF-01 và RTC-01 được
+theo dõi riêng. DEL-01 và MOB-01 giữ nguyên backlog/trạng thái độc lập; E4 tổng
+thể chưa hoàn tất.
+
+**Gate còn mở riêng theo slice:**
+
+| Slice | Đã có trong source | Bằng chứng cần thêm trước khi đánh dấu hoàn tất |
+| ----- | ------------------ | ----------------------------------------------- |
+| NTF-01 | Campaign lifecycle/worker, audience cursor, owner-scoped inbox/device API, outbox FCM adapter, retry/invalid-token handling, campaign authorization và migration | Staging deploy/worker smoke; FCM credential trong secret manager; thiết bị test đã opt-in để xác nhận accepted/invalid/retry/opt-out/account switch; FE consumer validation cho empty/error/forbidden/push deep-link; rollback/kill-switch rehearsal |
+| RTC-01 | Consultation call policy, REST ICE/TURN config, versioned Socket.IO signaling, Redis multi-instance lease/pubsub, active-session authorization và revoke propagation | TURN server/secret staging; hai client thật qua TURN relay; reconnect/disconnect/session revoke/consultation end; FE/mobile camera/microphone lifecycle và permission validation; tải/failure smoke trên staging |
+
+**Implementation boundary:** campaign audience cutoff dùng `startedAt` và chỉ
+xét `createdAt < startedAt`; `(createdAt,_id)` giúp keyset pagination ổn định.
+Cutoff dựa vào timestamp tạo do API instance ghi, nên đồng bộ đồng hồ của các
+instance là điều kiện vận hành. Stats là số đã commit tới cursor, không phải
+audience snapshot dự báo. FCM event lỗi không xóa inbox; accepted là xác nhận
+provider nhận request. RTC revoke chặn signal tiếp theo nhưng không thể ép dừng
+media P2P đã thiết lập trước khi client nhận chỉ thị teardown.
+
+#### Giai đoạn tiếp theo — RTC-02: incoming call/ringing
+
+**Trạng thái:** backend đã triển khai với flag mặc định tắt. RTC-02a có API lời
+mời và hint Socket.IO. RTC-02b có outbox và gửi FCM tới thiết bị Android được đăng
+ký. Gate UI Web/mobile, Android Telecom, TURN relay và rollout còn mở. Xem
+[runbook RTC-02](../docs/runbooks/rtc-02-incoming-call.md) và
+[evidence local](../docs/evidence/phase-rtc-02-2026-11-30.md).
+
+**Quyết định đã duyệt (30/11/2026):** Patient và Doctor được gọi khi Consultation
+call-eligible; ringing 30 giây; tất cả thiết bị hợp lệ có thể đổ chuông, chỉ accept
+đầu tiên thắng; offline hoặc quá hạn chuyển missed/expired. Lưu lịch sử metadata
+tối thiểu, không lưu SDP/media. Người gọi chọn audio/video; người nhận xác nhận
+trước khi camera bật. Màn hình khóa được hiển thị **tên người gọi và role**;
+không đưa dữ liệu lâm sàng hoặc nội dung Consultation vào push/lock screen.
+
+**Trình tự:** RTC-02a hoàn thiện invitation và UI foreground; RTC-02b Android
+background qua FCM và native call UI. Không thực hiện iOS trong phạm vi RTC-02,
+bao gồm UI client và background incoming call trên iOS.
+Mỗi bước nối RTC-01 sau accept, sau đó test race, reconnect, consumer, smoke và
+rollback. Push có thể trễ hoặc không đến; client refetch state trước accept.
+
+**Exit gate:** state transition có expiry và chống replay/race trên nhiều instance;
+participant/session/lifecycle được kiểm tra lại; idempotency và bảo vệ cross-user;
+disconnect/reconnect, consultation end và session revoke được xử lý rõ; không log
+SDP/ICE, token hoặc PHI; client nhận incoming UI và accept/reject/cancel/timeout;
+hai client thực hiện được call, test TURN relay, load/failure và rollback tại môi
+trường có thể truy cập; contract FE/OpenAPI/realtime và evidence được cập nhật.
+RTC-02 không tự đóng gate RTC-01, DEL-01 hoặc MOB-01. Background Android cần test
+thiết bị thật, quyền hệ điều hành, trạng thái khóa/nền, push trễ và native teardown.
 
 ### E5 — Clinical và moderation P1
 
@@ -644,6 +706,8 @@ hạ tầng test. Không đưa push/call vào critical safety workflow nếu pro
 **Trình tự thực hiện:** MED-01 bắt đầu bằng schema/consent/reminder và deterministic
 adherence read; MOD-01 bắt đầu bằng offline evaluation trên dữ liệu đã redacted,
 sau đó mới thêm suggestion UI có audit. Không bật automated clinical/moderation action.
+
+Metered TURN có thể được cấu hình thay shared-secret; credential tĩnh trả thời hạn `null`. Gate relay thực, consumer và staging vẫn cần evidence riêng.
 
 ## 10. Giai đoạn F — Hậu DA2: `CC-OPS-001` Product/operations metrics
 

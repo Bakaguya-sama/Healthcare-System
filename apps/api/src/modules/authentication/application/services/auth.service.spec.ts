@@ -41,6 +41,7 @@ describe('AuthService Phase A lifecycle', () => {
       users as never,
       {} as never,
       events as never,
+      {} as never,
       googleAccounts as never,
       { verify: jest.fn(), sign: jest.fn() } as never,
       outbox as never,

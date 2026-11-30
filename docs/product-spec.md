@@ -502,9 +502,10 @@ Các lịch đã accepted trước CC-013 và thiếu ledger chỉ được mi�
 3. Worker claim OutboxEvents theo status pending và available at, gửi theo channel phù hợp, sau đó đánh dấu completed, retry failed hoặc dead khi hết số lần thử.
 4. BullMQ dùng Redis cho delayed jobs: nhắc lịch 24 giờ và 15 phút trước cuộc hẹn, gửi campaign theo batch và retry tác vụ ngoài hệ thống.
 5. Broadcast campaign phải được worker fan-out theo batch; không tạo toàn bộ notification trong HTTP request của admin.
-6. Gửi cho một user: tạo trực tiếp một `Notifications` và một OutboxEvent trong cùng transaction. Gửi cho danh sách/nhóm/tất cả: tạo `NotificationCampaigns` với `targetType = individual|segment|all`, đóng băng `targetFilter`, rồi worker materialize chính xác từng user tại `audienceSnapshotAt` vào `NotificationCampaignRecipients`. Worker tiếp tục tạo một `Notifications` và OutboxEvent cho mỗi recipient theo batch; unique campaign/user và unique key bảo đảm retry không nhân đôi người nhận.
+6. Thông báo hệ thống và campaign dùng chung inbox. Campaign cố định nội dung và targetFilter khi lên lịch. Worker duyệt từng batch trong ranh giới tập user được lưu khi bắt đầu, đánh giá role/gói/trạng thái lúc đọc từng batch. Pilot không lưu bảng recipient. Unique key theo campaign/user chống tạo trùng khi retry.
 7. `Notifications` là trạng thái inbox riêng của từng user, vì vậy đọc/xóa của người này không ảnh hưởng người khác. `uniqueKey` chống tạo trùng khi worker retry; `delivery` lưu trạng thái từng kênh in-app/push/email.
-8. `segment` chỉ dùng bộ lọc allowlist như role, Plan, Care Program hoặc khu vực. Không nhận Mongo filter thô từ client; mọi campaign cần hard cap/batch/cursor và quyền Admin phù hợp.
+8. Chỉ super_admin quản lý campaign pilot. Target dùng bộ lọc allowlist và giới hạn audience/batch/cursor. Chỉ hủy ở draft/scheduled.
+9. UserDevices biểu thị opt-in push theo thiết bị; token được mã hóa và không xuất hiện trong response. FCM dùng nội dung tổng quát cho Patient task reminder, cập nhật lịch/consultation và campaign bật push. Companion và Care Alert giữ in-app trong pilot; ghi HealthMetric bình thường không phát push. OTP theo luồng auth. Email delivery của inbox để sau.
 
 ## Kiểm duyệt Violation Report
 
@@ -734,6 +735,53 @@ lịch scheduled vẫn là câu hỏi mở, không phải behavior mặc định
 - Patient chỉ review consultation của mình sau khi completed; một consultation có tối đa một review.
 - Rating summary của doctor được cập nhật trong transaction và có job đối soát.
 
+### E4 — Campaign notification, FCM và WebRTC foreground
+
+**RTC-02 — backend đã triển khai, chờ nghiệm thu client:** lời mời foreground và background
+cho Patient/Doctor thuộc Consultation đủ điều kiện, ringing 30 giây, nhiều thiết bị
+nhưng accept đầu tiên thắng; offline/hết hạn thành missed/expired. Chọn audio/video,
+người nhận xác nhận trước khi camera bật. Lock screen được hiện tên và role người
+gọi, không có nội dung y tế. Triển khai foreground và Android background theo
+roadmap; không thực hiện iOS trong phạm vi RTC-02.
+
+- Inbox dùng chung cho campaign và producer hệ thống. REST là source of truth;
+  Socket.IO chỉ phát `notifications.v1` với notification ID để client refetch.
+  `severity`, `category` (server-owned), `resourceType/resourceId`, `data`,
+  `delivery`, `isRead/readAt` là contract runtime. Client không có API tạo
+  notification cho recipient tùy ý.
+- `super_admin` quản lý campaign qua draft → scheduled → processing → completed
+  hoặc failed; chỉ draft/scheduled được cancel. Nội dung, audience và lựa chọn
+  push đóng băng khi schedule. Audience allowlist gồm ID người nhận, role Patient/
+  Doctor hoặc all; không nhận raw Mongo filter hoặc filter theo plan/khu vực/
+  Program trong pilot.
+- Campaign worker quét theo batch 100 và cursor `(createdAt,userId)`, chụp
+  `startedAt` và chỉ xét user có `createdAt < startedAt`; `_id` là tie-break
+  ổn định. Cutoff dựa trên `createdAt` do API instances ghi; lệch đồng hồ giữa
+  instance là giới hạn vận hành cần đồng bộ thời gian. Eligibility active Patient
+  hoặc active approved Doctor được đánh giá lại ở từng batch. Hard cap 50.000;
+  kill switch dừng batch kế tiếp và giữ cursor.
+- Device token là opt-in theo thiết bị. API trả device ID/platform/lastSeenAt,
+  không trả token. Đăng nhập lại, logout, OS permission, token rotation và
+  account switch phải cập nhật hoặc gỡ token theo owner.
+- Chỉ appointment, consultation update, Patient task reminder và campaign được
+  bật push mới đủ điều kiện FCM. Companion, Care Alert và HealthMetric thường
+  chỉ in-app; OTP thuộc auth, email notification chưa mở. FCM chỉ hiện banner
+  chung không nhạy cảm và gửi pointer `{ notificationId, route: "inbox" }`;
+  nội dung tải qua API có auth. Cùng notification ID được dùng để collapse
+  thông báo lặp theo khả năng từng nền tảng.
+  `accepted` chỉ là provider nhận request. Retry không gửi lại device đã accepted;
+  token invalid được gỡ, FCM có kill switch độc lập.
+- Call foreground 1:1 chỉ dành Patient/Doctor là participant của consultation
+  đã accepted và session đang active hoặc reconnect từ interrupted. Mỗi call
+  event kiểm tra session `sid`, account, role/participant và consultation state;
+  server tự route peer. TURN credential ngắn hạn; SDP/ICE không persist/log.
+  Media P2P/TURN không recording và không có background incoming call. Revoke
+  chặn signaling mới; media đã thiết lập có thể chờ client nhận event/heartbeat
+  mới dừng vì backend không điều khiển được PeerConnection đang chạy.
+- Channel flag mặc định tắt. Feature flags tách riêng campaign, FCM và RTC.
+  Exit gate thực tế cần provider/device/relay smoke, staging và FE/mobile
+  consumer validation; local Mongo/Redis tests không thay thế các bằng chứng đó.
+
 ### 5.6 Chronic Care, Health tracking và AI
 
 - HealthMetrics lưu theo UTC; timezone dùng cho hiển thị.
@@ -845,7 +893,7 @@ Backend sử dụng Modular Monolith, chia theo capability:
 | care-directory          | MedicalFacilities, MedicalFacilityRevisions, MedicalSpecialties, DiseaseSpecialties, FacilityCommandReceipts                                                         |
 | ai-advisory             | AiConversations, AiMessages, AiUsageDaily, AiDocuments, AiDocumentChunks, BlacklistKeywords                                                                         |
 | billing                 | Plans, PaymentOrders, PaymentTransactions, Subscriptions, SubscriptionAddOns, ConsultationUsages, PaymentRefunds                                                    |
-| notifications           | NotificationCampaigns, NotificationCampaignRecipients, Notifications, OutboxEvents                                                                                  |
+| notifications           | NotificationCampaigns, Notifications, UserDevices, OutboxEvents                                                                                                    |
 | moderation              | ViolationReports                                                                                                                                                    |
 | platform-audit          | AuditLogs dùng chung, phân biệt bằng `domain`                                                                                                                       |
 

@@ -11,7 +11,7 @@ import { SenderType } from '../modules/consultations/domain/entities/messaging/m
 import { HealthMetricsService } from '../modules/health-tracking/application/services/health-metrics.service';
 import { MetricType } from '../modules/health-tracking/domain/entities/health-metric.entity';
 import { NotificationsService } from '../modules/notifications/application/services/notifications.service';
-import { NotificationType } from '../modules/notifications/domain/entities/notification.entity';
+import { NotificationSeverity } from '../modules/notifications/domain/entities/notification.entity';
 import { RagRetrievalService } from '../modules/ai-advisory/application/retrieval/rag-retrieval.service';
 import { ReviewsService } from '../modules/consultations/application/services/reviews/reviews.service';
 import { DoctorVerificationStatus } from '../core/domain/user.enums';
@@ -366,30 +366,24 @@ describe('legacy critical-flow characterization', () => {
         title: 'Consultation',
         message: 'Request received',
         isRead: false,
-        type: NotificationType.INFO,
+        severity: NotificationSeverity.INFO,
         createdAt: new Date(),
       };
       notification.id = notification._id.toString();
-      const outbox = { enqueue: jest.fn().mockResolvedValue(undefined) };
-      const service = new NotificationsService(
-        { create: jest.fn().mockResolvedValue(notification) } as never,
-        outbox as never,
-      );
+      const inbox = { create: jest.fn().mockResolvedValue(notification) };
+      const service = new NotificationsService(inbox as never);
 
-      const result = await service.create(patientId.toString(), {
+      const result = await service.create({
         userId: patientId.toString(),
-        type: NotificationType.INFO,
+        severity: NotificationSeverity.INFO,
+        category: 'system' as never,
         title: notification.title,
         message: notification.message,
+        uniqueKey: 'characterization.notification.create',
       });
 
       expect(result.statusCode).toBe(201);
-      expect(outbox.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          eventType: 'notification.created',
-          idempotencyKey: `notification.created.${notification.id}`,
-        }),
-      );
+      expect(inbox.create).toHaveBeenCalledWith(expect.objectContaining({ userId: patientId.toString(), uniqueKey: 'characterization.notification.create' }), undefined);
     });
 
     it('marks an unread notification as read when fetched', async () => {
@@ -399,23 +393,19 @@ describe('legacy critical-flow characterization', () => {
         title: 'Consultation',
         message: 'Request received',
         isRead: false,
-        type: NotificationType.INFO,
+        severity: NotificationSeverity.INFO,
         createdAt: new Date(),
         save: jest.fn().mockResolvedValue(undefined),
       };
-      const outbox = { enqueue: jest.fn().mockResolvedValue(undefined) };
-      const service = new NotificationsService(
-        { findOne: jest.fn().mockResolvedValue(notification) } as never,
-        outbox as never,
-      );
+      const inbox = {
+        findOneForUser: jest.fn().mockResolvedValue(notification),
+        setRead: jest.fn().mockResolvedValue({ ...notification, isRead: true }),
+      };
+      const service = new NotificationsService(inbox as never);
 
       await service.findOne(patientId.toString(), notificationId.toString());
 
-      expect(notification.isRead).toBe(true);
-      expect(notification.save).toHaveBeenCalled();
-      expect(outbox.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({ eventType: 'notification.realtime' }),
-      );
+      expect(inbox.setRead).toHaveBeenCalledWith(patientId.toString(), notificationId.toString(), true);
     });
   });
 });

@@ -46,6 +46,21 @@ export type DoctorReviewMetrics = {
   rating_distribution: Record<number, number>;
 };
 
+export type NotificationAudiencePageInput = {
+  targetType: 'individual' | 'segment' | 'all';
+  userIds?: string[];
+  roles?: Array<'patient' | 'doctor'>;
+  after?: { createdAt: Date; userId: string };
+  upperBound: { createdAt: Date; userId: string };
+  limit: number;
+};
+
+export type NotificationAudienceUser = {
+  id: string;
+  role: UserRole.PATIENT | UserRole.DOCTOR;
+  createdAt: Date;
+};
+
 export type CareIdentitySummary = {
   id: string;
   fullName: string;
@@ -89,6 +104,116 @@ export class UsersService {
     private readonly cloudinaryService: CloudinaryService,
     private readonly usersCache: UsersCacheService,
   ) {}
+
+  /** Public application query used by notification campaigns; admins are never eligible. */
+  async getNotificationAudienceUpperBound(startedAt: Date) {
+    const user = await this.userModel
+      .findOne({
+        // Strict cutoff: an account created at the exact start millisecond is
+        // outside the frozen audience, including a concurrent insert sharing
+        // that millisecond. The _id remains the stable tie-breaker below.
+        createdAt: { $lt: startedAt },
+        $or: [
+          { role: UserRole.PATIENT, accountStatus: AccountStatus.ACTIVE },
+          {
+            role: UserRole.DOCTOR,
+            accountStatus: AccountStatus.ACTIVE,
+            'doctorProfile.verificationStatus':
+              DoctorVerificationStatus.APPROVED,
+          },
+        ],
+      })
+      .select('_id createdAt')
+      .sort({ createdAt: -1, _id: -1 })
+      .lean()
+      .exec();
+    return user
+      ? { createdAt: user.createdAt, userId: String(user._id) }
+      : null;
+  }
+
+  /** Scans active Patient/approved Doctor accounts with a stable (createdAt, _id) cursor. */
+  async findNotificationAudiencePage(
+    input: NotificationAudiencePageInput,
+  ): Promise<NotificationAudienceUser[]> {
+    const eligible = [
+      { role: UserRole.PATIENT, accountStatus: AccountStatus.ACTIVE },
+      {
+        role: UserRole.DOCTOR,
+        accountStatus: AccountStatus.ACTIVE,
+        'doctorProfile.verificationStatus': DoctorVerificationStatus.APPROVED,
+      },
+    ];
+    const roles =
+      input.targetType === 'all' || input.targetType === 'individual'
+        ? [UserRole.PATIENT, UserRole.DOCTOR]
+        : (input.roles?.map((role) => role as UserRole) ?? []);
+    const filter: Record<string, unknown> = {
+      $or: eligible.filter((entry) => roles.includes(entry.role as UserRole)),
+      $and: [
+        {
+          $or: [
+            { createdAt: { $lt: input.upperBound.createdAt } },
+            {
+              createdAt: input.upperBound.createdAt,
+              _id: { $lte: new Types.ObjectId(input.upperBound.userId) },
+            },
+          ],
+        },
+      ],
+    };
+    if (input.targetType === 'individual') {
+      filter._id = {
+        $in: (input.userIds ?? []).map((id) => new Types.ObjectId(id)),
+      };
+    }
+    if (input.targetType === 'segment' && input.roles?.length) {
+      filter.$or = eligible.filter((entry) =>
+        roles.includes(entry.role as UserRole),
+      );
+    }
+    if (input.after) {
+      (filter.$and as Record<string, unknown>[]).push({
+        $or: [
+          { createdAt: { $gt: input.after.createdAt } },
+          {
+            createdAt: input.after.createdAt,
+            _id: { $gt: new Types.ObjectId(input.after.userId) },
+          },
+        ],
+      });
+    }
+    const users = await this.userModel
+      .find(filter)
+      .select('_id role createdAt')
+      .sort({ createdAt: 1, _id: 1 })
+      .limit(Math.max(1, Math.min(input.limit, 501)))
+      .lean()
+      .exec();
+    return users.map((user) => ({
+      id: String(user._id),
+      role: user.role as UserRole.PATIENT | UserRole.DOCTOR,
+      createdAt: user.createdAt,
+    }));
+  }
+
+  async isActiveNotificationRecipient(userId: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(userId)) return false;
+    return Boolean(
+      await this.userModel.exists({
+        _id: new Types.ObjectId(userId),
+        accountStatus: AccountStatus.ACTIVE,
+        $or: [
+          { role: UserRole.PATIENT },
+          {
+            role: UserRole.DOCTOR,
+            'doctorProfile.verificationStatus':
+              DoctorVerificationStatus.APPROVED,
+          },
+        ],
+      }),
+    );
+  }
 
   private formatAddress(address?: {
     street?: string;

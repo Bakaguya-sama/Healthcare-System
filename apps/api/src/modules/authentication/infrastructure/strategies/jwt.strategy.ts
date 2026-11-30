@@ -16,6 +16,7 @@ export interface JwtPayload {
   sub: string;
   email?: string;
   role: string;
+  adminRole?: string;
   sid?: string;
 }
 
@@ -38,7 +39,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         _id: payload.sub,
         accountStatus: AccountStatus.ACTIVE,
       })
-      .select('_id accountStatus role doctorProfile.verificationStatus')
+      .select(
+        '_id accountStatus role adminProfile.adminRole doctorProfile.verificationStatus',
+      )
       .lean();
 
     if (
@@ -57,9 +60,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return {
       id: payload.sub,
       sub: payload.sub,
+      sid: payload.sid,
       email: payload.email,
       role: payload.role,
-      sid: payload.sid,
+      adminRole:
+        user.role === 'admin' ? user.adminProfile?.adminRole : undefined,
     };
   }
 }

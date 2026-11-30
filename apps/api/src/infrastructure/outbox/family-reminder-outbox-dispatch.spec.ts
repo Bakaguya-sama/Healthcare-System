@@ -121,9 +121,10 @@ describe('family reminder outbox dispatch', () => {
       patientId,
     );
     expect(notifications.create).toHaveBeenCalledWith(
-      patientId,
       expect.objectContaining({
-        idempotencyKey: `care.task.missed-reminder.${taskId}`,
+        userId: patientId,
+        uniqueKey: `care.task.missed-reminder.${taskId}`,
+        category: 'patient_task_reminder',
       }),
     );
     expect(outbox.markDelivered).toHaveBeenCalledWith(eventId);
