@@ -13,6 +13,7 @@ import type {
   ConsultationCallSignalingPort,
   RevokedAuthSession,
 } from '../application/ports/consultation-call-signaling.port';
+import { callLeaseKey } from '../application/ports/consultation-call-signaling.port';
 
 const CALL_PARTICIPANT_TTL_SECONDS = 45;
 const SIGNALS_PER_WINDOW = 120;
@@ -99,9 +100,12 @@ export class RedisConsultationCallSignalingAdapter
   async heartbeat(consultationId: string, userId: string, socketId: string) {
     const result = await this.redis.run(
       this.redis.client.eval(
-        "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; return redis.call('EXPIRE', KEYS[1], ARGV[2])",
+        "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; if redis.call('GET', KEYS[2]) == ARGV[1] then redis.call('EXPIRE', KEYS[2], ARGV[2]) end; return redis.call('EXPIRE', KEYS[1], ARGV[2])",
         {
-          keys: [this.participantKey(consultationId, userId)],
+          keys: [
+            this.participantKey(consultationId, userId),
+            this.readyKey(consultationId, userId),
+          ],
           arguments: [socketId, String(CALL_PARTICIPANT_TTL_SECONDS)],
         },
       ),
@@ -112,9 +116,12 @@ export class RedisConsultationCallSignalingAdapter
   async release(consultationId: string, userId: string, socketId: string) {
     const result = await this.redis.run(
       this.redis.client.eval(
-        "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; return redis.call('DEL', KEYS[1])",
+        "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; redis.call('DEL', KEYS[2]); return redis.call('DEL', KEYS[1])",
         {
-          keys: [this.participantKey(consultationId, userId)],
+          keys: [
+            this.participantKey(consultationId, userId),
+            this.readyKey(consultationId, userId),
+          ],
           arguments: [socketId],
         },
       ),
@@ -128,6 +135,38 @@ export class RedisConsultationCallSignalingAdapter
         this.redis.client.exists(this.participantKey(consultationId, userId)),
       ),
     );
+  }
+
+  async markReady(lease: string, userId: string, socketId: string) {
+    const result = await this.redis.run(
+      this.redis.client.eval(
+        "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end; redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2]); return 1",
+        {
+          keys: [
+            this.participantKey(lease, userId),
+            this.readyKey(lease, userId),
+          ],
+          arguments: [socketId, String(CALL_PARTICIPANT_TTL_SECONDS)],
+        },
+      ),
+    );
+    return Number(result) === 1;
+  }
+
+  async isReady(lease: string, userId: string) {
+    const result = await this.redis.run(
+      this.redis.client.eval(
+        "local socket = redis.call('GET', KEYS[1]); if socket and socket == redis.call('GET', KEYS[2]) then return 1 end; return 0",
+        {
+          keys: [
+            this.participantKey(lease, userId),
+            this.readyKey(lease, userId),
+          ],
+          arguments: [],
+        },
+      ),
+    );
+    return Number(result) === 1;
   }
 
   async getActiveSocketId(consultationId: string, userId: string) {
@@ -153,8 +192,14 @@ export class RedisConsultationCallSignalingAdapter
   }
 
   async publish(signal: ConsultationCallSignal) {
+    if (signal.type === 'invitation_changed') {
+      await this.redis.run(
+        this.redis.client.publish(this.channelKey(), JSON.stringify(signal)),
+      );
+      return;
+    }
     const toSocketId = await this.getActiveSocketId(
-      signal.consultationId,
+      callLeaseKey(signal.consultationId, signal.callId),
       signal.toUserId,
     );
     if (!toSocketId) return;
@@ -201,6 +246,10 @@ export class RedisConsultationCallSignalingAdapter
 
   private participantKey(consultationId: string, userId: string) {
     return this.keys.build('consultation', 'call-peer', consultationId, userId);
+  }
+
+  private readyKey(lease: string, userId: string) {
+    return this.participantKey(lease, userId) + ':ready';
   }
 
   private channelKey() {

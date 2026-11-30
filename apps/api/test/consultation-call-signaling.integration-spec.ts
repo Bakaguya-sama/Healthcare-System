@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { RedisKeyService } from '../src/infrastructure/redis/redis-key.service';
 import { RedisService } from '../src/infrastructure/redis/redis.service';
 import { RedisConsultationCallSignalingAdapter } from '../src/modules/consultations/infrastructure/redis-consultation-call-signaling.adapter';
+import { callLeaseKey } from '../src/modules/consultations/application/ports/consultation-call-signaling.port';
 
 jest.setTimeout(30_000);
 const redisUrl = process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:16379/12';
@@ -68,6 +69,22 @@ describe('consultation call Redis signaling integration', () => {
     });
     await adapterA.publishSessionRevoked({ userId, sessionId });
     await received;
+  });
+
+  it('isolates readiness and release to the socket and invitation that own the lease', async () => {
+    const consultationId = 'rtc02-' + Date.now();
+    const current = callLeaseKey(consultationId, 'current');
+    const replacement = callLeaseKey(consultationId, 'replacement');
+    await adapterA.claim(current, 'patient', 'socket-a');
+    await adapterB.claim(replacement, 'patient', 'socket-a');
+    expect(await adapterB.markReady(current, 'patient', 'wrong-socket')).toBe(false);
+    expect(await adapterB.markReady(current, 'patient', 'socket-a')).toBe(true);
+    expect(await adapterA.isReady(current, 'patient')).toBe(true);
+    expect(await adapterA.isReady(replacement, 'patient')).toBe(false);
+    await adapterB.release(current, 'patient', 'socket-a');
+    expect(await adapterA.isReady(current, 'patient')).toBe(false);
+    expect(await adapterA.getActiveSocketId(replacement, 'patient')).toBe('socket-a');
+    await adapterB.release(replacement, 'patient', 'socket-a');
   });
 
   it('routes consultation end to the sockets that held the leases before cleanup', async () => {

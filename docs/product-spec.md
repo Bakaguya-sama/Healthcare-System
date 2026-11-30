@@ -737,6 +737,13 @@ lịch scheduled vẫn là câu hỏi mở, không phải behavior mặc định
 
 ### E4 — Campaign notification, FCM và WebRTC foreground
 
+**RTC-02 — backend đã triển khai, chờ nghiệm thu client:** lời mời foreground và background
+cho Patient/Doctor thuộc Consultation đủ điều kiện, ringing 30 giây, nhiều thiết bị
+nhưng accept đầu tiên thắng; offline/hết hạn thành missed/expired. Chọn audio/video,
+người nhận xác nhận trước khi camera bật. Lock screen được hiện tên và role người
+gọi, không có nội dung y tế. Triển khai foreground và Android background theo
+roadmap; không thực hiện iOS trong phạm vi RTC-02.
+
 - Inbox dùng chung cho campaign và producer hệ thống. REST là source of truth;
   Socket.IO chỉ phát `notifications.v1` với notification ID để client refetch.
   `severity`, `category` (server-owned), `resourceType/resourceId`, `data`,

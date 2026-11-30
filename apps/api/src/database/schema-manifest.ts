@@ -1,3 +1,4 @@
+import { CALL_INVITATION_INDEXES, CALL_INVITATION_VALIDATOR } from './migrations/202611301200-rtc-call-invitations';
 import { USER_DEVICE_INDEXES } from './migrations/202611301000-e4-user-devices';
 import { USER_DEVICE_SESSION_VALIDATOR } from './migrations/202611301100-e4-device-session-family';
 import type { Db, Document } from 'mongodb';
@@ -195,6 +196,7 @@ export const EXPECTED_DATABASE_COLLECTIONS = [
   { name: 'notifications', validator: NOTIFICATION_INBOX_READ_STATE_VALIDATOR },
   { name: 'notificationcampaigns', validator: NOTIFICATION_CAMPAIGN_VALIDATOR },
   { name: 'userdevices', validator: USER_DEVICE_SESSION_VALIDATOR },
+  { name: 'consultationcallinvitations', validator: CALL_INVITATION_VALIDATOR },
   CARE_TASK_POLICY_V1_CARE_TASK_COLLECTION,
   CARE_TASK_POLICY_V1_HEALTH_EVALUATION_COLLECTION,
   CARE_TASK_POLICY_V1_CONTENT_COLLECTION,
@@ -443,6 +445,7 @@ export const MANAGED_DATABASE_INDEXES = [
   },
   ...E4_NOTIFICATION_INDEXES.filter((index) => index.collection !== 'devicetokens'),
   ...USER_DEVICE_INDEXES,
+  ...CALL_INVITATION_INDEXES,
   ...CC000_FOUNDATION_INDEXES,
   ...CC001A_INDEXES,
   ...CC002_CARE_TASK_INDEXES,

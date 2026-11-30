@@ -12,11 +12,7 @@ import {
 export class FirebasePushProvider implements PushProviderPort {
   constructor(private readonly config: ConfigService) {}
 
-  async send(input: {
-    token: string;
-    notificationId: string;
-    category: string;
-  }) {
+  private messaging() {
     const projectId = this.config.get<string>('FCM_PROJECT_ID')?.trim();
     if (!projectId) throw new Error('FCM_CONFIGURATION_MISSING');
     const app =
@@ -28,8 +24,35 @@ export class FirebasePushProvider implements PushProviderPort {
         },
         'healthcare-notifications',
       );
+    return getMessaging(app);
+  }
+
+  async sendIncomingCall(
+    token: string,
+    data: Record<string, string>,
+    expiresAt: Date,
+    priority: 'high' | 'normal' = 'high',
+  ) {
+    const ttl = expiresAt.getTime() - Date.now();
+    if (ttl <= 0) return;
     try {
-      await getMessaging(app).send({
+      await this.messaging().send({
+        token: decryptPushToken(token),
+        data,
+        android: { priority, ttl },
+      });
+    } catch (error) {
+      this.mapError(error);
+    }
+  }
+
+  async send(input: {
+    token: string;
+    notificationId: string;
+    category: string;
+  }) {
+    try {
+      await this.messaging().send({
         token: decryptPushToken(input.token),
         notification: {
           title: 'HealthcareApp',
@@ -53,18 +76,22 @@ export class FirebasePushProvider implements PushProviderPort {
         },
       });
     } catch (error) {
-      const code =
-        typeof error === 'object' && error && 'code' in error
-          ? String((error as { code: unknown }).code)
-          : '';
-      if (
-        code === 'messaging/registration-token-not-registered' ||
-        code === 'messaging/invalid-registration-token'
-      )
-        throw new InvalidPushTokenError();
-      throw new Error(
-        code.startsWith('messaging/') ? code : 'FCM_TEMPORARY_FAILURE',
-      );
+      this.mapError(error);
     }
+  }
+
+  private mapError(error: unknown): never {
+    const code =
+      typeof error === 'object' && error && 'code' in error
+        ? String((error as { code: unknown }).code)
+        : '';
+    if (
+      code === 'messaging/registration-token-not-registered' ||
+      code === 'messaging/invalid-registration-token'
+    )
+      throw new InvalidPushTokenError();
+    throw new Error(
+      code.startsWith('messaging/') ? code : 'FCM_TEMPORARY_FAILURE',
+    );
   }
 }

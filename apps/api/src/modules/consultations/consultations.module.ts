@@ -47,6 +47,12 @@ import { ConsultationCallService } from './application/services/consultations/co
 import { CONSULTATION_CALL_SIGNALING } from './application/ports/consultation-call-signaling.port';
 import { RedisConsultationCallSignalingAdapter } from './infrastructure/redis-consultation-call-signaling.adapter';
 import { AuthenticationModule } from '../authentication/authentication.module';
+import { CallInvitationsController } from './presentation/controllers/consultations/call-invitations.controller';
+import { CallInvitationsService } from './application/services/consultations/call-invitations.service';
+import { CALL_INVITATIONS } from './application/ports/call-invitations.port';
+import { MongooseCallInvitationsRepository } from './infrastructure/mongoose/repositories/mongoose-call-invitations.repository';
+import { CallInvitationRecord, CallInvitationSchema } from './infrastructure/mongoose/schemas/call-invitation.schema';
+import { DeliverCallInvitation } from './application/services/consultations/deliver-call-invitation.service';
 
 @Module({
   imports: [
@@ -59,6 +65,7 @@ import { AuthenticationModule } from '../authentication/authentication.module';
     OutboxModule,
     BillingModule,
     MongooseModule.forFeature([
+      { name: CallInvitationRecord.name, schema: CallInvitationSchema },
       { name: Consultation.name, schema: ConsultationSchema },
       { name: Message.name, schema: MessageSchema },
       { name: Review.name, schema: ReviewSchema },
@@ -70,6 +77,7 @@ import { AuthenticationModule } from '../authentication/authentication.module';
     ]),
   ],
   controllers: [
+    CallInvitationsController,
     ConsultationsController,
     AvailabilitySlotsController,
     DoctorQueueController,
@@ -77,6 +85,10 @@ import { AuthenticationModule } from '../authentication/authentication.module';
     ReviewsController,
   ],
   providers: [
+    DeliverCallInvitation,
+    CallInvitationsService,
+    MongooseCallInvitationsRepository,
+    { provide: CALL_INVITATIONS, useExisting: MongooseCallInvitationsRepository },
     ConsultationsService,
     ConsultationsGateway,
     ConsultationHeartbeatService,
@@ -110,6 +122,8 @@ import { AuthenticationModule } from '../authentication/authentication.module';
     },
   ],
   exports: [
+    DeliverCallInvitation,
+    CallInvitationsService,
     ConsultationsService,
     ChatService,
     ReviewsService,

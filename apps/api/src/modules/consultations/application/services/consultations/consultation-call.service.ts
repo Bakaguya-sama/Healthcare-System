@@ -43,7 +43,10 @@ export class ConsultationCallService {
   ): Promise<ConsultationCallParticipant> {
     if (this.config.get<boolean>('RTC_ENABLED') !== true)
       throw new ServiceUnavailableException('Consultation calling is disabled');
-    if (!(await this.sessions.isActiveSession(actorId, sessionId)))
+    if (
+      !sessionId ||
+      !(await this.sessions.isActiveSession(actorId, sessionId))
+    )
       throw new ConsultationCallSessionRevokedError();
     if (!(await this.users.isActiveNotificationRecipient(actorId)))
       throw new ForbiddenException('Account cannot join a consultation call');
@@ -67,6 +70,20 @@ export class ConsultationCallService {
     if (!peerId)
       throw new ForbiddenException('Consultation participant required');
     return { consultationId: String(consultation._id), actorId, peerId };
+  }
+
+  async isCallEligible(
+    consultationId: string,
+    callerId: string,
+    calleeId: string,
+  ) {
+    if (this.config.get<boolean>('RTC_ENABLED') !== true) return false;
+    const peer = await this.findPeerForSessionCleanup(consultationId, callerId);
+    return (
+      peer?.peerId === calleeId &&
+      (await this.users.isActiveNotificationRecipient(callerId)) &&
+      (await this.users.isActiveNotificationRecipient(calleeId))
+    );
   }
 
   async findPeerForSessionCleanup(consultationId: string, actorId: string) {

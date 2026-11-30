@@ -51,6 +51,28 @@ export class MongooseNotificationPushRepository implements NotificationPushRepos
     }));
   }
 
+  async listAndroidDevices(userId: string) {
+    const rows = await this.devices
+      .find({ userId: new Types.ObjectId(userId), platform: 'android' })
+      .select('_id +tokenCiphertext +sessionFamilyId')
+      .lean()
+      .exec();
+    return rows.map((row) => ({
+      id: String(row._id),
+      token: row.tokenCiphertext,
+      sessionFamilyId: row.sessionFamilyId,
+    }));
+  }
+
+  async removeInvalidDevice(deviceId: string, userId: string, token: string) {
+    await this.devices.deleteOne({
+      _id: new Types.ObjectId(deviceId),
+      userId: new Types.ObjectId(userId),
+      platform: 'android',
+      tokenCiphertext: token,
+    });
+  }
+
   async isDeviceStillOwned(deviceId: string, userId: string, token: string) {
     if (!Types.ObjectId.isValid(deviceId) || !Types.ObjectId.isValid(userId))
       return false;

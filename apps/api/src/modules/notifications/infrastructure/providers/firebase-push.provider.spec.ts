@@ -58,6 +58,20 @@ describe('FirebasePushProvider', () => {
     await expect(provider.send({ token: encryptedToken, notificationId: 'notification-123', category: 'campaign' })).rejects.toBeInstanceOf(InvalidPushTokenError);
   });
 
+  it('expires Android ringing pushes and uses a data-only payload with a bounded TTL', async () => {
+    const data = { type: 'consultation_call_invitation.v1', callId: 'synthetic-call', version: '1' };
+    await provider.sendIncomingCall(encryptedToken, data, new Date(Date.now() - 1000));
+    expect(mockSend).not.toHaveBeenCalled();
+    await provider.sendIncomingCall(encryptedToken, data, new Date(Date.now() + 30_000));
+    const message = mockSend.mock.calls[0][0];
+    expect(message.data).toEqual(data);
+    expect(message.android.priority).toBe('high');
+    expect(message.android.ttl).toBeGreaterThan(0);
+    expect(message.android.ttl).toBeLessThanOrEqual(30_000);
+    expect(message.notification).toBeUndefined();
+    expect(message.apns).toBeUndefined();
+  });
+
   it('maps transient Firebase failures to a safe provider code', async () => {
     mockSend.mockRejectedValueOnce({ code: 'messaging/server-unavailable' });
     await expect(provider.send({ token: encryptedToken, notificationId: 'notification-123', category: 'campaign' })).rejects.toThrow('messaging/server-unavailable');

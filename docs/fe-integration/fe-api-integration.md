@@ -119,11 +119,35 @@ Push chỉ được gửi khi user bật push trên thiết bị, device token c
 
 ## Cuộc gọi WebRTC foreground — RTC-01
 
+### Lời mời gọi — RTC-02
+
+| STT | Nhóm | Tên | Method + Endpoint | Auth | Input | Response | Error | Mục đích |
+| --: | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | Cuộc gọi | Mời gọi | `POST /api/v1/consultations/{id}/call-invitations` | JWT participant | `Idempotency-Key`, `{ mode: 'audio' hoặc 'video' }` | 201 `RtcCallInvitation` | 400, 403, 409, 503 | Tạo lời mời 30 giây. Retry giữ nguyên key. |
+| 2 | Cuộc gọi | Tìm lời mời hiện tại | `GET /api/v1/consultations/{id}/call-invitations/active` | JWT participant | Consultation ID | 200 `RtcCallInvitation` hoặc null | 403, 503 | Khôi phục UI khi mở lại màn hình consultation. |
+| 3 | Cuộc gọi | Xem một lời mời | `GET /api/v1/consultations/{id}/call-invitations/{callId}` | JWT participant | Consultation ID và call ID | 200 `RtcCallInvitation` | 403, 404, 503 | Đồng bộ trạng thái sau hint. |
+| 4 | Cuộc gọi | Mở từ push | `GET /api/v1/call-invitations/{callId}` | JWT participant | Call ID | 200 `RtcCallInvitation` | 403, 404, 503 | Kiểm tra trạng thái hiện tại trước khi thao tác. |
+| 5 | Cuộc gọi | Xử lý lời mời | `POST /api/v1/consultations/{id}/call-invitations/{callId}/actions` | JWT participant | `{ action }` | 201 `RtcCallInvitation` | 400, 403, 404, 409, 503 | Người nhận accept/reject, người gọi cancel, hai phía end sau accept. |
+
+Event `call.invitation.v1.changed` trên `/consultations` mang `consultationId`,
+`callId`, `status`, `version`. Bỏ bản cũ theo call ID/version rồi refetch. Khi mở lại
+màn hình sau mất mạng, đọc trạng thái active hoặc call ID từ notification. Android
+nhận `consultation_call_invitation.v1` có `expiresAt`, tên và role người gọi nếu có.
+`consultation_call_state.v1` báo thay đổi trạng thái. Giá trị trong FCM data là chuỗi.
+Lời mời hết hạn phải đóng UI. Khi hệ điều hành ẩn nội dung hoặc thiếu tên/role, dùng
+nhãn chung. Bắt đầu RTC-01 sau accept và khi hai phía đã join. Thiết bị khác có thể
+nhận trạng thái accepted nhưng chỉ session family thắng được phép vào media. Camera
+người nhận cần xác nhận riêng. Mỗi phía gửi `call.v1.ready` sau khi chuẩn bị
+PeerConnection. Người gọi tạo offer khi đã ready và nhận ready từ peer hoặc ack
+`peerReady: true`. Backend kiểm tra cả hai lease đã ready khi RTC-02 bật.
+
+### Signaling và media
+
 | STT | Nhóm | Tên | Method + Endpoint | Auth | Input | Response | Error | Mục đích |
 | --: | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | Cuộc gọi | Lấy cấu hình ICE/TURN ngắn hạn | `GET /api/v1/consultations/{id}/call/ice-servers` | Bearer JWT của Patient/Doctor tham gia consultation | Path `id`; session ID lấy từ JWT | `GetConsultationCallIceServersResponse` | 401; 403 nếu không đúng participant/trạng thái; 503 nếu RTC/TURN tắt hoặc chưa cấu hình | Lấy TURN credential HMAC ngắn hạn; không lưu hoặc ghi log credential. |
 
-Call chỉ là audio/video 1:1 foreground trong consultation đã được chấp nhận và session đang `in_consultation` hoặc được phép reconnect từ `interrupted`. Quyền gọi khác quyền đọc chat. Server tự suy ra consultation/peer, kiểm tra account và session còn active khi join, heartbeat, relay và end. Mỗi user chỉ có một socket device lease trong call; lease hết hạn khi disconnect/crash. Không gửi media qua backend, không lưu SDP/ICE, không ghi hình và không hỗ trợ incoming background call.
+Media RTC-01 vẫn chạy audio/video 1:1 foreground trong consultation đã được chấp nhận và session đang `in_consultation` hoặc được phép reconnect từ `interrupted`. RTC-02 bổ sung kênh nhận lời mời khi Android chạy nền. Quyền gọi khác quyền đọc chat. Server tự suy ra consultation/peer, kiểm tra account và session còn active khi join, heartbeat, relay và end. Mỗi user chỉ có một socket device lease trong call. Khi socket mất kết nối, lease được giải phóng hoặc tự hết hạn. Media đi trực tiếp hoặc qua TURN. Backend chỉ relay SDP/ICE và không ghi hình.
 
 | Event trên `/consultations` | Hướng | Payload / kết quả | Hành vi FE |
 | :--- | :--- | :--- | :--- |

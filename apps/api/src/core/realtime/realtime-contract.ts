@@ -2,7 +2,7 @@ export const realtimeContract = {
   asyncapi: '3.0.0',
   info: {
     title: 'Healthcare realtime contract',
-    version: '2.1.0',
+    version: '2.2.0',
     description: 'Consultation, notification and foreground call contract.',
   },
   servers: {
@@ -79,6 +79,9 @@ export const realtimeContract = {
         'call.v1.leave': { $ref: '#/components/messages/callLeave' },
         'call.v1.end': { $ref: '#/components/messages/callEnd' },
         'call.v1.signal': { $ref: '#/components/messages/callSignal' },
+        'call.invitation.v1.changed': {
+          $ref: '#/components/messages/callInvitationChanged',
+        },
         'auth.session.revoked.v1': {
           $ref: '#/components/messages/sessionRevoked',
         },
@@ -293,6 +296,29 @@ export const realtimeContract = {
           type: 'object',
           required: ['consultationId'],
           properties: { consultationId: { type: 'string' } },
+        },
+      },
+      callInvitationChanged: {
+        description:
+          'State hint for the authorized consultation participant. Refetch the invitation on reconnect.',
+        payload: {
+          type: 'object',
+          required: ['consultationId', 'callId', 'status', 'version'],
+          properties: {
+            consultationId: { type: 'string' },
+            callId: { type: 'string' },
+            status: {
+              enum: [
+                'ringing',
+                'accepted',
+                'rejected',
+                'cancelled',
+                'expired',
+                'ended',
+              ],
+            },
+            version: { type: 'integer', minimum: 1 },
+          },
         },
       },
       callSignal: {

@@ -416,6 +416,7 @@ import {
 
 import { USER_DEVICE_MIGRATION } from './202611301000-e4-user-devices';
 import { USER_DEVICE_SESSION_MIGRATION } from './202611301100-e4-device-session-family';
+import { CALL_INVITATION_MIGRATION } from './202611301200-rtc-call-invitations';
 
 export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
   {
@@ -834,6 +835,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
   },
   USER_DEVICE_MIGRATION,
   USER_DEVICE_SESSION_MIGRATION,
+  CALL_INVITATION_MIGRATION,
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(

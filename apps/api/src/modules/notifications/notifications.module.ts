@@ -1,3 +1,5 @@
+import { AndroidIncomingCallPush } from './application/services/android-incoming-call-push.service';
+import { AuthenticationModule } from '../authentication/authentication.module';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ConfigModule } from '@nestjs/config';
@@ -40,11 +42,14 @@ import { DeliverNotificationPush } from './application/services/deliver-notifica
 import {
   NOTIFICATION_PUSH_REPOSITORY,
   PUSH_PROVIDER,
+  ANDROID_CALL_DEVICES,
+  ANDROID_CALL_PUSH_PROVIDER,
 } from './application/ports/notification-push.port';
 import { MongooseNotificationPushRepository } from './infrastructure/mongoose/repositories/mongoose-notification-push.repository';
 
 @Module({
   imports: [
+    AuthenticationModule,
     ConfigModule,
     MongooseModule.forFeature([
       { name: Notification.name, schema: NotificationSchema },
@@ -64,6 +69,7 @@ import { MongooseNotificationPushRepository } from './infrastructure/mongoose/re
     DeviceTokensController,
   ],
   providers: [
+    AndroidIncomingCallPush,
     NotificationsService,
     NotificationsGateway,
     MongooseNotificationInboxRepository,
@@ -85,7 +91,12 @@ import { MongooseNotificationPushRepository } from './infrastructure/mongoose/re
     DeviceTokenService,
     FirebasePushProvider,
     { provide: PUSH_PROVIDER, useExisting: FirebasePushProvider },
+    { provide: ANDROID_CALL_PUSH_PROVIDER, useExisting: FirebasePushProvider },
     MongooseNotificationPushRepository,
+    {
+      provide: ANDROID_CALL_DEVICES,
+      useExisting: MongooseNotificationPushRepository,
+    },
     {
       provide: NOTIFICATION_PUSH_REPOSITORY,
       useExisting: MongooseNotificationPushRepository,
@@ -93,6 +104,7 @@ import { MongooseNotificationPushRepository } from './infrastructure/mongoose/re
     DeliverNotificationPush,
   ],
   exports: [
+    AndroidIncomingCallPush,
     NotificationsService,
     NotificationsGateway,
     NotificationCampaignsService,

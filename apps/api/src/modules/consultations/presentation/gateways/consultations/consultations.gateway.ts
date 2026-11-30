@@ -1,4 +1,5 @@
-import { Inject, Logger } from '@nestjs/common';
+import { Inject, Logger, Optional } from '@nestjs/common';
+import { CallInvitationsService } from '../../../application/services/consultations/call-invitations.service';
 import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
@@ -19,6 +20,7 @@ import {
 } from '../../../application/services/consultations/consultation-call.service';
 import {
   CONSULTATION_CALL_SIGNALING,
+  callLeaseKey,
   type ConsultationCallSignal,
   type ConsultationCallSignalingPort,
 } from '../../../application/ports/consultation-call-signaling.port';
@@ -42,6 +44,13 @@ interface AuthSocket extends Socket {
 
 type CallSignalType = 'ready' | 'offer' | 'answer' | 'ice';
 
+function joinedInvitations(socket: Socket): Map<string, string> {
+  return (socket.data.joinedInvitations ??= new Map<string, string>()) as Map<
+    string,
+    string
+  >;
+}
+
 @WebSocketGateway({ namespace: '/consultations' })
 export class ConsultationsGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
@@ -54,6 +63,7 @@ export class ConsultationsGateway
     private readonly callAccess: ConsultationCallService,
     @Inject(CONSULTATION_CALL_SIGNALING)
     private readonly callSignals: ConsultationCallSignalingPort,
+    @Optional() private readonly invitations?: CallInvitationsService,
   ) {}
 
   @WebSocketServer()
@@ -103,27 +113,26 @@ export class ConsultationsGateway
     const calls = client.data.callConsultationIds as Set<string> | undefined;
     if (!calls || !client.userId) return;
     for (const consultationId of calls) {
+      const callId = joinedInvitations(client).get(consultationId);
+      const lease = callLeaseKey(consultationId, callId);
       try {
         const participant = await this.callAccess.authorizeParticipant(
           consultationId,
           client.userId,
           client.sessionId ?? '',
         );
-        await this.callSignals.release(
-          consultationId,
-          client.userId,
-          client.id,
-        );
+        await this.callSignals.release(lease, client.userId, client.id);
         await this.callSignals.publish({
           consultationId,
           fromUserId: client.userId,
           toUserId: participant.peerId,
           type: 'leave',
+          callId,
         });
       } catch {
         // The database/session may already be unavailable or revoked; Redis TTL cleans the lease.
         await this.callSignals
-          .release(consultationId, client.userId, client.id)
+          .release(lease, client.userId, client.id)
           .catch(() => false);
       }
     }
@@ -137,10 +146,11 @@ export class ConsultationsGateway
   ) {
     const consultationId = this.requireConsultationId(body?.consultationId);
     const participant = await this.authorizeCall(client, consultationId);
+    const lease = callLeaseKey(consultationId, participant.callId);
     if (!(await this.callSignals.allowSignal(consultationId, client.userId)))
       throw new WsException('Call signal rate limit exceeded');
     const acquired = await this.callSignals.claim(
-      consultationId,
+      lease,
       client.userId,
       client.id,
     );
@@ -152,6 +162,8 @@ export class ConsultationsGateway
       (client.data.callConsultationIds as Set<string> | undefined) ??
       new Set<string>();
     calls.add(consultationId);
+    if (participant.callId)
+      joinedInvitations(client).set(consultationId, participant.callId);
     client.data.callConsultationIds = calls;
     try {
       const relay = await this.callAccess.getIceServers(
@@ -159,14 +171,13 @@ export class ConsultationsGateway
         client.userId,
         client.sessionId!,
       );
-      if (
-        await this.callSignals.isPresent(consultationId, participant.peerId)
-      ) {
+      if (await this.callSignals.isPresent(lease, participant.peerId)) {
         await this.callSignals.publish({
           consultationId,
           fromUserId: client.userId,
           toUserId: participant.peerId,
           type: 'peer_joined',
+          callId: participant.callId,
         });
       }
       return {
@@ -176,8 +187,9 @@ export class ConsultationsGateway
         relayCredentialExpiresAt: relay.data.expiresAt,
       };
     } catch (error) {
-      await this.callSignals.release(consultationId, client.userId, client.id);
+      await this.callSignals.release(lease, client.userId, client.id);
       calls.delete(consultationId);
+      joinedInvitations(client).delete(consultationId);
       if (error instanceof WsException) throw error;
       throw new WsException('Consultation call is unavailable');
     }
@@ -189,13 +201,14 @@ export class ConsultationsGateway
     @MessageBody() body: { consultationId?: string },
   ) {
     const consultationId = this.requireConsultationId(body?.consultationId);
-    await this.authorizeCall(client, consultationId);
+    const participant = await this.authorizeCall(client, consultationId);
+    this.requireJoinedInvitation(client, consultationId, participant.callId);
     if (
       !(client.data.callConsultationIds as Set<string> | undefined)?.has(
         consultationId,
       ) ||
       !(await this.callSignals.heartbeat(
-        consultationId,
+        callLeaseKey(consultationId, participant.callId),
         client.userId,
         client.id,
       ))
@@ -319,12 +332,13 @@ export class ConsultationsGateway
   ) {
     const consultationId = this.requireConsultationId(rawId);
     const participant = await this.authorizeCall(client, consultationId);
+    this.requireJoinedInvitation(client, consultationId, participant.callId);
     if (
       !(client.data.callConsultationIds as Set<string> | undefined)?.has(
         consultationId,
       ) ||
       !(await this.callSignals.heartbeat(
-        consultationId,
+        callLeaseKey(consultationId, participant.callId),
         client.userId,
         client.id,
       ))
@@ -332,7 +346,23 @@ export class ConsultationsGateway
       throw new WsException('Join the call before sending a signal');
     if (!(await this.callSignals.allowSignal(consultationId, client.userId)))
       throw new WsException('Call signal rate limit exceeded');
-    if (!(await this.callSignals.isPresent(consultationId, participant.peerId)))
+    const lease = callLeaseKey(consultationId, participant.callId);
+    let peerReady: boolean | undefined;
+    if (participant.callId && type === 'ready') {
+      if (!(await this.callSignals.markReady(lease, client.userId, client.id)))
+        throw new WsException('Call session expired; join again');
+      peerReady = await this.callSignals.isReady(lease, participant.peerId);
+      if (!(await this.callSignals.isPresent(lease, participant.peerId)))
+        return { version: 1, consultationId, accepted: true, peerReady };
+    }
+    if (
+      participant.callId &&
+      type === 'offer' &&
+      (!(await this.callSignals.isReady(lease, client.userId)) ||
+        !(await this.callSignals.isReady(lease, participant.peerId)))
+    )
+      throw new WsException('Both participants must be ready before the offer');
+    if (!(await this.callSignals.isPresent(lease, participant.peerId)))
       throw new WsException('The other participant is not connected');
     await this.callSignals.publish({
       consultationId,
@@ -340,8 +370,14 @@ export class ConsultationsGateway
       toUserId: participant.peerId,
       type,
       payload,
+      callId: participant.callId,
     });
-    return { version: 1, consultationId, accepted: true };
+    return {
+      version: 1,
+      consultationId,
+      accepted: true,
+      ...(peerReady !== undefined && { peerReady }),
+    };
   }
 
   private async endCallSocket(
@@ -351,18 +387,35 @@ export class ConsultationsGateway
   ) {
     const consultationId = this.requireConsultationId(rawId);
     const participant = await this.authorizeCall(client, consultationId);
+    this.requireJoinedInvitation(client, consultationId, participant.callId);
     if (
       !(client.data.callConsultationIds as Set<string> | undefined)?.delete(
         consultationId,
       )
     )
       throw new WsException('Call is not joined');
-    await this.callSignals.release(consultationId, client.userId, client.id);
+    await this.callSignals.release(
+      callLeaseKey(consultationId, participant.callId),
+      client.userId,
+      client.id,
+    );
+    joinedInvitations(client).delete(consultationId);
+    if (participant.callId && type === 'end' && this.invitations) {
+      await this.invitations.act(
+        consultationId,
+        participant.callId,
+        client.userId,
+        client.sessionId!,
+        'end',
+      );
+      return { version: 1, consultationId, ended: true };
+    }
     await this.callSignals.publish({
       consultationId,
       fromUserId: client.userId,
       toUserId: participant.peerId,
       type,
+      callId: participant.callId,
     });
     return { version: 1, consultationId, ended: true };
   }
@@ -371,13 +424,20 @@ export class ConsultationsGateway
     if (!client.userId || !client.sessionId)
       throw new WsException('Active sign-in session required');
     try {
-      return await this.callAccess.authorizeParticipant(
+      const participant = await this.callAccess.authorizeParticipant(
         consultationId,
         client.userId,
         client.sessionId,
       );
+      const callId = await this.invitations?.authorizeMedia(
+        consultationId,
+        client.userId,
+        client.sessionId,
+      );
+      return { ...participant, callId };
     } catch (error) {
       if (error instanceof ConsultationCallSessionRevokedError) {
+        const callId = joinedInvitations(client).get(consultationId);
         const calls = client.data.callConsultationIds as
           | Set<string>
           | undefined;
@@ -385,7 +445,11 @@ export class ConsultationsGateway
           .findPeerForSessionCleanup(consultationId, client.userId)
           .catch(() => null);
         await this.callSignals
-          .release(consultationId, client.userId, client.id)
+          .release(
+            callLeaseKey(consultationId, callId),
+            client.userId,
+            client.id,
+          )
           .catch(() => false);
         calls?.delete(consultationId);
         if (peer)
@@ -395,6 +459,7 @@ export class ConsultationsGateway
               fromUserId: client.userId,
               toUserId: peer.peerId,
               type: 'end',
+              callId,
               payload: { reason: 'session_revoked' },
             })
             .catch(() => undefined);
@@ -412,20 +477,83 @@ export class ConsultationsGateway
   private requireConsultationId(value?: string) {
     if (!value || !/^[a-f\d]{24}$/i.test(value))
       throw new WsException('Invalid consultation ID');
-    return value;
+    return value.toLowerCase();
+  }
+
+  private requireJoinedInvitation(
+    socket: Socket,
+    consultationId: string,
+    callId?: string,
+  ) {
+    if (callId && joinedInvitations(socket).get(consultationId) !== callId)
+      throw new WsException('Join the accepted call first');
   }
 
   private async emitCallSignal(signal: ConsultationCallSignal) {
+    if (signal.type === 'invitation_changed') {
+      if (!this.invitations?.enabled() || !signal.invitationId) return;
+      const room = 'user_' + signal.toUserId + '_consultations';
+      for (const socket of this.server.sockets.values()) {
+        const target = socket as AuthSocket;
+        if (
+          !target.rooms.has(room) ||
+          target.userId !== signal.toUserId ||
+          !target.sessionId
+        )
+          continue;
+        try {
+          const call = await this.invitations.get(
+            signal.consultationId,
+            target.userId,
+            target.sessionId,
+            signal.invitationId,
+          );
+          if (!call) continue;
+          if (
+            call.status === 'ended' &&
+            joinedInvitations(target).get(call.consultationId) === call.id
+          ) {
+            await this.callSignals.release(
+              callLeaseKey(call.consultationId, call.id),
+              target.userId,
+              target.id,
+            );
+            if (
+              joinedInvitations(target).get(call.consultationId) === call.id
+            ) {
+              joinedInvitations(target).delete(call.consultationId);
+              (
+                target.data.callConsultationIds as Set<string> | undefined
+              )?.delete(call.consultationId);
+            }
+          }
+          target.emit('call.invitation.v1.changed', {
+            consultationId: call.consultationId,
+            callId: call.id,
+            status: call.status,
+            version: call.version,
+          });
+        } catch {
+          // A revoked session or an unavailable store must not receive the hint.
+        }
+      }
+      return;
+    }
     if (!signal.toSocketId) return;
     const socket = this.server.sockets.get(signal.toSocketId) as
       | AuthSocket
       | undefined;
     if (!socket || socket.userId !== signal.toUserId) return;
+    if (
+      signal.callId &&
+      joinedInvitations(socket).get(signal.consultationId) !== signal.callId
+    )
+      return;
     if (signal.type !== 'end') {
       if (
         !socket.sessionId ||
         (await this.callSignals.getActiveSocketId(
-          signal.consultationId,
+          callLeaseKey(signal.consultationId, signal.callId),
           signal.toUserId,
         )) !== signal.toSocketId
       )
@@ -436,12 +564,19 @@ export class ConsultationsGateway
           signal.toUserId,
           socket.sessionId,
         );
+        const callId = await this.invitations?.authorizeMedia(
+          signal.consultationId,
+          signal.toUserId,
+          socket.sessionId,
+        );
+        if (callId && signal.callId !== callId) return;
+        this.requireJoinedInvitation(socket, signal.consultationId, callId);
       } catch {
         return;
       }
       if (
         (await this.callSignals.getActiveSocketId(
-          signal.consultationId,
+          callLeaseKey(signal.consultationId, signal.callId),
           signal.toUserId,
         )) !== signal.toSocketId
       )
@@ -472,11 +607,13 @@ export class ConsultationsGateway
       const consultationIds =
         callIds instanceof Set ? ([...callIds] as string[]) : [];
       for (const consultationId of consultationIds) {
+        const local = this.server.sockets.get(socket.id);
+        const callId = local && joinedInvitations(local).get(consultationId);
         const participant = await this.callAccess
           .findPeerForSessionCleanup(consultationId, userId)
           .catch(() => null);
         await this.callSignals
-          .release(consultationId, userId, socket.id)
+          .release(callLeaseKey(consultationId, callId), userId, socket.id)
           .catch(() => false);
         if (participant) {
           await this.callSignals
@@ -485,6 +622,7 @@ export class ConsultationsGateway
               fromUserId: 'system',
               toUserId: participant.peerId,
               type: 'end',
+              callId,
               payload: { reason: 'session_revoked' },
             })
             .catch(() => undefined);
@@ -534,6 +672,15 @@ export class ConsultationsGateway
     if (
       ['completed', 'declined', 'no_show', 'cancelled'].includes(payload.action)
     ) {
+      if (this.invitations?.enabled()) {
+        void this.invitations
+          .reconcileConsultation(payload.consultationId)
+          .catch(() =>
+            this.logger.warn(
+              'Unable to reconcile consultation call invitation',
+            ),
+          );
+      }
       void this.callSignals
         .closeConsultation(
           payload.consultationId,

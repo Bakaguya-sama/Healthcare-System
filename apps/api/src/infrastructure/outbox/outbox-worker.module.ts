@@ -1,3 +1,4 @@
+import { ConsultationsModule } from '../../modules/consultations/consultations.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnvironment } from '../../config/environment.validation';
@@ -59,6 +60,7 @@ import { AiAdvisoryModule } from '../../modules/ai-advisory/ai-advisory.module';
 import { FamilyCompanionModule } from '../../modules/family-companion/family-companion.module';
 @Module({
   imports: [
+    ConsultationsModule,
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
@@ -102,4 +104,4 @@ import { FamilyCompanionModule } from '../../modules/family-companion/family-com
     ConsultationStaleRecoveryService,
   ],
 })
-export class OutboxWorkerModule { }
+export class OutboxWorkerModule {}

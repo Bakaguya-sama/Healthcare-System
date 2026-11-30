@@ -7140,3 +7140,26 @@ export interface FacilityDirectoryMapping {
   sourceReferences: string[];
   publishedAt?: Da2IsoDateTime;
 }
+
+export type RtcCallMode = 'audio' | 'video';
+export type RtcCallStatus = 'ringing' | 'accepted' | 'rejected' | 'cancelled' | 'expired' | 'ended';
+export type RtcCallAction = 'accept' | 'reject' | 'cancel' | 'end';
+
+export interface RtcCallInvitationChanged {
+  consultationId: string;
+  callId: string;
+  status: RtcCallStatus;
+  version: number;
+}
+
+export interface RtcCallInvitation extends Omit<RtcCallInvitationChanged, 'callId'> {
+  id: string;
+  callerId: string;
+  calleeId: string;
+  callerName?: string;
+  callerRole?: 'patient' | 'doctor';
+  mode: RtcCallMode;
+  createdAt: Da2IsoDateTime;
+  expiresAt: Da2IsoDateTime;
+  updatedAt: Da2IsoDateTime;
+}

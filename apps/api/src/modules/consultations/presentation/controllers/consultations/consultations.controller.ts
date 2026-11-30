@@ -7,6 +7,7 @@ import {
   Post,
   Query,
   Headers,
+  Optional,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -39,6 +40,7 @@ import { ScheduledBookingService } from '../../../application/services/consultat
 import { ScheduledConsultationResponseDto } from '../../dto/booking-response.dto';
 import { ConsultationQueueService } from '../../../application/services/consultations/consultation-queue.service';
 import { ConsultationCallService } from '../../../application/services/consultations/consultation-call.service';
+import { CallInvitationsService } from '../../../application/services/consultations/call-invitations.service';
 import {
   CheckInResponseDto,
   PatientQueueResponseDto,
@@ -56,6 +58,7 @@ export class ConsultationsController {
     private readonly scheduledBookings: ScheduledBookingService,
     private readonly queue: ConsultationQueueService,
     private readonly calls: ConsultationCallService,
+    @Optional() private readonly invitations?: CallInvitationsService,
   ) {}
 
   @Post('scheduled')
@@ -121,11 +124,12 @@ export class ConsultationsController {
   @ApiOkResponse({
     description: 'TURN credentials ngắn hạn cho participant đang hoạt động',
   })
-  getCallIceServers(
+  async getCallIceServers(
     @CurrentUser('sub') userId: string,
     @CurrentUser('sid') sessionId: string,
     @Param('id') consultationId: string,
   ) {
+    await this.invitations?.authorizeMedia(consultationId, userId, sessionId);
     return this.calls.getIceServers(consultationId, userId, sessionId);
   }
 

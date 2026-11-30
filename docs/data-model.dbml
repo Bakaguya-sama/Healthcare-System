@@ -197,6 +197,28 @@ Table Consultations {
   }
 }
 
+// Runtime collection: consultationcallinvitations.
+Table ConsultationCallInvitations {
+  id varchar [pk, note: 'Opaque ObjectId string used by the API']
+  consultationId varchar [not null]
+  callerId varchar [not null]
+  calleeId varchar [not null]
+  callerFamily varchar [not null, note: 'Internal session binding']
+  calleeFamily varchar [note: 'Internal binding of the first successful accept']
+  mode varchar [not null]
+  status varchar [not null]
+  version int [not null]
+  requestKey varchar [not null]
+  active boolean [not null, note: 'Partial unique index on consultationId for active=true']
+  expiresAt datetime [not null]
+  createdAt datetime [not null]
+  updatedAt datetime [not null]
+
+  indexes {
+    (consultationId, callerId, requestKey) [unique]
+  }
+}
+
 Table ConsultationMessages {
   id ObjectID [pk]
   consultationId ObjectID [not null]

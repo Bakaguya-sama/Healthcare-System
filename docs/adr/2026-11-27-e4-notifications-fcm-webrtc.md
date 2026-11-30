@@ -33,6 +33,13 @@ HealthcareApp đã có inbox in-app và outbox. E4 cần thêm campaign có fan-
 5. Realtime contract được pin `2.1.0`. Các consumer phải xử lý join/ready/offer/answer/ICE/leave/end, reconnect, disconnect, session revoke và teardown media tracks.
 6. `NOTIFICATION_CAMPAIGNS_ENABLED`, `NOTIFICATION_FCM_ENABLED` và `RTC_ENABLED` mặc định false và là kill switch độc lập. Local login/inbox không phụ thuộc FCM/RTC.
 
+**Quyết định tiếp theo 30/11/2026:** RTC-02 mở rộng invitation/ringing cho
+foreground và Android background theo thứ tự foreground → Android; iOS ngoài phạm
+vi RTC-02. Lock screen được
+hiện tên và role người gọi. Backend RTC-02 dùng MongoDB cho lời mời và outbox,
+Redis cho hint và lease theo call ID, và FCM cho thiết bị Android. Xem roadmap-v2
+và runbook RTC-02 để theo dõi gate nghiệm thu client.
+
 ## Ranh giới DDD
 
 - Domain giữ campaign lifecycle, audience allowlist, push-category policy và Consultation call eligibility.

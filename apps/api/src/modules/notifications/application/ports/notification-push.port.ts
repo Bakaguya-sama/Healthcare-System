@@ -28,7 +28,12 @@ export type PushNotification = {
   acceptedDeviceIds: string[];
   invalidDeviceIds: string[];
 };
-export type PushDevice = { id: string; userId: string; token: string; sessionFamilyId?: string };
+export type PushDevice = {
+  id: string;
+  userId: string;
+  token: string;
+  sessionFamilyId?: string;
+};
 
 export interface NotificationPushRepository {
   getNotification(notificationId: string): Promise<PushNotification | null>;
@@ -50,5 +55,33 @@ export interface NotificationPushRepository {
     status: PushDeliveryStatus,
     attemptedAt: Date,
     acceptedAt?: Date,
+  ): Promise<void>;
+}
+
+export const ANDROID_CALL_DEVICES = Symbol('ANDROID_CALL_DEVICES');
+export const ANDROID_CALL_PUSH_PROVIDER = Symbol('ANDROID_CALL_PUSH_PROVIDER');
+
+export interface AndroidCallDevices {
+  listAndroidDevices(
+    userId: string,
+  ): Promise<Array<Pick<PushDevice, 'id' | 'token' | 'sessionFamilyId'>>>;
+  isDeviceStillOwned(
+    deviceId: string,
+    userId: string,
+    token: string,
+  ): Promise<boolean>;
+  removeInvalidDevice(
+    deviceId: string,
+    userId: string,
+    token: string,
+  ): Promise<void>;
+}
+
+export interface AndroidCallPushProvider {
+  sendIncomingCall(
+    token: string,
+    data: Record<string, string>,
+    expiresAt: Date,
+    priority: 'high' | 'normal',
   ): Promise<void>;
 }

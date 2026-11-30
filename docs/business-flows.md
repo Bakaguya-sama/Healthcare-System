@@ -637,6 +637,15 @@ vị trí hoặc xếp hạng chất lượng cơ sở.
 
 ### WebRTC foreground 1:1
 
+**Luồng RTC-02 đã duyệt:** Patient hoặc Doctor chọn audio/video
+và gửi lời mời → thiết bị hợp lệ hiển thị ringing (foreground hoặc background) →
+accept đầu tiên thắng, reject/cancel/timeout được đồng bộ. Timeout pilot 30 giây;
+offline/hết hạn thành missed/expired. Lock screen hiện tên và role người gọi;
+người nhận xác nhận trước khi camera bật. Client kiểm tra state backend trước khi
+join RTC-01 vì push có thể đến trễ. Phạm vi là foreground và Android background;
+không thực hiện iOS trong RTC-02. Backend có API và kênh push Android. UI và
+chuyển tiếp TURN trên thiết bị vẫn cần nghiệm thu riêng.
+
 1. Patient và Doctor chỉ gọi trong consultation đã được chấp nhận với
    `sessionStatus=in_consultation`, hoặc reconnect từ `interrupted` khi
    `requestStatus` vẫn accepted. Quyền gọi không suy ra từ quyền đọc chat.

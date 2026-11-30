@@ -32,6 +32,7 @@ import { ExpireFamilyInvitations } from '../../modules/family-companion/applicat
 import { FamilyHealthSharingNotificationService } from '../../modules/family-companion/infrastructure/outbox/family-health-sharing-notification.service';
 import { NotificationCampaignsService } from '../../modules/notifications/application/services/notification-campaigns.service';
 import { DeliverNotificationPush } from '../../modules/notifications/application/services/deliver-notification-push.service';
+import { DeliverCallInvitation } from '../../modules/consultations/application/services/consultations/deliver-call-invitation.service';
 
 const OUTBOX_QUEUE = 'healthcare-outbox';
 const DISPATCH_JOB = 'dispatch-pending-events';
@@ -85,6 +86,7 @@ export class OutboxWorkerService
     private readonly knowledgeIngestion?: IngestApprovedKnowledgeDocumentService,
     @Optional()
     private readonly moduleRef?: ModuleRef,
+    @Optional() private readonly callInvitations?: DeliverCallInvitation,
   ) {
     this.careAutomationEnabled =
       this.config.get<boolean>('CARE_MONITORING_AUTOMATION_ENABLED') === true;
@@ -391,6 +393,30 @@ export class OutboxWorkerService
         return;
       }
       if (event.eventType === 'notification.campaign.command.v1') {
+        await this.outbox.markDelivered(event._id);
+        return;
+      }
+      if (
+        [
+          'consultation.call.invited.v1',
+          'consultation.call.changed.v1',
+          'consultation.call.expire.v1',
+        ].includes(event.eventType)
+      ) {
+        const { callId } = event.payload as { callId?: string };
+        if (!callId || !this.callInvitations)
+          throw new Error('INVALID_CALL_INVITATION_EVENT');
+        const recheck = await this.callInvitations.deliver(
+          event.eventType,
+          callId,
+        );
+        if (recheck) {
+          await this.outbox.deferUntil(
+            event._id,
+            new Date(Date.now() + 15_000),
+          );
+          return;
+        }
         await this.outbox.markDelivered(event._id);
         return;
       }

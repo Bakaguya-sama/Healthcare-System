@@ -2,7 +2,7 @@
   "asyncapi": "3.0.0",
   "info": {
     "title": "Healthcare realtime contract",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "description": "Consultation, notification and foreground call contract."
   },
   "servers": {
@@ -108,6 +108,9 @@
         },
         "call.v1.signal": {
           "$ref": "#/components/messages/callSignal"
+        },
+        "call.invitation.v1.changed": {
+          "$ref": "#/components/messages/callInvitationChanged"
         },
         "auth.session.revoked.v1": {
           "$ref": "#/components/messages/sessionRevoked"
@@ -475,6 +478,40 @@
           "properties": {
             "consultationId": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "callInvitationChanged": {
+        "description": "State hint for the authorized consultation participant. Refetch the invitation on reconnect.",
+        "payload": {
+          "type": "object",
+          "required": [
+            "consultationId",
+            "callId",
+            "status",
+            "version"
+          ],
+          "properties": {
+            "consultationId": {
+              "type": "string"
+            },
+            "callId": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "ringing",
+                "accepted",
+                "rejected",
+                "cancelled",
+                "expired",
+                "ended"
+              ]
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
             }
           }
         }
