@@ -132,10 +132,9 @@ export class UsersService {
       : null;
   }
 
-  /** Scans active Patient/approved Doctor accounts with a stable (createdAt, _id) cursor. */
-  async findNotificationAudiencePage(
-    input: NotificationAudiencePageInput,
-  ): Promise<NotificationAudienceUser[]> {
+  private buildNotificationAudienceFilter(
+    input: Pick<NotificationAudiencePageInput, 'targetType' | 'userIds' | 'roles'>,
+  ): Record<string, unknown> | null {
     const eligible = [
       { role: UserRole.PATIENT, accountStatus: AccountStatus.ACTIVE },
       {
@@ -148,8 +147,39 @@ export class UsersService {
       input.targetType === 'all' || input.targetType === 'individual'
         ? [UserRole.PATIENT, UserRole.DOCTOR]
         : (input.roles?.map((role) => role as UserRole) ?? []);
+    const matched = eligible.filter((entry) =>
+      roles.includes(entry.role as UserRole),
+    );
+    if (matched.length === 0) return null;
+
+    const filter: Record<string, unknown> = { $or: matched };
+    if (input.targetType === 'individual') {
+      const validIds = (input.userIds ?? []).filter((id) =>
+        Types.ObjectId.isValid(id),
+      );
+      if (validIds.length === 0) return null;
+      filter._id = { $in: validIds.map((id) => new Types.ObjectId(id)) };
+    }
+    return filter;
+  }
+
+  /** Counts active Patient/approved Doctor accounts matching a campaign target. */
+  async countNotificationAudience(
+    input: Pick<NotificationAudiencePageInput, 'targetType' | 'userIds' | 'roles'>,
+  ): Promise<number> {
+    const filter = this.buildNotificationAudienceFilter(input);
+    if (!filter) return 0;
+    return this.userModel.countDocuments(filter).exec();
+  }
+
+  /** Scans active Patient/approved Doctor accounts with a stable (createdAt, _id) cursor. */
+  async findNotificationAudiencePage(
+    input: NotificationAudiencePageInput,
+  ): Promise<NotificationAudienceUser[]> {
+    const baseFilter = this.buildNotificationAudienceFilter(input);
+    if (!baseFilter) return [];
     const filter: Record<string, unknown> = {
-      $or: eligible.filter((entry) => roles.includes(entry.role as UserRole)),
+      ...baseFilter,
       $and: [
         {
           $or: [
@@ -162,16 +192,6 @@ export class UsersService {
         },
       ],
     };
-    if (input.targetType === 'individual') {
-      filter._id = {
-        $in: (input.userIds ?? []).map((id) => new Types.ObjectId(id)),
-      };
-    }
-    if (input.targetType === 'segment' && input.roles?.length) {
-      filter.$or = eligible.filter((entry) =>
-        roles.includes(entry.role as UserRole),
-      );
-    }
     if (input.after) {
       (filter.$and as Record<string, unknown>[]).push({
         $or: [

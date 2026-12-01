@@ -64,9 +64,9 @@ import { MongooseNotificationPushRepository } from './infrastructure/mongoose/re
     PlatformAuditModule,
   ],
   controllers: [
-    NotificationsController,
-    NotificationCampaignsController,
     DeviceTokensController,
+    NotificationCampaignsController,
+    NotificationsController,
   ],
   providers: [
     AndroidIncomingCallPush,
