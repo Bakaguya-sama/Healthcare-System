@@ -408,7 +408,6 @@ export class ConsultationsGateway
         client.sessionId!,
         'end',
       );
-      return { version: 1, consultationId, ended: true };
     }
     await this.callSignals.publish({
       consultationId,
