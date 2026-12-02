@@ -92,6 +92,10 @@ export class AiAssistantController {
             'general_consultation',
           ],
         },
+        language: {
+          type: 'string',
+          enum: ['vi', 'en'],
+        },
         images: {
           type: 'array',
           items: { type: 'string', format: 'binary' },

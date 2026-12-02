@@ -5,6 +5,9 @@ import type {
 } from './care-summary-narrative.port';
 import { LlmGatewayService } from '../../infrastructure/retrieval/llm-gateway.service';
 
+const BASE_SYSTEM_INSTRUCTION =
+  'Use only provided facts. Never diagnose, prescribe, change medication or severity, or claim certainty. Return only JSON with overview, observations, missingData, alertsToMention, questionsForDoctor, disclaimer. Every value must be a string or a string array.';
+
 @Injectable()
 export class CareSummaryNarrativeService implements CareSummaryNarrativePort {
   constructor(private readonly llm: LlmGatewayService) {}
@@ -21,20 +24,19 @@ export class CareSummaryNarrativeService implements CareSummaryNarrativePort {
           : 'Đối tượng đọc: chính bệnh nhân. Xưng hô thân thiện ("bạn"), ngôn ngữ dễ hiểu, thực tế.';
     const langRule =
       language === 'en'
-        ? 'Respond ONLY in English.'
-        : 'Trả lời HOÀN TOÀN BẰNG TIẾNG VIỆT tự nhiên, rõ ràng (không xen câu tiếng Anh).';
+        ? 'Output format for FE: Respond ONLY in English.'
+        : 'Output format for FE: Trả lời HOÀN TOÀN BẰNG TIẾNG VIỆT tự nhiên, rõ ràng (không xen câu tiếng Anh).';
 
     const response = await this.llm.generateJson({
       modelName: 'gemini-2.5-flash-lite',
       systemInstruction: [
+        BASE_SYSTEM_INSTRUCTION,
         langRule,
         audienceNote,
-        'Use ONLY provided facts (and reportWindow dates/day-span or statistics.tasks.adherence*100 percentage if present). Never invent metrics or clinical numbers.',
-        'Always provide 1-3 concise, useful grounded bullets in observations (if finalized closed-day statistics have 0 readings and 0 tasks, state that clearly and summarize the reporting window; also explain in missingData if closed-day records are absent before the daily cutoff or if facts.missingData has entries). Always include 1-2 practical questionsForDoctor.',
+        'You may reference reportWindow dates/day-span and statistics.tasks.adherence*100 percentage if present. Always provide 1-3 concise, useful grounded bullets in observations and 1-2 practical questionsForDoctor; if finalized closed-day statistics have 0 readings and 0 tasks, state that clearly in observations and missingData.',
         language === 'en'
           ? 'Do NOT use the words diagnosis, diagnose, prescribed, prescription, prescribe, dose, dosage, or stop taking anywhere (not even inside the disclaimer). Use a disclaimer similar to: "This summary is informational and does not replace advice from your healthcare professional or emergency services."'
-          : 'Tuyệt đối KHÔNG tự ý chỉ định thuốc, thay đổi liều hay khẳng định bệnh lý; phần disclaimer nên ghi rõ tương tự: "Thông tin tóm tắt chỉ mang tính chất hỗ trợ theo dõi, không thay thế tư vấn chuyên môn của bác sĩ hay dịch vụ cấp cứu 115."',
-        'Return only valid JSON with keys: overview, observations, missingData, alertsToMention, questionsForDoctor, disclaimer. Every value must be a string (overview, disclaimer) or a string array (observations, missingData, alertsToMention, questionsForDoctor).',
+          : 'Trong mọi trường (kể cả disclaimer) không dùng các từ cấm như tự kê đơn, chẩn đoán xác định; phần disclaimer ghi rõ tương tự: "Thông tin tóm tắt chỉ mang tính chất hỗ trợ theo dõi, không thay thế tư vấn chuyên môn của bác sĩ hay dịch vụ cấp cứu 115."',
       ].join(' '),
       prompt: JSON.stringify(input),
     });

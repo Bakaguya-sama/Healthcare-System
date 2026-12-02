@@ -199,4 +199,106 @@ describe('AiMessageOrchestrationService external literature quarantine', () => {
     expect(res.metricsAnalyzedCount).toBe(1);
     expect(res.data.overview).toBe('Tổng quan ổn định.');
   });
+
+  it('forwards language=en to prompt builder and returns English fallback when RAG has no relevant source', async () => {
+    const userId = '507f1f77bcf86cd799439011';
+    const conversationId = '507f1f77bcf86cd799439012';
+    const baseConv = {
+      _id: conversationId,
+      userId: { toString: () => userId },
+      type: 'general_consultation',
+      topic: 'Ear pain',
+      messageCount: 1,
+      totalTokensUsed: 0,
+    };
+    const buildUserPrompt = jest.fn().mockReturnValue('english user prompt');
+    const getSystemPrompt = jest.fn().mockResolvedValue('english system prompt');
+
+    const aiConversationModel = {
+      findOne: jest.fn().mockReturnValue({
+        select: () => ({
+          lean: () => ({ exec: jest.fn().mockResolvedValue(baseConv) }),
+        }),
+      }),
+      findByIdAndUpdate: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue({ messageCount: 2 }),
+      }),
+    };
+    const aiConversationMessageModel = {
+      find: jest.fn().mockReturnValue({
+        select: () => ({
+          sort: () => ({
+            limit: () => ({
+              lean: () => ({ exec: jest.fn().mockResolvedValue([]) }),
+            }),
+          }),
+        }),
+      }),
+      insertMany: jest.fn().mockResolvedValue([]),
+    };
+
+    const withRag = new AiMessageOrchestrationService(
+      aiConversationModel as never,
+      aiConversationMessageModel as never,
+      { get: jest.fn() } as never,
+      {
+        retrieve: jest.fn().mockResolvedValue({
+          hits: [{ score: 0.9 }],
+          threshold: 0.85,
+        }),
+      } as never,
+      {
+        build: jest.fn().mockReturnValue({
+          context: '[DOC] Otitis media',
+          citations: [],
+        }),
+      } as never,
+      { estimateConfidence: jest.fn().mockReturnValue(0.9) } as never,
+      {
+        buildChatHistory: jest.fn().mockReturnValue([]),
+        buildUserPrompt,
+        getSystemPrompt,
+      } as never,
+      {
+        generateMedicalAnswer: jest.fn().mockResolvedValue({
+          text: 'Please monitor symptoms.',
+          usage: { inputTokens: 80, outputTokens: 20 },
+        }),
+      } as never,
+      {} as never,
+    );
+
+    const okRes = await withRag.sendMessage(userId, conversationId, {
+      message: 'My ear hurts so much',
+      language: 'en',
+    });
+    expect(getSystemPrompt).toHaveBeenCalledWith('en');
+    expect(buildUserPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ language: 'en' }),
+    );
+    expect(okRes.data.finalAiResponse).toBe('Please monitor symptoms.');
+
+    const noRag = new AiMessageOrchestrationService(
+      aiConversationModel as never,
+      aiConversationMessageModel as never,
+      { get: jest.fn() } as never,
+      { retrieve: jest.fn().mockResolvedValue({ hits: [], threshold: 0.85 }) } as never,
+      { build: jest.fn().mockReturnValue({ context: null, citations: [] }) } as never,
+      { estimateConfidence: jest.fn().mockReturnValue(0) } as never,
+      {
+        buildChatHistory: jest.fn().mockReturnValue([]),
+        buildUserPrompt,
+        getSystemPrompt,
+      } as never,
+      {} as never,
+      {} as never,
+    );
+    const noEvidenceRes = await noRag.sendMessage(userId, conversationId, {
+      message: 'Unknown question',
+      language: 'en',
+    });
+    expect(noEvidenceRes.data.finalAiResponse).toContain(
+      'I do not currently have an approved internal medical reference',
+    );
+  });
 });

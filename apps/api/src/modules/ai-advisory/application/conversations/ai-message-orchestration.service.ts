@@ -121,6 +121,7 @@ export class AiMessageOrchestrationService {
       const retrieval = await this.ragRetrievalService.retrieve({
         query,
         limit: 3,
+        minScore: 0.85,
       });
 
       const builtContext = this.contextBuilderService.build({
@@ -174,6 +175,110 @@ export class AiMessageOrchestrationService {
         confidence: 0,
       };
     }
+  }
+
+  private shouldFallbackWithoutContext(question: string): boolean {
+    const normalized = question.trim().toLowerCase();
+    const words = normalized.split(/\s+/).filter(Boolean);
+
+    const vaguePatterns = [
+      'la gi',
+      'là gì',
+      'nhu the nao',
+      'như thế nào',
+      'co sao khong',
+      'có sao không',
+      'duoc khong',
+      'được không',
+      'tu van',
+      'tư vấn',
+      'giup toi',
+      'giúp tôi',
+      'nen lam gi',
+      'nên làm gì',
+      'lam sao',
+      'làm sao',
+    ];
+
+    const hasVaguePattern = vaguePatterns.some((pattern) =>
+      normalized.includes(pattern),
+    );
+
+    const explicitMedicalSignals = [
+      'sot',
+      'sốt',
+      'ho',
+      'dau',
+      'đau',
+      'kho tho',
+      'khó thở',
+      'xet nghiem',
+      'xét nghiệm',
+      'chi so',
+      'chỉ số',
+      'huyet ap',
+      'huyết áp',
+      'nhip tim',
+      'nhịp tim',
+      'spo2',
+      'duong huyet',
+      'đường huyết',
+      'trieu chung',
+      'triệu chứng',
+    ];
+
+    const hasExplicitSignal = explicitMedicalSignals.some((signal) =>
+      normalized.includes(signal),
+    );
+
+    const looksAmbiguous = words.length <= 8 || hasVaguePattern;
+
+    // No context + explicit medical signal => strict safe fallback.
+    // No context + ambiguous question => allow LLM to ask clarifying questions.
+    return hasExplicitSignal || !looksAmbiguous;
+  }
+
+  private isKnowledgeSeekingQuery(question: string): boolean {
+    const normalized = question.trim().toLowerCase();
+
+    const knowledgePatterns = [
+      'la gi',
+      'là gì',
+      'dinh nghia',
+      'định nghĩa',
+      'tai sao',
+      'tại sao',
+      'co che',
+      'cơ chế',
+      'nguyen nhan',
+      'nguyên nhân',
+      'phan biet',
+      'phân biệt',
+      'la loai gi',
+      'là loại gì',
+      'khac nhau nhu the nao',
+      'khác nhau như thế nào',
+      'gom nhat',
+      'gồm những gì',
+      'bao gom',
+      'bao gồm',
+    ];
+
+    const hasSymptomMarkers =
+      normalized.includes('bi') ||
+      normalized.includes('bị') ||
+      normalized.includes('toi co') ||
+      normalized.includes('tôi có') ||
+      normalized.includes('toi cam thay') ||
+      normalized.includes('tôi cảm thấy') ||
+      normalized.includes('dang') ||
+      normalized.includes('đang');
+
+    const isKnowledgePattern = knowledgePatterns.some((pattern) =>
+      normalized.includes(pattern),
+    );
+
+    return isKnowledgePattern && !hasSymptomMarkers;
   }
 
   private validateMedicalImage(file: UploadedMedicalImage): void {
@@ -405,9 +510,10 @@ export class AiMessageOrchestrationService {
     }
 
     const baseMessageCount = conversation.messageCount ?? 0;
+    const language: 'vi' | 'en' = dto.language === 'en' ? 'en' : 'vi';
 
     const safetyDecision = normalizedMessage
-      ? this.aiSafetyService?.decideAnswerSafety(normalizedMessage)
+      ? this.aiSafetyService?.decideAnswerSafety(normalizedMessage, language)
       : undefined;
     if (safetyDecision && !safetyDecision.allowRag && safetyDecision.response) {
       const timestamp = new Date();
@@ -454,7 +560,11 @@ export class AiMessageOrchestrationService {
         ? await this.uploadConversationImages(conversationId, normalizedImages)
         : [];
 
-    const messageContent = normalizedMessage || 'Người dùng gửi ảnh y khoa';
+    const messageContent =
+      normalizedMessage ||
+      (language === 'en'
+        ? 'User sent a medical image'
+        : 'Người dùng gửi ảnh y khoa');
     const requestUsage: AiRequestUsage = { inputTokens: 0, outputTokens: 0 };
 
     // BƯỚC 1: Phân tích ảnh (nếu có) để lấy mô tả văn bản
@@ -563,7 +673,9 @@ export class AiMessageOrchestrationService {
     try {
       if (!ragContext.hasRelevantSource) {
         const noEvidenceResponse =
-          'Tôi chưa có tài liệu nội bộ đã được phê duyệt để trả lời an toàn cho câu hỏi này. Vui lòng liên hệ bác sĩ hoặc cơ sở y tế; nếu có dấu hiệu khẩn cấp, hãy gọi cấp cứu ngay.';
+          language === 'en'
+            ? 'I do not currently have an approved internal medical reference to answer this safely. Please consult a doctor or healthcare facility; if you have emergency symptoms, seek emergency care immediately.'
+            : 'Tôi chưa có tài liệu nội bộ đã được phê duyệt để trả lời an toàn cho câu hỏi này. Vui lòng liên hệ bác sĩ hoặc cơ sở y tế; nếu có dấu hiệu khẩn cấp, hãy gọi cấp cứu ngay.';
         const responseTimestamp = new Date();
         const persisted = await this.persistExchange({
           conversationId: conversation._id,
@@ -599,17 +711,45 @@ export class AiMessageOrchestrationService {
         };
       }
 
+      let userPromptForModel = '';
+      // 💡 FIX: Tạo câu hỏi toàn diện cho LLM, bao gồm cả mô tả ảnh.
       const finalQuestionForModel = imageDescription.trim()
-        ? `Với mô tả bệnh/dấu hiệu/triệu chứng: "${imageDescription}".\n\nCâu hỏi của bệnh nhân: "${normalizedMessage}"`
-        : normalizedMessage || 'Phân tích ảnh y khoa được đính kèm.';
+        ? language === 'en'
+          ? `Medical image description: "${imageDescription}".\n\nPatient question: "${normalizedMessage || 'Please analyze the attached medical image.'}"`
+          : `Với mô tả bệnh/dấu hiệu/triệu chứng: "${imageDescription}".\n\nCâu hỏi của bệnh nhân: "${normalizedMessage}"`
+        : normalizedMessage ||
+          (language === 'en'
+            ? 'Please analyze the attached medical image.'
+            : 'Phân tích ảnh y khoa được đính kèm.');
 
-      const userPromptForModel = this.promptBuilderService.buildUserPrompt({
-        question: finalQuestionForModel,
-        ragContext: ragContext.context,
-      });
+      // BƯỚC 3: Xây dựng prompt cuối cùng, sử dụng `finalQuestionForModel` đã được làm giàu
+      if (!ragContext.hasRelevantSource) {
+        // Phân loại ý định câu hỏi khi RAG không tìm thấy nguồn
+        if (this.isKnowledgeSeekingQuery(finalQuestionForModel)) {
+          // LUỒNG 1: Câu hỏi kiến thức - Trả lời từ kiến thức chung của LLM
+          userPromptForModel = `Bệnh nhân hỏi về kiến thức y khoa: "${finalQuestionForModel}".Tài liệu nội bộ hiện không có thông tin cụ thể. Hãy trả lời dựa trên kiến thức y khoa chuyên môn của bạn, nhưng PHẢI kèm theo lưu ý: "Đây là thông tin tham khảo chung từ kiến thức y khoa. Để được xác nhận chính xác, vui lòng tham khảo ý kiến bác sĩ chuyên khoa."`;
+        } else if (this.shouldFallbackWithoutContext(finalQuestionForModel)) {
+          // LUỒNG 2: Câu hỏi triệu chứng - Dùng Triage động
+          userPromptForModel =
+            this.promptBuilderService.buildDynamicTriagePrompt(
+              finalQuestionForModel,
+            );
+        } else {
+          // LUỒNG 3: Câu hỏi mơ hồ - Để LLM tự hỏi làm rõ
+          userPromptForModel = `Người dùng đang hỏi: "${finalQuestionForModel}".
+          Dữ liệu tham khảo nội bộ hiện không đủ. Hãy đặt câu hỏi làm rõ để hiểu rõ hơn ý muốn của họ, rồi cung cấp hướng dẫn sơ bộ. Nếu người dùng mô tả triệu chứng cụ thể, hãy đóng vai một trợ lý y tế sơ bộ (Triage Assistant) để giúp họ hiểu tình trạng sức khỏe hiện tại.`;
+        }
+      } else {
+        // LUỒNG 4: Có context RAG - Xây dựng prompt đầy đủ
+        userPromptForModel = this.promptBuilderService.buildUserPrompt({
+          question: finalQuestionForModel,
+          ragContext: ragContext.hasRelevantSource ? ragContext.context : null,
+          language,
+        });
+      }
 
       const systemInstruction =
-        await this.promptBuilderService.getSystemPrompt();
+        await this.promptBuilderService.getSystemPrompt(language);
 
       // BƯỚC 4: Gọi LLM để tạo câu trả lời cuối cùng.
       // Không cần gửi lại ảnh vì thông tin đã được chuyển thành văn bản trong prompt.
@@ -635,7 +775,9 @@ export class AiMessageOrchestrationService {
 
       const finalAiResponse =
         cleanAiResponse ||
-        'Xin lỗi, hệ thống đang bận xử lý logic. Vui lòng thử lại.';
+        (language === 'en'
+          ? 'Sorry, the system is temporarily busy processing your request. Please try again.'
+          : 'Xin lỗi, hệ thống đang bận xử lý logic. Vui lòng thử lại.');
 
       const publicCitations = this.toPublicCitations(ragContext.citations);
       const responseTimestamp = new Date();
@@ -673,6 +815,7 @@ export class AiMessageOrchestrationService {
               const summary = await this.responseGateway.generateTopicSummary({
                 modelName: 'gemini-2.5-flash-lite',
                 text: topicCandidate,
+                language,
               });
               this.addProviderUsage(requestUsage, summary.usage);
               finalTopic = this.sanitizeTopicSummary(

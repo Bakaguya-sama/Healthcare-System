@@ -64,6 +64,11 @@ export class AiSendMessageDto {
   @IsOptional()
   @IsEnum(ConversationType)
   conversationType?: ConversationType;
+
+  @ApiProperty({ required: false, enum: ['vi', 'en'], default: 'vi' })
+  @IsOptional()
+  @IsIn(['vi', 'en'])
+  language?: 'vi' | 'en';
 }
 
 export class RateConversationDto {

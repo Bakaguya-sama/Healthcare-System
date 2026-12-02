@@ -38,11 +38,12 @@ export type GenerateMedicalImageDesciptionInput = {
 export type GenerateTopicSummaryInput = {
   modelName: string;
   text: string;
+  language?: 'vi' | 'en';
 };
 
 export type GenerateJsonInput = {
   modelName: string;
-  systemInstruction: string;
+  systemInstruction?: string;
   prompt: string;
 };
 
@@ -96,7 +97,9 @@ export class LlmGatewayService {
       model: input.modelName,
       contents: input.prompt,
       config: {
-        systemInstruction: input.systemInstruction,
+        ...(input.systemInstruction
+          ? { systemInstruction: input.systemInstruction }
+          : {}),
         responseMimeType: 'application/json',
       },
     });
@@ -196,9 +199,13 @@ export class LlmGatewayService {
   async generateTopicSummary(
     input: GenerateTopicSummaryInput,
   ): Promise<GeneratedAiText> {
+    const languageSuffix =
+      input.language === 'en'
+        ? '\nOutput language requirement: Write the 6-12 word title strictly in ENGLISH only.'
+        : '';
     const prompt = `Tóm tắt chủ đề cuộc hội thoại y tế thành 6-12 từ.
 Không dùng dấu ngoặc kép, không thêm ký hiệu, không nhắc lời chào.
-Chỉ trả về một dòng duy nhất.
+Chỉ trả về một dòng duy nhất.${languageSuffix}
 
 Nội dung:
 ${input.text}`;
@@ -288,42 +295,69 @@ ${input.text}`;
       ? input.recentMetrics
       : [];
     const safeProfile = this.sanitizeHealthProfileInput(input.patientProfile);
-
-    const systemInstruction =
+    const outputSystemInstruction =
       language === 'en'
-        ? [
-            'You are a supportive personal health assistant summarizing wellness tracking trends directly for the patient.',
-            'Address the user directly ("you", "your").',
-            'Never mention personal identifiers (name, email, phone, address).',
-            'Never diagnose conditions, prescribe medication, or recommend ordering clinical lab/blood tests.',
-            'Use only the provided anonymized profile and recent vital metrics. If no metrics are present, state clearly in simple, friendly terms.',
-            'Respond in ENGLISH only as a valid JSON object with keys:',
-            'overview (string), recentVitalHighlights (string[]), selfCareSuggestions (string[]), questionsForDoctor (string[]), disclaimer (string).',
-          ].join(' ')
-        : [
-            'Bạn là Trợ lý Chăm sóc Sức khỏe AI tóm tắt ngắn gọn tình trạng theo dõi sức khỏe trực tiếp cho chính bệnh nhân.',
-            'Xưng hô thân thiện ("bạn"), tuyệt đối KHÔNG dùng ngôi thứ ba như "Bệnh nhân có..." và KHÔNG đóng vai bác sĩ nội trú báo cáo bệnh án.',
-            'KHÔNG nhắc thông tin định danh cá nhân (tên, email, số điện thoại, địa chỉ).',
-            'KHÔNG chẩn đoán xác định bệnh, KHÔNG kê đơn/chỉnh liều thuốc, KHÔNG tự ý chỉ định xét nghiệm máu hay cận lâm sàng.',
-            'Chỉ dựa trên hồ sơ ẩn danh và các chỉ số sinh hiệu được cung cấp. Nếu chưa có chỉ số gần đây, hãy nêu rõ một cách nhẹ nhàng và khuyến khích ghi nhận đều đặn.',
-            'Trả lời HOÀN TOÀN BẰNG TIẾNG VIỆT dưới dạng JSON hợp lệ gồm đúng 5 trường:',
-            'overview (string), recentVitalHighlights (string[]), selfCareSuggestions (string[]), questionsForDoctor (string[]), disclaimer (string).',
-          ].join(' ');
+        ? 'CRITICAL CLIENT OUTPUT REQUIREMENT: Even though the prompt instructions or input health records may be written in Vietnamese, EVERY SINGLE STRING VALUE inside the returned JSON object (overview, recentVitalHighlights, selfCareSuggestions, questionsForDoctor, disclaimer) MUST be written strictly in natural, fluent ENGLISH. Translate all findings, vital trends, self-care suggestions, doctor questions, and disclaimer into English. Never output Vietnamese text.'
+        : 'YÊU CẦU NGÔN NGỮ ĐẦU RA CHO FE: Mọi chuỗi giá trị trong JSON trả về (overview, recentVitalHighlights, selfCareSuggestions, questionsForDoctor, disclaimer) PHẢI được viết hoàn toàn bằng tiếng Việt tự nhiên, rõ ràng.';
+    const feJsonOutputBlock =
+      language === 'en'
+        ? `FE OUTPUT FORMAT (JSON — STRICTLY ENGLISH):
+- Write EVERY JSON value in natural, fluent ENGLISH ONLY (no Vietnamese text).
+- Return ONLY valid JSON (no markdown code fence) with these exact 5 fields mapped from the 3 sections above:
+  - "overview" (string): English summary of Section 1 (overall health evaluation).
+  - "recentVitalHighlights" (string[]): English list of key findings from Section 2 (recent vital trends/abnormalities).
+  - "selfCareSuggestions" (string[]): 2-3 safe daily self-monitoring and self-care suggestions in English.
+  - "questionsForDoctor" (string[]): English list of questions from Section 3 to ask the clinician.
+  - "disclaimer" (string): brief English note that this summary is informational and does not replace direct clinician evaluation.`
+        : `YÊU CẦU ĐỊNH DẠNG ĐẦU RA CHO FE (JSON):
+- Trả lời HOÀN TOÀN BẰNG TIẾNG VIỆT.
+- CHỈ trả về JSON hợp lệ (không bọc markdown fence) gồm đúng 5 trường ánh xạ từ nội dung 3 mục trên:
+  - "overview" (string): nội dung tóm tắt từ Mục 1 (Đánh giá sức khỏe tổng quan).
+  - "recentVitalHighlights" (string[]): danh sách các ý phân tích từ Mục 2 (Biến động sinh hiệu gần đây).
+  - "selfCareSuggestions" (string[]): 2-3 gợi ý theo dõi và tự chăm sóc an toàn hằng ngày phù hợp với tình trạng trên.
+  - "questionsForDoctor" (string[]): danh sách các câu hỏi gợi ý từ Mục 3 (Trọng tâm khai thác lâm sàng / câu hỏi trao đổi với bác sĩ).
+  - "disclaimer" (string): lưu ý ngắn gọn rằng thông tin chỉ mang tính tham khảo hỗ trợ theo dõi, không thay thế thăm khám trực tiếp của bác sĩ.`;
 
-    const prompt = JSON.stringify({
-      language,
-      profile: safeProfile,
-      recentMetricsCount: metricsList.length,
-      recentMetrics: metricsList.slice(0, 20),
-    });
+    const prompt = `
+Bạn là một Bác sĩ nội trú đang làm báo cáo tóm tắt bệnh án cho Bác sĩ điều trị. Dưới đây là dữ liệu thô của bệnh nhân:
+- Tiền sử & Tổng quan: ${JSON.stringify(safeProfile)}
+- Chỉ số sinh hiệu gần đây: ${JSON.stringify(metricsList.slice(0, 20))}
+
+YÊU CẦU ĐỊNH DẠNG VÀ VĂN PHONG (TUYỆT ĐỐI TUÂN THỦ):
+- KHÔNG nhắc đến thông tin định danh cá nhân (tên, email, số điện thoại, địa chỉ).
+- Không giải thích dữ liệu đầu vào, không nhắc lại hoặc liệt kê lại toàn bộ chỉ số.
+- Không xuất lại thông tin cá nhân (tên, địa chỉ, liên hệ, ...).
+- SỬ DỤNG MARKDOWN: Dùng thẻ Heading 3 (###) cho 3 mục chính. Trong mỗi mục, dùng dấu gạch ngang (-) để liệt kê các ý phân tích. In đậm (**) các từ khóa, triệu chứng hoặc chỉ số quan trọng.
+- VĂN PHONG: Chuyên môn y khoa, rành mạch, có chiều sâu phân tích lâm sàng (không trả lời cụt lủn 1-2 câu).
+
+HÃY XUẤT BẢN TÓM TẮT THEO ĐÚNG 3 MỤC DƯỚI ĐÂY:
+
+### 1. Đánh giá sức khỏe tổng quan
+- Phân tích ngắn gọn tình trạng dựa trên tiền sử bệnh lý và thể trạng.
+- Nêu bật các yếu tố nguy cơ tiềm ẩn cần lưu tâm (ví dụ: béo phì, tiền sử phẫu thuật, bệnh mãn tính...). 
+
+### 2. Biến động sinh hiệu gần đây
+- Chỉ chắt lọc và đánh giá các **chỉ số bất thường**. Nêu rõ mức độ chênh lệch và xu hướng (đang tăng hay giảm).
+- Nếu các chỉ số bình thường hoặc không có dữ liệu, hãy ghi nhận: "Chưa ghi nhận biến động sinh hiệu bất thường" hoặc "Chưa có dữ liệu sinh hiệu mới".
+
+### 3. Trọng tâm khai thác lâm sàng hôm nay
+- Đề xuất 2-3 câu hỏi cụ thể, xoáy sâu vào tiền sử để Bác sĩ khai thác thêm (VD: Thay vì nói "Hỏi về đau đầu", hãy viết "Khai thác tính chất cơn đau đầu: tần suất, cường độ, thời điểm xuất hiện và có đáp ứng với thuốc giảm đau không?").
+- Khuyến nghị chỉ định thêm cận lâm sàng (xét nghiệm, siêu âm) nếu thấy cần thiết để làm rõ chẩn đoán.
+
+${feJsonOutputBlock}
+`;
 
     try {
       const rawJson = await this.generateJson({
         modelName: 'gemini-2.5-flash-lite',
-        systemInstruction,
+        systemInstruction: outputSystemInstruction,
         prompt,
       });
-      const parsed = this.parseStructuredHealthSummary(rawJson, language, metricsList.length);
+      const parsed = this.parseStructuredHealthSummary(
+        rawJson,
+        language,
+        metricsList.length,
+      );
       if (parsed) {
         return parsed;
       }
@@ -367,7 +401,12 @@ ${input.text}`;
     metricsCount: number,
   ): HealthProfileSummaryStructured | null {
     try {
-      const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+      const cleaned = rawJson
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '')
+        .trim();
+      const parsed = JSON.parse(cleaned) as Record<string, unknown>;
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         return null;
       }
