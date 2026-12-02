@@ -75,7 +75,7 @@ export class AiDocumentsController {
       throw new BadRequestException('No file provided');
     }
 
-    return this.aiDocumentsService.toPublicDocument(
+    return this.aiDocumentsService.toPublicDocumentWithActors(
       await this.aiDocumentsService.create(user.id, file, createDto),
     );
   }
@@ -85,22 +85,22 @@ export class AiDocumentsController {
     const result = await this.aiDocumentsService.findAll(query);
     return {
       ...result,
-      data: result.data.map((document) =>
-        this.aiDocumentsService.toPublicDocument(document),
+      data: await this.aiDocumentsService.toPublicDocumentsWithActors(
+        result.data,
       ),
     };
   }
 
   @Get('search/:query')
   async searchDocuments(@Param('query') searchQuery: string) {
-    return (await this.aiDocumentsService.search(searchQuery)).map((document) =>
-      this.aiDocumentsService.toPublicDocument(document),
+    return this.aiDocumentsService.toPublicDocumentsWithActors(
+      await this.aiDocumentsService.search(searchQuery),
     );
   }
 
   @Get(':id')
   async getDocument(@Param('id') documentId: string) {
-    return this.aiDocumentsService.toPublicDocument(
+    return this.aiDocumentsService.toPublicDocumentWithActors(
       await this.aiDocumentsService.findById(documentId),
     );
   }
@@ -112,7 +112,7 @@ export class AiDocumentsController {
     @Param('id') documentId: string,
     @Body() updateDto: UpdateAiDocumentDto,
   ) {
-    return this.aiDocumentsService.toPublicDocument(
+    return this.aiDocumentsService.toPublicDocumentWithActors(
       await this.aiDocumentsService.update(documentId, user.id, updateDto),
     );
   }
@@ -123,7 +123,7 @@ export class AiDocumentsController {
     @CurrentUser() user: UserPayload,
     @Param('id') documentId: string,
   ) {
-    return this.aiDocumentsService.toPublicDocument(
+    return this.aiDocumentsService.toPublicDocumentWithActors(
       await this.aiDocumentsService.approve(documentId, user.id),
     );
   }
@@ -139,7 +139,7 @@ export class AiDocumentsController {
     @Body() dto: CreateAiDocumentDto,
   ) {
     if (!file) throw new BadRequestException('No file provided');
-    return this.aiDocumentsService.toPublicDocument(
+    return this.aiDocumentsService.toPublicDocumentWithActors(
       await this.aiDocumentsService.replaceVersion(
         documentId,
         user.id,
@@ -156,7 +156,7 @@ export class AiDocumentsController {
     @Param('id') documentId: string,
     @Body() body: { reason?: string },
   ) {
-    return this.aiDocumentsService.toPublicDocument(
+    return this.aiDocumentsService.toPublicDocumentWithActors(
       await this.aiDocumentsService.reject(documentId, user.id, body.reason),
     );
   }
@@ -167,7 +167,7 @@ export class AiDocumentsController {
     @CurrentUser() user: UserPayload,
     @Param('id') documentId: string,
   ) {
-    return this.aiDocumentsService.toPublicDocument(
+    return this.aiDocumentsService.toPublicDocumentWithActors(
       await this.aiDocumentsService.activate(documentId, user.id),
     );
   }
@@ -192,7 +192,7 @@ export class AiDocumentsController {
     @CurrentUser() user: UserPayload,
     @Param('id') documentId: string,
   ) {
-    return this.aiDocumentsService.toPublicDocument(
+    return this.aiDocumentsService.toPublicDocumentWithActors(
       await this.aiDocumentsService.archiveDocument(documentId, user.id),
     );
   }
@@ -203,14 +203,19 @@ export class AiDocumentsController {
     @CurrentUser() user: UserPayload,
     @Param('id') documentId: string,
   ) {
-    return this.aiDocumentsService.toPublicDocument(
+    return this.aiDocumentsService.toPublicDocumentWithActors(
       await this.aiDocumentsService.delete(documentId, user.id),
     );
   }
 
   @Post(':id/rag-ingesting')
   @Roles(UserRole.ADMIN)
-  async ragIngesting(@Param('id') documentId: string): Promise<never> {
-    return await this.aiDocumentsService.ragIngesting(documentId);
+  async ragIngesting(
+    @CurrentUser() user: UserPayload,
+    @Param('id') documentId: string,
+  ) {
+    return this.aiDocumentsService.toPublicDocumentWithActors(
+      await this.aiDocumentsService.ragIngesting(documentId, user.id),
+    );
   }
 }

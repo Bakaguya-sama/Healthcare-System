@@ -28,7 +28,7 @@ import {
 import { CloudinaryService } from '../../../../../infrastructure/files/cloudinary.service';
 
 const AI_DOCUMENT_READ_PROJECTION =
-  '_id title fileUrl fileType status reviewStatus validUntil uploadedBy approvedBy approvedAt createdAt updatedAt';
+  '_id title fileUrl fileType status reviewStatus documentVersion parentDocumentId scope knowledgeLanguage source ingestionVersion validUntil uploadedBy reviewedBy reviewedAt reviewReason approvedBy approvedAt createdAt updatedAt';
 import type { UploadableFile } from '../../../../../infrastructure/files/cloudinary.service';
 import { RagIngestionService } from '../../retrieval/rag-ingestion.service';
 import { OutboxService } from '../../../../../infrastructure/outbox/outbox.service';
@@ -138,12 +138,58 @@ export class AiDocumentsService {
     return document;
   }
 
-  async ragIngesting(documentId: string): Promise<never> {
-    await this.findById(documentId);
+  async ragIngesting(
+    documentId: string,
+    actorId?: string,
+  ): Promise<AiDocument> {
+    if (actorId) {
+      await this.assertFullAdmin(actorId);
+    }
+    const document = await this.findById(documentId);
 
-    throw new BadRequestException(
-      'Manual re-ingesting requires file payload and is not implemented yet. Ingestion is triggered automatically on create.',
-    );
+    if (document.reviewStatus !== DocumentReviewStatus.APPROVED) {
+      throw new BadRequestException(
+        'Only approved knowledge documents can be ingested into RAG',
+      );
+    }
+
+    if (
+      document.status !== DocumentStatus.PENDING_INGESTION &&
+      document.status !== DocumentStatus.ERROR
+    ) {
+      throw new BadRequestException(
+        `Document in status "${document.status}" cannot be re-queued for RAG ingestion`,
+      );
+    }
+
+    const previousStatus = document.status;
+    const nextIngestionVersion = (document.ingestionVersion ?? 1) + 1;
+    document.status = DocumentStatus.PENDING_INGESTION;
+    document.ingestionVersion = nextIngestionVersion;
+    await document.save();
+
+    await this.outbox.enqueue({
+      eventType: 'knowledge.document.ingestion.requested.v1',
+      aggregateType: 'AiDocument',
+      aggregateId: document._id,
+      payload: {
+        documentId: document._id.toString(),
+        ingestionVersion: nextIngestionVersion,
+      },
+      idempotencyKey: `knowledge.ingestion.${document._id.toString()}.${nextIngestionVersion}`,
+    });
+
+    if (actorId) {
+      await this.recordTransition(
+        document,
+        actorId,
+        'rag_ingestion_retried',
+        previousStatus,
+        DocumentStatus.PENDING_INGESTION,
+      );
+    }
+
+    return document;
   }
 
   async approve(documentId: string, actorId: string): Promise<AiDocument> {
@@ -436,6 +482,84 @@ export class AiDocumentsService {
     void publicId;
     void contentHash;
     return safe;
+  }
+
+  private extractActorId(raw: unknown): string | undefined {
+    if (!raw) return undefined;
+    if (typeof raw === 'string') {
+      return Types.ObjectId.isValid(raw) ? raw : undefined;
+    }
+    if (raw instanceof Types.ObjectId) {
+      return raw.toString();
+    }
+    if (typeof raw === 'object' && '_id' in (raw as Record<string, unknown>)) {
+      return this.extractActorId((raw as Record<string, unknown>)._id);
+    }
+    const rawStr = String(raw);
+    return Types.ObjectId.isValid(rawStr) ? rawStr : undefined;
+  }
+
+  async toPublicDocumentsWithActors(
+    documents: AiDocument[],
+  ): Promise<Array<Record<string, unknown>>> {
+    const safeDocs = documents.map((doc) => this.toPublicDocument(doc));
+    if (safeDocs.length === 0 || !this.userModel) {
+      return safeDocs;
+    }
+
+    const idSet = new Set<string>();
+    for (const doc of safeDocs) {
+      const uploadedById = this.extractActorId(doc.uploadedBy);
+      const reviewedById = this.extractActorId(doc.reviewedBy);
+      const approvedById = this.extractActorId(doc.approvedBy);
+      if (uploadedById) idSet.add(uploadedById);
+      if (reviewedById) idSet.add(reviewedById);
+      if (approvedById) idSet.add(approvedById);
+    }
+
+    if (idSet.size === 0) {
+      return safeDocs;
+    }
+
+    const objectIds = Array.from(idSet).map((id) => new Types.ObjectId(id));
+    const users = await this.userModel
+      .find({ _id: { $in: objectIds } })
+      .select('_id fullName email')
+      .lean<Array<{ _id: Types.ObjectId; fullName?: string; email?: string }>>()
+      .exec();
+
+    const nameMap = new Map<string, string>();
+    for (const user of users) {
+      const label = user.fullName?.trim() || user.email?.trim();
+      if (label) {
+        nameMap.set(user._id.toString(), label);
+      }
+    }
+
+    return safeDocs.map((doc) => {
+      const uploadedById = this.extractActorId(doc.uploadedBy);
+      const reviewedById = this.extractActorId(doc.reviewedBy);
+      const approvedById = this.extractActorId(doc.approvedBy);
+      return {
+        ...doc,
+        ...(uploadedById && nameMap.has(uploadedById)
+          ? { uploadedByName: nameMap.get(uploadedById) }
+          : {}),
+        ...(reviewedById && nameMap.has(reviewedById)
+          ? { reviewedByName: nameMap.get(reviewedById) }
+          : {}),
+        ...(approvedById && nameMap.has(approvedById)
+          ? { approvedByName: nameMap.get(approvedById) }
+          : {}),
+      };
+    });
+  }
+
+  async toPublicDocumentWithActors(
+    document: AiDocument,
+  ): Promise<Record<string, unknown>> {
+    const [enriched] = await this.toPublicDocumentsWithActors([document]);
+    return enriched;
   }
 
   private resolveFileType(fileName: string): string {

@@ -86,7 +86,10 @@ export class CareReportController {
     @Param('id') reportId: string,
     @Body() dto: GenerateCareSummaryDto,
   ) {
-    return this.summaries.generate(actor, reportId, dto.audience);
+    return this.summaries.generate(actor, reportId, dto.audience, {
+      language: dto.language,
+      force: dto.force,
+    });
   }
 
   @Post('care-reports/:id/exports')

@@ -5,6 +5,10 @@ import { migrateDatabase } from '../src/database/migrations/run-migrations';
 import { PatientBillingReadService } from '../src/modules/billing/application/services/patient-billing-read.service';
 import { FreeSubscriptionGrantService } from '../src/modules/billing/application/services/free-subscription-grant.service';
 import {
+  AiUsageDaily,
+  AiUsageDailySchema,
+} from '../src/modules/billing/domain/entities/ai-usage.entity';
+import {
   Plan,
   PlanSchema,
   PlanStatus,
@@ -27,6 +31,7 @@ describe('P0 Patient Billing read API service', () => {
   let connection: Connection;
   let plans: Model<Plan>;
   let subscriptions: Model<Subscription>;
+  let aiUsage: Model<AiUsageDaily>;
   let service: PatientBillingReadService;
   const patientId = new ObjectId();
   const otherPatientId = new ObjectId();
@@ -46,6 +51,7 @@ describe('P0 Patient Billing read API service', () => {
     }).asPromise();
     plans = connection.model(Plan.name, PlanSchema);
     subscriptions = connection.model(Subscription.name, SubscriptionSchema);
+    aiUsage = connection.model(AiUsageDaily.name, AiUsageDailySchema);
     const grants = new FreeSubscriptionGrantService(
       plans as never,
       subscriptions as never,
@@ -54,6 +60,7 @@ describe('P0 Patient Billing read API service', () => {
       plans as never,
       subscriptions as never,
       grants,
+      aiUsage as never,
     );
   });
 
@@ -64,7 +71,11 @@ describe('P0 Patient Billing read API service', () => {
   });
 
   beforeEach(async () => {
-    await Promise.all([plans.deleteMany({}), subscriptions.deleteMany({})]);
+    await Promise.all([
+      plans.deleteMany({}),
+      subscriptions.deleteMany({}),
+      aiUsage.deleteMany({}),
+    ]);
   });
 
   it('lists only effective published Plans with stable pagination and a bounded projection', async () => {
@@ -198,7 +209,37 @@ describe('P0 Patient Billing read API service', () => {
         available: 2,
         unlimited: false,
       },
+      ai: {
+        period: 'subscription_cycle',
+        periodStart: '2026-11-01T00:00:00.000Z',
+        requestLimit: 10,
+        requestsUsed: 0,
+        requestsReserved: 0,
+        requestsAvailable: 10,
+        tokenLimit: 10_000,
+        tokensUsed: 0,
+      },
       asOf: now.toISOString(),
+    });
+
+    await aiUsage.create({
+      userId: patientId,
+      periodType: 'subscription_cycle',
+      periodStart: new Date('2026-11-01T00:00:00.000Z'),
+      chatRequestCount: 2,
+      reservedRequestCount: 1,
+      chatTotalTokens: 450,
+    });
+    const withUsage = await service.getPatientUsage(patientId.toHexString(), now);
+    expect(withUsage.ai).toEqual({
+      period: 'subscription_cycle',
+      periodStart: '2026-11-01T00:00:00.000Z',
+      requestLimit: 10,
+      requestsUsed: 2,
+      requestsReserved: 1,
+      requestsAvailable: 7,
+      tokenLimit: 10_000,
+      tokensUsed: 450,
     });
   });
 

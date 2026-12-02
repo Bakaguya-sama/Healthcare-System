@@ -29,6 +29,12 @@ export class AiConversationMessage {
 
   @Prop({ type: Number, min: 0 })
   tokens?: number;
+
+  @Prop({ type: Boolean })
+  groundedByRag?: boolean;
+
+  @Prop({ type: [Object], default: [] })
+  citations?: Record<string, unknown>[];
 }
 
 export type AiConversationMessageDocument = AiConversationMessage & Document;

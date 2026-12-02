@@ -1,7 +1,16 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import type { PageResult } from '../../../../common/pagination';
+import {
+  AiUsageDaily,
+  AiUsageDailyDocument,
+} from '../../domain/entities/ai-usage.entity';
 import {
   Plan,
   PlanDocument,
@@ -46,6 +55,9 @@ export class PatientBillingReadService {
     @InjectModel(Subscription.name)
     private readonly subscriptions: Model<SubscriptionDocument>,
     private readonly grants: FreeSubscriptionGrantService,
+    @Optional()
+    @InjectModel(AiUsageDaily.name)
+    private readonly aiUsage?: Model<AiUsageDailyDocument>,
   ) {}
 
   async listPublishedPlans(query: QueryPublishedPlansDto, now = new Date()) {
@@ -142,6 +154,27 @@ export class PatientBillingReadService {
     );
     if (reserved === null || counted === null || reserved + counted > limit)
       this.unavailable('Consultation usage counters are inconsistent');
+    const periodType = snapshot.aiQuotaPeriod;
+    const periodStart =
+      periodType === 'day'
+        ? this.dayStart(now)
+        : new Date(subscription.currentPeriodStart);
+    const aiDoc = this.aiUsage
+      ? await this.aiUsage
+          .findOne({
+            userId: new Types.ObjectId(patientId),
+            periodType,
+            periodStart,
+          })
+          .lean()
+      : null;
+    const aiRequestLimit = snapshot.aiRequestLimit;
+    const aiRequestsUsed = aiDoc?.chatRequestCount ?? 0;
+    const aiRequestsReserved = aiDoc?.reservedRequestCount ?? 0;
+    const aiRequestsAvailable = Math.max(
+      0,
+      aiRequestLimit - aiRequestsUsed - aiRequestsReserved,
+    );
     return {
       subscriptionId: String(subscription._id),
       cycle: this.cycleProjection(
@@ -154,8 +187,24 @@ export class PatientBillingReadService {
         available: limit - counted - reserved,
         unlimited: false,
       },
+      ai: {
+        period: periodType,
+        periodStart: periodStart.toISOString(),
+        requestLimit: aiRequestLimit,
+        requestsUsed: aiRequestsUsed,
+        requestsReserved: aiRequestsReserved,
+        requestsAvailable: aiRequestsAvailable,
+        tokenLimit: snapshot.aiTokenLimit,
+        tokensUsed: aiDoc?.chatTotalTokens ?? 0,
+      },
       asOf: now.toISOString(),
     };
+  }
+
+  private dayStart(date: Date): Date {
+    return new Date(
+      Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+    );
   }
 
   private publishedPlanFilter(now: Date) {

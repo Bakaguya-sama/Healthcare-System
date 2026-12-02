@@ -171,11 +171,25 @@ export class ConsultationUsageProjectionDto {
   unlimited: boolean;
 }
 
+export class AiUsageProjectionDto {
+  @ApiProperty({ enum: ['day', 'subscription_cycle'] })
+  period: 'day' | 'subscription_cycle';
+  @ApiProperty() periodStart: string;
+  @ApiProperty() requestLimit: number;
+  @ApiProperty() requestsUsed: number;
+  @ApiProperty() requestsReserved: number;
+  @ApiProperty() requestsAvailable: number;
+  @ApiProperty() tokenLimit: number;
+  @ApiProperty() tokensUsed: number;
+}
+
 export class PatientSubscriptionUsageDto {
   @ApiProperty() subscriptionId: string;
   @ApiProperty({ type: PatientSubscriptionCycleDto })
   cycle: PatientSubscriptionCycleDto;
   @ApiProperty({ type: ConsultationUsageProjectionDto })
   consultations: ConsultationUsageProjectionDto;
+  @ApiProperty({ type: AiUsageProjectionDto })
+  ai: AiUsageProjectionDto;
   @ApiProperty() asOf: string;
 }
