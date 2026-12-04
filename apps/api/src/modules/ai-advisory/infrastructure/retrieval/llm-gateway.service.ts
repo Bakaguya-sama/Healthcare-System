@@ -38,11 +38,12 @@ export type GenerateMedicalImageDesciptionInput = {
 export type GenerateTopicSummaryInput = {
   modelName: string;
   text: string;
+  language?: 'vi' | 'en';
 };
 
 export type GenerateJsonInput = {
   modelName: string;
-  systemInstruction: string;
+  systemInstruction?: string;
   prompt: string;
 };
 
@@ -56,6 +57,15 @@ export type GenerateHealthMetricNotiInput = {
 export type GenerateHealthProfileSummary = {
   patientProfile: any;
   recentMetrics: any;
+  language?: 'vi' | 'en';
+};
+
+export type HealthProfileSummaryStructured = {
+  overview: string;
+  recentVitalHighlights: string[];
+  selfCareSuggestions: string[];
+  questionsForDoctor: string[];
+  disclaimer: string;
 };
 
 /** Provider-independent usage used by the quota settlement boundary. */
@@ -87,7 +97,9 @@ export class LlmGatewayService {
       model: input.modelName,
       contents: input.prompt,
       config: {
-        systemInstruction: input.systemInstruction,
+        ...(input.systemInstruction
+          ? { systemInstruction: input.systemInstruction }
+          : {}),
         responseMimeType: 'application/json',
       },
     });
@@ -187,9 +199,13 @@ export class LlmGatewayService {
   async generateTopicSummary(
     input: GenerateTopicSummaryInput,
   ): Promise<GeneratedAiText> {
+    const languageSuffix =
+      input.language === 'en'
+        ? '\nOutput language requirement: Write the 6-12 word title strictly in ENGLISH only.'
+        : '';
     const prompt = `Tóm tắt chủ đề cuộc hội thoại y tế thành 6-12 từ.
 Không dùng dấu ngoặc kép, không thêm ký hiệu, không nhắc lời chào.
-Chỉ trả về một dòng duy nhất.
+Chỉ trả về một dòng duy nhất.${languageSuffix}
 
 Nội dung:
 ${input.text}`;
@@ -273,11 +289,39 @@ ${input.text}`;
 
   async generateHealthProfileSummary(
     input: GenerateHealthProfileSummary,
-  ): Promise<string> {
+  ): Promise<HealthProfileSummaryStructured> {
+    const language: 'vi' | 'en' = input.language === 'en' ? 'en' : 'vi';
+    const metricsList = Array.isArray(input.recentMetrics)
+      ? input.recentMetrics
+      : [];
+    const safeProfile = this.sanitizeHealthProfileInput(input.patientProfile);
+    const outputSystemInstruction =
+      language === 'en'
+        ? 'CRITICAL CLIENT OUTPUT REQUIREMENT: Even though the prompt instructions or input health records may be written in Vietnamese, EVERY SINGLE STRING VALUE inside the returned JSON object (overview, recentVitalHighlights, selfCareSuggestions, questionsForDoctor, disclaimer) MUST be written strictly in natural, fluent ENGLISH. Translate all findings, vital trends, self-care suggestions, doctor questions, and disclaimer into English. Never output Vietnamese text.'
+        : 'YÊU CẦU NGÔN NGỮ ĐẦU RA CHO FE: Mọi chuỗi giá trị trong JSON trả về (overview, recentVitalHighlights, selfCareSuggestions, questionsForDoctor, disclaimer) PHẢI được viết hoàn toàn bằng tiếng Việt tự nhiên, rõ ràng.';
+    const feJsonOutputBlock =
+      language === 'en'
+        ? `FE OUTPUT FORMAT (JSON — STRICTLY ENGLISH):
+- Write EVERY JSON value in natural, fluent ENGLISH ONLY (no Vietnamese text).
+- Return ONLY valid JSON (no markdown code fence) with these exact 5 fields mapped from the 3 sections above:
+  - "overview" (string): English summary of Section 1 (overall health evaluation).
+  - "recentVitalHighlights" (string[]): English list of key findings from Section 2 (recent vital trends/abnormalities).
+  - "selfCareSuggestions" (string[]): 2-3 safe daily self-monitoring and self-care suggestions in English.
+  - "questionsForDoctor" (string[]): English list of questions from Section 3 to ask the clinician.
+  - "disclaimer" (string): brief English note that this summary is informational and does not replace direct clinician evaluation.`
+        : `YÊU CẦU ĐỊNH DẠNG ĐẦU RA CHO FE (JSON):
+- Trả lời HOÀN TOÀN BẰNG TIẾNG VIỆT.
+- CHỈ trả về JSON hợp lệ (không bọc markdown fence) gồm đúng 5 trường ánh xạ từ nội dung 3 mục trên:
+  - "overview" (string): nội dung tóm tắt từ Mục 1 (Đánh giá sức khỏe tổng quan).
+  - "recentVitalHighlights" (string[]): danh sách các ý phân tích từ Mục 2 (Biến động sinh hiệu gần đây).
+  - "selfCareSuggestions" (string[]): 2-3 gợi ý theo dõi và tự chăm sóc an toàn hằng ngày phù hợp với tình trạng trên.
+  - "questionsForDoctor" (string[]): danh sách các câu hỏi gợi ý từ Mục 3 (Trọng tâm khai thác lâm sàng / câu hỏi trao đổi với bác sĩ).
+  - "disclaimer" (string): lưu ý ngắn gọn rằng thông tin chỉ mang tính tham khảo hỗ trợ theo dõi, không thay thế thăm khám trực tiếp của bác sĩ.`;
+
     const prompt = `
 Bạn là một Bác sĩ nội trú đang làm báo cáo tóm tắt bệnh án cho Bác sĩ điều trị. Dưới đây là dữ liệu thô của bệnh nhân:
-- Tiền sử & Tổng quan: ${JSON.stringify(input.patientProfile ?? {})}
-- Chỉ số sinh hiệu gần đây: ${JSON.stringify(input.recentMetrics ?? [])}
+- Tiền sử & Tổng quan: ${JSON.stringify(safeProfile)}
+- Chỉ số sinh hiệu gần đây: ${JSON.stringify(metricsList.slice(0, 20))}
 
 YÊU CẦU ĐỊNH DẠNG VÀ VĂN PHONG (TUYỆT ĐỐI TUÂN THỦ):
 - KHÔNG nhắc đến thông tin định danh cá nhân (tên, email, số điện thoại, địa chỉ).
@@ -299,43 +343,152 @@ HÃY XUẤT BẢN TÓM TẮT THEO ĐÚNG 3 MỤC DƯỚI ĐÂY:
 ### 3. Trọng tâm khai thác lâm sàng hôm nay
 - Đề xuất 2-3 câu hỏi cụ thể, xoáy sâu vào tiền sử để Bác sĩ khai thác thêm (VD: Thay vì nói "Hỏi về đau đầu", hãy viết "Khai thác tính chất cơn đau đầu: tần suất, cường độ, thời điểm xuất hiện và có đáp ứng với thuốc giảm đau không?").
 - Khuyến nghị chỉ định thêm cận lâm sàng (xét nghiệm, siêu âm) nếu thấy cần thiết để làm rõ chẩn đoán.
+
+${feJsonOutputBlock}
 `;
 
-    for (let attempt = 1; attempt <= MAX_GENERATE_ATTEMPTS; attempt++) {
-      try {
-        const result = await this.generateContentWithRetry({
-          model: 'gemini-2.5-flash-lite',
-          contents: prompt,
-        });
-        const text = result.text;
-        if (!text?.trim()) {
-          throw new BadRequestException('Mô hình trả về tóm tắt rỗng');
-        }
-
-        return text;
-      } catch (error) {
-        const transient = this.isTransientProviderError(error);
-        const isLastAttempt = attempt === MAX_GENERATE_ATTEMPTS;
-
-        if (!transient || isLastAttempt) {
-          this.logger.error(
-            `[LLM Gateway] Failed to generate health profile summary: ${error}`,
-          );
-          throw error;
-        }
-
-        const retryDelayMs = this.extractRetryDelayMs(error) + attempt * 400;
-        this.logger.warn(
-          `Gemini generateContent (topic) transient error, attempt ${attempt}/${MAX_GENERATE_ATTEMPTS}. Retrying in ${retryDelayMs}ms.`,
-        );
-        await this.sleep(retryDelayMs);
+    try {
+      const rawJson = await this.generateJson({
+        modelName: 'gemini-2.5-flash-lite',
+        systemInstruction: outputSystemInstruction,
+        prompt,
+      });
+      const parsed = this.parseStructuredHealthSummary(
+        rawJson,
+        language,
+        metricsList.length,
+      );
+      if (parsed) {
+        return parsed;
       }
+    } catch (error) {
+      this.logger.warn(
+        `[LLM Gateway] Health profile summary falling back to deterministic summary: ${
+          error instanceof Error ? error.message : 'unknown'
+        }`,
+      );
     }
 
-    throw new HttpException(
-      'AI provider (notification) retry attempts exceeded',
-      HttpStatus.SERVICE_UNAVAILABLE,
+    return this.createDeterministicHealthProfileSummary(
+      language,
+      metricsList.length,
     );
+  }
+
+  private sanitizeHealthProfileInput(profile: unknown): Record<string, unknown> {
+    if (!profile || typeof profile !== 'object' || Array.isArray(profile)) {
+      return {};
+    }
+    const piiKeys = new Set([
+      'fullName',
+      'name',
+      'email',
+      'phone',
+      'phoneNumber',
+      'address',
+      'dateOfBirth',
+    ]);
+    return Object.fromEntries(
+      Object.entries(profile as Record<string, unknown>).filter(
+        ([key, value]) => !piiKeys.has(key) && value !== undefined && value !== null,
+      ),
+    );
+  }
+
+  private parseStructuredHealthSummary(
+    rawJson: string,
+    language: 'vi' | 'en',
+    metricsCount: number,
+  ): HealthProfileSummaryStructured | null {
+    try {
+      const cleaned = rawJson
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '')
+        .trim();
+      const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return null;
+      }
+      const fallback = this.createDeterministicHealthProfileSummary(
+        language,
+        metricsCount,
+      );
+      const toStringArray = (val: unknown): string[] =>
+        Array.isArray(val)
+          ? val
+              .filter((item): item is string => typeof item === 'string')
+              .map((item) => item.trim())
+              .filter(Boolean)
+          : [];
+      const overview =
+        typeof parsed.overview === 'string' && parsed.overview.trim()
+          ? parsed.overview.trim()
+          : fallback.overview;
+      const disclaimer =
+        typeof parsed.disclaimer === 'string' && parsed.disclaimer.trim()
+          ? parsed.disclaimer.trim()
+          : fallback.disclaimer;
+
+      return {
+        overview,
+        recentVitalHighlights: toStringArray(parsed.recentVitalHighlights),
+        selfCareSuggestions: toStringArray(parsed.selfCareSuggestions),
+        questionsForDoctor: toStringArray(parsed.questionsForDoctor),
+        disclaimer,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private createDeterministicHealthProfileSummary(
+    language: 'vi' | 'en',
+    metricsCount: number,
+  ): HealthProfileSummaryStructured {
+    if (language === 'en') {
+      return {
+        overview:
+          metricsCount > 0
+            ? `Your profile includes ${metricsCount} recent vital sign record(s). Keep tracking regularly to follow your trends.`
+            : 'There are no recent vital sign recordings in your profile yet. Start logging your daily readings to get personalized trend insights.',
+        recentVitalHighlights:
+          metricsCount > 0
+            ? [`${metricsCount} valid measurement(s) have been recorded recently.`]
+            : ['No recent measurements recorded.'],
+        selfCareSuggestions: [
+          'Measure and log blood pressure, heart rate, or blood glucose at consistent times each day.',
+          'Maintain balanced meals, adequate hydration, and gentle daily activity as advised by your doctor.',
+        ],
+        questionsForDoctor: [
+          'What target ranges should I aim for in my daily readings?',
+          'How often should I record each health metric?',
+        ],
+        disclaimer:
+          'This summary is for informational support only and does not replace consultation, diagnosis, or prescriptions from your doctor.',
+      };
+    }
+
+    return {
+      overview:
+        metricsCount > 0
+          ? `Hồ sơ của bạn hiện có ${metricsCount} lần ghi nhận chỉ số sinh hiệu gần đây. Hãy duy trì đo đều đặn để theo dõi xu hướng sức khỏe.`
+          : 'Hiện chưa có bản ghi chỉ số sinh hiệu mới trong hồ sơ của bạn. Hãy bắt đầu ghi nhận chỉ số hằng ngày để nhận phân tích xu hướng cá nhân hóa.',
+      recentVitalHighlights:
+        metricsCount > 0
+          ? [`Đã ghi nhận ${metricsCount} lần đo hợp lệ gần đây.`]
+          : ['Chưa có dữ liệu sinh hiệu mới trong thời gian gần đây.'],
+      selfCareSuggestions: [
+        'Đo và ghi nhận các chỉ số (huyết áp, nhịp tim, đường huyết) vào khung giờ cố định mỗi ngày.',
+        'Duy trì chế độ ăn uống cân bằng, uống đủ nước và vận động nhẹ nhàng phù hợp thể trạng.',
+      ],
+      questionsForDoctor: [
+        'Mức chỉ số mục tiêu phù hợp với tình trạng hiện tại của tôi là bao nhiêu?',
+        'Tôi nên theo dõi và đo lại các chỉ số với tần suất như thế nào?',
+      ],
+      disclaimer:
+        'Thông tin tóm tắt chỉ mang tính tham khảo hỗ trợ theo dõi, không thay thế thăm khám, chẩn đoán hoặc chỉ định điều trị từ bác sĩ.',
+    };
   }
 
   private async generateContentWithRetry(input: {

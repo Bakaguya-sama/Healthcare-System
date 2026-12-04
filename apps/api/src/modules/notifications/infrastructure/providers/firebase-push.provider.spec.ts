@@ -53,6 +53,22 @@ describe('FirebasePushProvider', () => {
     expect(JSON.stringify(message)).not.toContain('HealthMetric');
   });
 
+  it('localizes the generic non-PHI banner when locale is vi', async () => {
+    await provider.send({
+      token: encryptedToken,
+      notificationId: 'notification-123',
+      category: 'care_alert',
+      locale: 'vi',
+    });
+    const message = mockSend.mock.calls[0][0];
+    expect(message.notification).toEqual({
+      title: 'Healthcare',
+      body: 'Bạn có thông báo mới. Mở ứng dụng để xem chi tiết.',
+    });
+    expect(message.data).toEqual({ notificationId: 'notification-123', route: 'inbox' });
+    expect(JSON.stringify(message)).not.toContain('care_alert');
+  });
+
   it('maps invalid registration tokens separately for owner-safe cleanup', async () => {
     mockSend.mockRejectedValueOnce({ code: 'messaging/registration-token-not-registered' });
     await expect(provider.send({ token: encryptedToken, notificationId: 'notification-123', category: 'campaign' })).rejects.toBeInstanceOf(InvalidPushTokenError);

@@ -469,10 +469,17 @@ export class AuthService {
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
     }
-    if (!p.sub || !p.jti || !Types.ObjectId.isValid(p.sub) || !Types.ObjectId.isValid(p.jti))
+    if (
+      !p.sub ||
+      !p.jti ||
+      !Types.ObjectId.isValid(p.sub) ||
+      !Types.ObjectId.isValid(p.jti)
+    )
       throw new UnauthorizedException('Invalid refresh token');
+    const userObjectId = new Types.ObjectId(p.sub);
+    const sessionObjectId = new Types.ObjectId(p.jti);
     const session = await this.sessions
-      .findOne({ _id: new Types.ObjectId(p.jti), userId: new Types.ObjectId(p.sub) })
+      .findOne({ _id: sessionObjectId, userId: userObjectId })
       .select('+refreshTokenHash');
     if (
       !session ||
@@ -485,10 +492,16 @@ export class AuthService {
           { familyId: session.familyId, revokedAt: null },
           { $set: { revokedAt: new Date(), revokeReason: 'refresh_replay' } },
         );
-      await this.record(AuthEventType.REFRESH_REUSED, p.sub);
+      await this.record(AuthEventType.REFRESH_REUSED, userObjectId);
       throw new UnauthorizedException('Refresh token is invalid');
     }
-    const user = await this.users.findById(p.sub);
+    const userQuery = this.users.findById(userObjectId) as unknown as {
+      select?: (fields: string) => Promise<UserDocument | null>;
+    };
+    const user =
+      typeof userQuery?.select === 'function'
+        ? await userQuery.select('+passwordHash')
+        : await (userQuery as unknown as Promise<UserDocument | null>);
     if (
       !user ||
       !mayReceiveFullAccess({
@@ -498,22 +511,57 @@ export class AuthService {
       })
     )
       throw new UnauthorizedException('Access denied');
-    return this.connection.transaction(async (transaction) => {
+    const txResult = await this.connection.transaction(async (transaction) => {
+      const nextSessionId = new Types.ObjectId();
       const rotated = await this.sessions.updateOne(
         { _id: session._id, revokedAt: null },
-        { $set: { revokedAt: new Date(), revokeReason: 'rotated', lastActiveAt: new Date() } },
+        {
+          $set: {
+            revokedAt: new Date(),
+            revokeReason: 'rotated',
+            replacedBySessionId: nextSessionId,
+            lastActiveAt: new Date(),
+          },
+        },
         { session: transaction },
       );
-      if (!rotated.matchedCount) throw new UnauthorizedException('Refresh token is invalid');
-      const result = await this.issueSession(user, meta, session.familyId, transaction);
-      await this.record(AuthEventType.REFRESH_ROTATED, user._id, undefined, transaction);
-      return result;
+      if (rotated.modifiedCount !== 1) {
+        return { replayed: true as const };
+      }
+      const sessionResult = await this.issueSession(
+        user,
+        meta,
+        session.familyId,
+        nextSessionId,
+        transaction,
+      );
+      await this.record(
+        AuthEventType.REFRESH_ROTATED,
+        user._id,
+        undefined,
+        transaction,
+      );
+      return { replayed: false as const, sessionResult };
     });
+    if (txResult.replayed) {
+      await this.sessions.updateMany(
+        { familyId: session.familyId, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokeReason: 'refresh_replay' } },
+      );
+      await this.record(AuthEventType.REFRESH_REUSED, userObjectId);
+      throw new UnauthorizedException('Refresh token is invalid');
+    }
+    return txResult.sessionResult;
   }
 
   async listSessions(userId: string, currentSessionId?: string) {
+    if (!Types.ObjectId.isValid(userId)) return [];
     const rows = await this.sessions
-      .find({ userId, expiresAt: { $gt: new Date() } })
+      .find({
+        userId: new Types.ObjectId(userId),
+        revokedAt: null,
+        expiresAt: { $gt: new Date() },
+      })
       .sort({ lastActiveAt: -1 })
       .lean();
     return rows.map((s) => ({
@@ -537,56 +585,95 @@ export class AuthService {
   ) {
     if (!Types.ObjectId.isValid(userId) || !Types.ObjectId.isValid(sessionId))
       throw new NotFoundException('Session not found');
+    const userObjectId = new Types.ObjectId(userId);
+    const sessionObjectId = new Types.ObjectId(sessionId);
     await this.connection.transaction(async (session) => {
       const revokedAt = new Date();
-      const target = await this.sessions.findOne({
-        _id: new Types.ObjectId(sessionId), userId: new Types.ObjectId(userId),
-        $or: [{ revokedAt: null }, { revokeReason: 'rotated' }],
-      }).select('familyId').session(session).lean().exec();
+      const target = await this.sessions
+        .findOne({
+          _id: sessionObjectId,
+          userId: userObjectId,
+          $or: [{ revokedAt: null }, { revokeReason: 'rotated' }],
+        })
+        .select('familyId')
+        .session(session)
+        .lean()
+        .exec();
       if (!target) throw new NotFoundException('Session not found');
-      const familySessions = await this.sessions.find({
-        userId: new Types.ObjectId(userId), familyId: target.familyId, revokedAt: null,
-      }).select('_id').session(session).lean().exec();
+      const familySessions = await this.sessions
+        .find({
+          userId: userObjectId,
+          familyId: target.familyId,
+          revokedAt: null,
+        })
+        .select('_id')
+        .session(session)
+        .lean()
+        .exec();
       const result = await this.sessions.updateMany(
-        { userId: new Types.ObjectId(userId), familyId: target.familyId, revokedAt: null },
+        {
+          userId: userObjectId,
+          familyId: target.familyId,
+          revokedAt: null,
+        },
         { $set: { revokedAt, revokeReason: reason } },
         { session },
       );
       if (!result.matchedCount) throw new NotFoundException('Session not found');
-      await this.record(AuthEventType.LOGOUT, userId, { reason }, session);
-      for (const familySession of familySessions) await this.outbox.enqueue({
-        eventType: 'auth.session.revoked.v1',
-        aggregateType: 'auth_session',
-        aggregateId: familySession._id,
-        idempotencyKey: `auth.session.revoked.${String(familySession._id)}`,
-        payload: { userId, sessionId: String(familySession._id) },
-      }, session);
+      await this.record(AuthEventType.LOGOUT, userObjectId, { reason }, session);
+      for (const familySession of familySessions)
+        await this.outbox.enqueue(
+          {
+            eventType: 'auth.session.revoked.v1',
+            aggregateType: 'auth_session',
+            aggregateId: familySession._id,
+            idempotencyKey: `auth.session.revoked.${String(familySession._id)}`,
+            payload: { userId, sessionId: String(familySession._id) },
+          },
+          session,
+        );
     });
     return { message: 'Session revoked' };
   }
 
   async revokeAllSessions(userId: string, reason = 'logout_all') {
-    if (!Types.ObjectId.isValid(userId)) throw new BadRequestException('Invalid user ID');
+    if (!Types.ObjectId.isValid(userId))
+      throw new BadRequestException('Invalid user ID');
+    const userObjectId = new Types.ObjectId(userId);
     await this.connection.transaction(async (session) => {
-      const activeSessions = await this.sessions.find({
-        userId: new Types.ObjectId(userId), revokedAt: null,
-      }).select('_id').session(session).lean().exec();
+      const activeSessions = await this.sessions
+        .find({
+          userId: userObjectId,
+          revokedAt: null,
+        })
+        .select('_id')
+        .session(session)
+        .lean()
+        .exec();
       const revokedAt = new Date();
       await this.sessions.updateMany(
-        { userId: new Types.ObjectId(userId), revokedAt: null },
+        { userId: userObjectId, revokedAt: null },
         { $set: { revokedAt, revokeReason: reason } },
         { session },
       );
-      await this.record(AuthEventType.LOGOUT_ALL, userId, { reason }, session);
+      await this.record(
+        AuthEventType.LOGOUT_ALL,
+        userObjectId,
+        { reason },
+        session,
+      );
       for (const authSession of activeSessions) {
-        const sessionId = String(authSession._id);
-        await this.outbox.enqueue({
-          eventType: 'auth.session.revoked.v1',
-          aggregateType: 'auth_session',
-          aggregateId: authSession._id,
-          idempotencyKey: `auth.session.revoked.${sessionId}`,
-          payload: { userId, sessionId },
-        }, session);
+        const sidStr = String(authSession._id);
+        await this.outbox.enqueue(
+          {
+            eventType: 'auth.session.revoked.v1',
+            aggregateType: 'auth_session',
+            aggregateId: authSession._id,
+            idempotencyKey: `auth.session.revoked.${sidStr}`,
+            payload: { userId, sessionId: sidStr },
+          },
+          session,
+        );
       }
     });
     return { message: 'All sessions revoked' };
@@ -595,16 +682,24 @@ export class AuthService {
   async getProfile(userId: string) {
     const user = await this.users
       .findById(userId)
-      .select('-passwordHash')
+      .select('+passwordHash')
       .lean();
     if (!user) throw new UnauthorizedException('User not found');
-    return user;
+    const { passwordHash, ...safeUser } = user;
+    const hasPassword = Boolean(passwordHash);
+    const authProvider: 'local' | 'google' = hasPassword ? 'local' : 'google';
+    return {
+      ...safeUser,
+      hasPassword,
+      authProvider,
+    };
   }
 
   private async issueSession(
     user: UserDocument | GooglePatientAccount,
     meta: Meta,
     familyId: string = randomUUID(),
+    sessionObjectId: Types.ObjectId = new Types.ObjectId(),
     transaction?: import('mongoose').ClientSession,
   ) {
     const isMongooseUser = '_id' in user;
@@ -612,7 +707,11 @@ export class AuthService {
     const emailVerified = isMongooseUser
       ? Boolean(user.emailVerifiedAt)
       : user.emailVerified;
-    const sid = new Types.ObjectId().toString(),
+    const hasPassword = isMongooseUser
+      ? Boolean(user.passwordHash)
+      : user.hasPassword;
+    const authProvider: 'local' | 'google' = hasPassword ? 'local' : 'google';
+    const sid = sessionObjectId.toString(),
       payload = { sub: userId, role: user.role, sid };
     const accessToken = this.jwt.sign(payload, { expiresIn: '30m' });
     const refreshToken = this.jwt.sign(
@@ -621,7 +720,7 @@ export class AuthService {
     );
     const now = new Date();
     const sessionRecord = {
-      _id: sid,
+      _id: sessionObjectId,
       userId: new Types.ObjectId(userId),
       familyId,
       refreshTokenHash: this.hash(refreshToken),
@@ -632,7 +731,8 @@ export class AuthService {
       deviceLabel: this.safeUA(meta.userAgent),
       networkFingerprint: meta.networkFingerprint,
     };
-    if (transaction) await this.sessions.create([sessionRecord], { session: transaction });
+    if (transaction)
+      await this.sessions.create([sessionRecord], { session: transaction });
     else await this.sessions.create(sessionRecord);
     return {
       accessToken,
@@ -644,6 +744,8 @@ export class AuthService {
         fullName: user.fullName,
         role: user.role,
         avatarUrl: user.avatarUrl,
+        hasPassword,
+        authProvider,
       },
     };
   }
@@ -662,9 +764,13 @@ export class AuthService {
     metadata?: Record<string, unknown>,
     session?: import('mongoose').ClientSession,
   ) {
+    const normalizedUserId =
+      typeof userId === 'string' && Types.ObjectId.isValid(userId)
+        ? new Types.ObjectId(userId)
+        : (userId ?? null);
     const event = {
       eventType,
-      userId: userId ?? null,
+      userId: normalizedUserId,
       metadata: metadata ?? null,
     };
     if (session) await this.events.create([event], { session });

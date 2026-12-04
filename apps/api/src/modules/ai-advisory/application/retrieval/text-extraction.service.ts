@@ -2,7 +2,10 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as iconv from 'iconv-lite';
 import * as jschardet from 'jschardet';
+import * as mammoth from 'mammoth';
 import { LlamaCloud, toFile } from '@llamaindex/llama-cloud';
+import { PDFParse } from 'pdf-parse';
+import WordExtractor from 'word-extractor';
 import { extname } from 'node:path';
 import {
   ExtractableFile,
@@ -37,30 +40,11 @@ export class TextExtractionService implements ITextExtractionService {
         return this.normalizeExtractedText(this.decodeTextBuffer(file.buffer));
       }
 
-      case 'docx': {
-        const text = this.normalizeExtractedText(
-          await this.extractWithLlamaParse(file),
-        );
-        this.logger.log(
-          `Extract success: file=${file.originalname}, chars=${text.length}`,
-        );
-        return text;
-      }
-
-      case 'doc': {
-        const text = this.normalizeExtractedText(
-          await this.extractWithLlamaParse(file),
-        );
-        this.logger.log(
-          `Extract success: file=${file.originalname}, chars=${text.length}`,
-        );
-        return text;
-      }
-
+      case 'docx':
+      case 'doc':
       case 'pdf': {
-        const text = this.normalizeExtractedText(
-          await this.extractWithLlamaParse(file),
-        );
+        const rawText = await this.extractStructuredDocumentText(file, extension);
+        const text = this.normalizeExtractedText(rawText);
         this.logger.log(
           `Extract success: file=${file.originalname}, chars=${text.length}`,
         );
@@ -81,6 +65,49 @@ export class TextExtractionService implements ITextExtractionService {
     );
   }
 
+  private async extractStructuredDocumentText(
+    file: ExtractableFile,
+    extension: 'pdf' | 'doc' | 'docx',
+  ): Promise<string> {
+    if (this.llamaParseApiKey) {
+      try {
+        return await this.extractWithLlamaParse(file);
+      } catch (error) {
+        this.logger.warn(
+          `LlamaParse failed for ${file.originalname}, falling back to local parser: ${
+            error instanceof Error ? error.message : 'unknown'
+          }`,
+        );
+      }
+    }
+
+    return this.extractLocally(file, extension);
+  }
+
+  private async extractLocally(
+    file: ExtractableFile,
+    extension: 'pdf' | 'doc' | 'docx',
+  ): Promise<string> {
+    if (extension === 'pdf') {
+      const parser = new PDFParse({ data: file.buffer });
+      try {
+        const result = await parser.getText();
+        return result.text || '';
+      } finally {
+        await parser.destroy();
+      }
+    }
+
+    if (extension === 'docx') {
+      const result = await mammoth.extractRawText({ buffer: file.buffer });
+      return typeof result?.value === 'string' ? result.value : '';
+    }
+
+    const extractor = new WordExtractor();
+    const doc = await extractor.extract(file.buffer);
+    return typeof doc?.getBody === 'function' ? doc.getBody() : '';
+  }
+
   private resolveExtension(fileName: string, mimeType?: string): string {
     const ext = extname(fileName || '')
       .replace('.', '')
@@ -94,23 +121,26 @@ export class TextExtractionService implements ITextExtractionService {
       return '';
     }
 
-    if (mimeType.includes('pdf')) {
+    const lowerMime = mimeType.trim().toLowerCase();
+
+    if (lowerMime === 'pdf' || lowerMime.includes('pdf')) {
       return 'pdf';
     }
 
     if (
-      mimeType.includes(
+      lowerMime === 'docx' ||
+      lowerMime.includes(
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       )
     ) {
       return 'docx';
     }
 
-    if (mimeType.includes('msword')) {
+    if (lowerMime === 'doc' || lowerMime.includes('msword')) {
       return 'doc';
     }
 
-    if (mimeType.includes('text/plain')) {
+    if (lowerMime === 'txt' || lowerMime.includes('text/plain')) {
       return 'txt';
     }
 

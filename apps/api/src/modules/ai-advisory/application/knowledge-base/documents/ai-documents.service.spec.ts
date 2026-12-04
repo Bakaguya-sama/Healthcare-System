@@ -40,4 +40,80 @@ describe('AiDocumentsService safe document response', () => {
     await expect(access.assertKnowledgeManager('manager')).resolves.toBeUndefined();
     await expect(access.assertFullAdmin('manager')).rejects.toThrow('Only a full administrator');
   });
+
+  it('re-queues approved pending_ingestion or error documents via ragIngesting', async () => {
+    const outbox = { enqueue: jest.fn().mockResolvedValue(undefined) };
+    const doc = {
+      _id: '507f1f77bcf86cd799439021',
+      reviewStatus: 'approved',
+      status: 'error',
+      ingestionVersion: 1,
+      documentVersion: 1,
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    const svc = new AiDocumentsService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      outbox as never,
+      {} as never,
+      {} as never,
+    );
+    jest.spyOn(svc, 'findById').mockResolvedValue(doc as never);
+    jest.spyOn(svc as unknown as { assertFullAdmin: () => Promise<void> }, 'assertFullAdmin').mockResolvedValue();
+    jest.spyOn(svc as unknown as { recordTransition: () => Promise<void> }, 'recordTransition').mockResolvedValue();
+
+    const updated = await svc.ragIngesting('507f1f77bcf86cd799439021', 'admin-1');
+    expect(updated.ingestionVersion).toBe(2);
+    expect(updated.status).toBe('pending_ingestion');
+    expect(outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'knowledge.document.ingestion.requested.v1',
+        payload: expect.objectContaining({ ingestionVersion: 2 }),
+      }),
+    );
+  });
+
+  it('attaches human actor names from userModel in toPublicDocumentsWithActors', async () => {
+    const uploaderId = '507f1f77bcf86cd799439031';
+    const approverId = '507f1f77bcf86cd799439032';
+    const users = {
+      find: jest.fn().mockReturnValue({
+        select: () => ({
+          lean: () => ({
+            exec: async () => [
+              { _id: uploaderId, fullName: 'Admin Uploader' },
+              { _id: approverId, fullName: 'Super Approver' },
+            ],
+          }),
+        }),
+      }),
+    };
+    const svc = new AiDocumentsService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      users as never,
+      {} as never,
+    );
+
+    const [enriched] = await svc.toPublicDocumentsWithActors([
+      {
+        _id: 'doc-1',
+        title: 'Ho Hap.pdf',
+        fileUrl: 'https://secret',
+        publicId: 'secret-pub',
+        contentHash: 'secret-hash',
+        uploadedBy: uploaderId,
+        approvedBy: approverId,
+      } as never,
+    ]);
+
+    expect(enriched.uploadedByName).toBe('Admin Uploader');
+    expect(enriched.approvedByName).toBe('Super Approver');
+    expect(enriched).not.toHaveProperty('fileUrl');
+  });
 });

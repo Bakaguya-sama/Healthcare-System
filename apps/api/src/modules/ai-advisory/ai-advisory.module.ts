@@ -131,6 +131,7 @@ import { KnowledgeCandidatesController } from './presentation/knowledge-base/can
   exports: [
     AiAssistantService,
     AiFeedbacksService,
+    IngestApprovedKnowledgeDocumentService,
     RagIngestionService,
     RagRetrievalService,
     ExternalEvidenceService,

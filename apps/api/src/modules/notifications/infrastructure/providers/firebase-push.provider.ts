@@ -50,14 +50,22 @@ export class FirebasePushProvider implements PushProviderPort {
     token: string;
     notificationId: string;
     category: string;
+    locale?: 'vi' | 'en';
   }) {
+    const banner =
+      input.locale === 'vi'
+        ? {
+            title: 'Healthcare',
+            body: 'Bạn có thông báo mới. Mở ứng dụng để xem chi tiết.',
+          }
+        : {
+            title: 'HealthcareApp',
+            body: 'You have a new notification. Open the app to view it.',
+          };
     try {
       await this.messaging().send({
         token: decryptPushToken(input.token),
-        notification: {
-          title: 'HealthcareApp',
-          body: 'You have a new notification. Open the app to view it.',
-        },
+        notification: banner,
         data: {
           notificationId: input.notificationId,
           route: 'inbox',

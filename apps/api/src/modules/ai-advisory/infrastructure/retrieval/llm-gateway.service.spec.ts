@@ -73,4 +73,33 @@ describe('LlmGatewayService usage settlement contract', () => {
       ProviderUsageMetadataMissingException,
     );
   });
+
+  it('passes an English output-language systemInstruction for English health profile summaries without replacing the clinical prompt', async () => {
+    const service = new LlmGatewayService({ get: jest.fn() } as unknown as ConfigService);
+    const generateContent = jest.fn().mockResolvedValue({
+      text: JSON.stringify({
+        overview: 'Blood pressure is elevated.',
+        recentVitalHighlights: ['180/75 mmHg recorded.'],
+        selfCareSuggestions: ['Monitor BP daily.'],
+        questionsForDoctor: ['What target range should I aim for?'],
+        disclaimer: 'Informational only.',
+      }),
+      usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 80 },
+    });
+    (service as unknown as { getClient: () => unknown }).getClient = () => ({
+      models: { generateContent },
+    });
+
+    const result = await service.generateHealthProfileSummary({
+      patientProfile: { chronicConditions: ['hypertension'] },
+      recentMetrics: [{ value: 180 }],
+      language: 'en',
+    });
+
+    expect(result.overview).toBe('Blood pressure is elevated.');
+    const callArg = generateContent.mock.calls[0][0];
+    expect(callArg.config.systemInstruction).toContain('ENGLISH');
+    expect(callArg.contents).toContain('Bác sĩ nội trú');
+    expect(callArg.contents).toContain('FE OUTPUT FORMAT');
+  });
 });

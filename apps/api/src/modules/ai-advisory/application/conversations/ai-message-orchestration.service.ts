@@ -43,6 +43,8 @@ import {
   HEALTH_PROFILE,
   type HealthProfilePort,
 } from '../../../health-tracking/public-api';
+import { User, type UserDocument } from '../../../users/public-api';
+import type { HealthProfileSummaryStructured } from '../../infrastructure/retrieval/llm-gateway.service';
 
 export type UploadedMedicalImage = {
   mimetype?: string;
@@ -62,7 +64,7 @@ type UploadedImageMetadata = {
 };
 
 const AI_MESSAGE_READ_PROJECTION =
-  '_id conversationId role content timestamp attachments sentiment tokens createdAt updatedAt';
+  '_id conversationId role content timestamp attachments sentiment tokens groundedByRag citations createdAt updatedAt';
 
 export type AiRequestUsage = {
   inputTokens: number;
@@ -92,6 +94,9 @@ export class AiMessageOrchestrationService {
     private readonly healthProfileReader?: HealthProfilePort,
     @Optional()
     private readonly externalEvidenceService?: ExternalEvidenceService,
+    @Optional()
+    @InjectModel(User.name)
+    private readonly userModel?: Model<UserDocument>,
   ) {}
 
   private get responseGateway(): AiResponseOrchestrator | LlmGatewayService {
@@ -382,6 +387,76 @@ export class AiMessageOrchestrationService {
     };
   }
 
+  private toPublicCitations(
+    citations: Citation[],
+  ): Array<Record<string, unknown>> {
+    return citations.map((citation) => ({
+      source: citation.source,
+      documentId: citation.documentId,
+      score: citation.score,
+      excerpt: citation.excerpt,
+      documentVersion: citation.documentVersion,
+      ...(citation.pageNumber !== undefined
+        ? { pageNumber: citation.pageNumber }
+        : {}),
+      ...(citation.sectionTitle !== undefined
+        ? { sectionTitle: citation.sectionTitle }
+        : {}),
+      ...(citation.title ? { title: citation.title } : {}),
+    }));
+  }
+
+  private async persistExchange(params: {
+    conversationId: Types.ObjectId;
+    conversationHistory: ConversationMessage[];
+    userMessage: ConversationMessage;
+    assistantMessage: ConversationMessage;
+    topic?: string;
+    hasImages: boolean;
+    tokensDelta: number;
+  }): Promise<{ messageCount?: number; messageIncrement: number }> {
+    const firstMsg = params.conversationHistory[0];
+    const isDuplicateInitialUserMessage =
+      params.conversationHistory.length === 1 &&
+      firstMsg?.role === MessageRole.USER &&
+      !params.hasImages &&
+      firstMsg.content.trim() === params.userMessage.content.trim();
+
+    const docsToInsert = isDuplicateInitialUserMessage
+      ? [{ ...params.assistantMessage, conversationId: params.conversationId }]
+      : [
+          { ...params.userMessage, conversationId: params.conversationId },
+          { ...params.assistantMessage, conversationId: params.conversationId },
+        ];
+
+    const messageIncrement = docsToInsert.length;
+    await this.aiConversationMessageModel.insertMany(docsToInsert);
+
+    const updatedConversation = await this.aiConversationModel
+      .findByIdAndUpdate(
+        params.conversationId,
+        {
+          $set: {
+            ...(params.topic !== undefined ? { topic: params.topic } : {}),
+            lastMessageAt: params.assistantMessage.timestamp,
+          },
+          $inc: {
+            messageCount: messageIncrement,
+            ...(params.tokensDelta > 0
+              ? { totalTokensUsed: params.tokensDelta }
+              : {}),
+          },
+        },
+        { new: true },
+      )
+      .exec();
+
+    return {
+      messageCount: updatedConversation?.messageCount,
+      messageIncrement,
+    };
+  }
+
   async sendMessage(
     userId: string,
     conversationId: string,
@@ -400,7 +475,9 @@ export class AiMessageOrchestrationService {
         _id: new Types.ObjectId(conversationId),
         userId: new Types.ObjectId(userId),
       })
-      .select('_id type rating createdAt updatedAt totalTokensUsed')
+      .select(
+        '_id userId type topic messageCount rating createdAt updatedAt totalTokensUsed',
+      )
       .lean()
       .exec();
 
@@ -432,31 +509,32 @@ export class AiMessageOrchestrationService {
       throw new BadRequestException('Message text or image is required');
     }
 
+    const baseMessageCount = conversation.messageCount ?? 0;
+    const language: 'vi' | 'en' = dto.language === 'en' ? 'en' : 'vi';
+
     const safetyDecision = normalizedMessage
-      ? this.aiSafetyService?.decideAnswerSafety(normalizedMessage)
+      ? this.aiSafetyService?.decideAnswerSafety(normalizedMessage, language)
       : undefined;
     if (safetyDecision && !safetyDecision.allowRag && safetyDecision.response) {
       const timestamp = new Date();
-      await this.aiConversationMessageModel.insertMany([
-        {
-          conversationId: conversation._id,
+      const persisted = await this.persistExchange({
+        conversationId: conversation._id,
+        conversationHistory,
+        userMessage: {
           role: MessageRole.USER,
           content: normalizedMessage,
           timestamp,
         },
-        {
-          conversationId: conversation._id,
+        assistantMessage: {
           role: MessageRole.ASSISTANT,
           content: safetyDecision.response,
           timestamp,
+          groundedByRag: false,
+          citations: [],
         },
-      ]);
-      await this.aiConversationModel
-        .updateOne(
-          { _id: conversation._id },
-          { $set: { lastMessageAt: timestamp }, $inc: { messageCount: 2 } },
-        )
-        .exec();
+        hasImages: false,
+        tokensDelta: 0,
+      });
       return {
         statusCode: 200,
         message: 'Message handled by medical safety policy',
@@ -467,7 +545,9 @@ export class AiMessageOrchestrationService {
           userMessage: normalizedMessage,
           attachments: [],
           finalAiResponse: safetyDecision.response,
-          messageCount: conversation.messageCount + 2,
+          messageCount:
+            persisted.messageCount ??
+            baseMessageCount + persisted.messageIncrement,
           groundedByRag: false,
           citations: [],
           confidence: 0,
@@ -480,7 +560,11 @@ export class AiMessageOrchestrationService {
         ? await this.uploadConversationImages(conversationId, normalizedImages)
         : [];
 
-    const messageContent = normalizedMessage || 'Người dùng gửi ảnh y khoa';
+    const messageContent =
+      normalizedMessage ||
+      (language === 'en'
+        ? 'User sent a medical image'
+        : 'Người dùng gửi ảnh y khoa');
     const requestUsage: AiRequestUsage = { inputTokens: 0, outputTokens: 0 };
 
     // BƯỚC 1: Phân tích ảnh (nếu có) để lấy mô tả văn bản
@@ -569,34 +653,44 @@ export class AiMessageOrchestrationService {
           confidence: 0,
         };
 
-    const chatHistory = this.promptBuilderService.buildChatHistory([
-      ...conversationHistory,
-      userMessage,
-    ]);
+    const isDuplicateInitial =
+      conversationHistory.length === 1 &&
+      conversationHistory[0]?.role === MessageRole.USER &&
+      uploadedImages.length === 0 &&
+      conversationHistory[0].content.trim() === messageContent.trim();
+
+    const chatHistory = this.promptBuilderService.buildChatHistory(
+      isDuplicateInitial
+        ? conversationHistory
+        : [...conversationHistory, userMessage],
+    );
+
+    const publicAttachments = uploadedImages.map((uploadedImage) => ({
+      publicId: uploadedImage.publicId,
+      secureUrl: uploadedImage.secureUrl,
+    }));
 
     try {
       if (!ragContext.hasRelevantSource) {
         const noEvidenceResponse =
-          'Tôi chưa có tài liệu nội bộ đã được phê duyệt để trả lời an toàn cho câu hỏi này. Vui lòng liên hệ bác sĩ hoặc cơ sở y tế; nếu có dấu hiệu khẩn cấp, hãy gọi cấp cứu ngay.';
+          language === 'en'
+            ? 'I do not currently have an approved internal medical reference to answer this safely. Please consult a doctor or healthcare facility; if you have emergency symptoms, seek emergency care immediately.'
+            : 'Tôi chưa có tài liệu nội bộ đã được phê duyệt để trả lời an toàn cho câu hỏi này. Vui lòng liên hệ bác sĩ hoặc cơ sở y tế; nếu có dấu hiệu khẩn cấp, hãy gọi cấp cứu ngay.';
         const responseTimestamp = new Date();
-        await this.aiConversationMessageModel.insertMany([
-          { ...userMessage, conversationId: conversation._id },
-          {
-            conversationId: conversation._id,
+        const persisted = await this.persistExchange({
+          conversationId: conversation._id,
+          conversationHistory,
+          userMessage,
+          assistantMessage: {
             role: MessageRole.ASSISTANT,
             content: noEvidenceResponse,
             timestamp: responseTimestamp,
+            groundedByRag: false,
+            citations: [],
           },
-        ]);
-        await this.aiConversationModel
-          .updateOne(
-            { _id: conversation._id },
-            {
-              $set: { lastMessageAt: responseTimestamp },
-              $inc: { messageCount: 2 },
-            },
-          )
-          .exec();
+          hasImages: uploadedImages.length > 0,
+          tokensDelta: requestUsage.inputTokens + requestUsage.outputTokens,
+        });
         return {
           statusCode: 200,
           message: 'Message processed safely without knowledge evidence',
@@ -605,20 +699,28 @@ export class AiMessageOrchestrationService {
             conversationId: conversation._id,
             topic: conversation.topic,
             userMessage: messageContent,
-            attachments: [],
+            attachments: publicAttachments,
             finalAiResponse: noEvidenceResponse,
-            messageCount: conversation.messageCount + 2,
+            messageCount:
+              persisted.messageCount ??
+              baseMessageCount + persisted.messageIncrement,
             groundedByRag: false,
             citations: [],
             confidence: 0,
           },
         };
       }
+
       let userPromptForModel = '';
       // 💡 FIX: Tạo câu hỏi toàn diện cho LLM, bao gồm cả mô tả ảnh.
       const finalQuestionForModel = imageDescription.trim()
-        ? `Với mô tả bệnh/dấu hiệu/triệu chứng: "${imageDescription}".\n\nCâu hỏi của bệnh nhân: "${normalizedMessage}"`
-        : normalizedMessage || 'Phân tích ảnh y khoa được đính kèm.';
+        ? language === 'en'
+          ? `Medical image description: "${imageDescription}".\n\nPatient question: "${normalizedMessage || 'Please analyze the attached medical image.'}"`
+          : `Với mô tả bệnh/dấu hiệu/triệu chứng: "${imageDescription}".\n\nCâu hỏi của bệnh nhân: "${normalizedMessage}"`
+        : normalizedMessage ||
+          (language === 'en'
+            ? 'Please analyze the attached medical image.'
+            : 'Phân tích ảnh y khoa được đính kèm.');
 
       // BƯỚC 3: Xây dựng prompt cuối cùng, sử dụng `finalQuestionForModel` đã được làm giàu
       if (!ragContext.hasRelevantSource) {
@@ -642,11 +744,12 @@ export class AiMessageOrchestrationService {
         userPromptForModel = this.promptBuilderService.buildUserPrompt({
           question: finalQuestionForModel,
           ragContext: ragContext.hasRelevantSource ? ragContext.context : null,
+          language,
         });
       }
 
       const systemInstruction =
-        await this.promptBuilderService.getSystemPrompt();
+        await this.promptBuilderService.getSystemPrompt(language);
 
       // BƯỚC 4: Gọi LLM để tạo câu trả lời cuối cùng.
       // Không cần gửi lại ảnh vì thông tin đã được chuyển thành văn bản trong prompt.
@@ -661,30 +764,33 @@ export class AiMessageOrchestrationService {
       this.addProviderUsage(requestUsage, answerResult.usage);
 
       // 🟢 BƯỚC XỬ LÝ CHAIN-OF-THOUGHT
-      // 1. (Tùy chọn) In ra log backend để Dev dễ debug xem AI đang nghĩ gì
       const thinkMatch = aiResponse.match(/<think>([\s\S]*?)<\/think>/);
       if (thinkMatch) {
         this.logger.debug(`[AI Thoughts]:\n${thinkMatch[1].trim()}`);
       }
 
-      // 2. Xóa bỏ hoàn toàn khối <think>...</think> để lấy câu trả lời sạch
       const cleanAiResponse = aiResponse
         .replace(/<think>[\s\S]*?<\/think>/g, '')
         .trim();
 
-      // Đảm bảo không bị chuỗi rỗng nếu AI lỡ lỗi format
       const finalAiResponse =
         cleanAiResponse ||
-        'Xin lỗi, hệ thống đang bận xử lý logic. Vui lòng thử lại.';
+        (language === 'en'
+          ? 'Sorry, the system is temporarily busy processing your request. Please try again.'
+          : 'Xin lỗi, hệ thống đang bận xử lý logic. Vui lòng thử lại.');
 
+      const publicCitations = this.toPublicCitations(ragContext.citations);
+      const responseTimestamp = new Date();
       const assistantMessage: ConversationMessage = {
         role: MessageRole.ASSISTANT,
         content: finalAiResponse,
-        timestamp: new Date(),
+        timestamp: responseTimestamp,
+        groundedByRag: ragContext.hasRelevantSource,
+        citations: publicCitations,
       };
 
       if (
-        conversation.messageCount <= 1 ||
+        baseMessageCount <= 1 ||
         this.isGenericGreeting(conversation.topic)
       ) {
         const lastAssistantMessage = assistantMessage;
@@ -709,6 +815,7 @@ export class AiMessageOrchestrationService {
               const summary = await this.responseGateway.generateTopicSummary({
                 modelName: 'gemini-2.5-flash-lite',
                 text: topicCandidate,
+                language,
               });
               this.addProviderUsage(requestUsage, summary.usage);
               finalTopic = this.sanitizeTopicSummary(
@@ -733,29 +840,15 @@ export class AiMessageOrchestrationService {
         }
       }
 
-      const responseTimestamp = new Date();
-      assistantMessage.timestamp = responseTimestamp;
-      await this.aiConversationMessageModel.insertMany([
-        { ...userMessage, conversationId: conversation._id },
-        { ...assistantMessage, conversationId: conversation._id },
-      ]);
-      const updatedConversation = await this.aiConversationModel
-        .findByIdAndUpdate(
-          conversation._id,
-          {
-            $set: {
-              topic: conversation.topic,
-              lastMessageAt: responseTimestamp,
-            },
-            $inc: {
-              messageCount: 2,
-              totalTokensUsed:
-                requestUsage.inputTokens + requestUsage.outputTokens,
-            },
-          },
-          { new: true },
-        )
-        .exec();
+      const persisted = await this.persistExchange({
+        conversationId: conversation._id,
+        conversationHistory,
+        userMessage,
+        assistantMessage,
+        topic: conversation.topic,
+        hasImages: uploadedImages.length > 0,
+        tokensDelta: requestUsage.inputTokens + requestUsage.outputTokens,
+      });
 
       return {
         statusCode: 200,
@@ -765,15 +858,13 @@ export class AiMessageOrchestrationService {
           conversationId: conversation._id,
           topic: conversation.topic,
           userMessage: messageContent,
-          attachments: uploadedImages.map((uploadedImage) => ({
-            publicId: uploadedImage.publicId,
-            secureUrl: uploadedImage.secureUrl,
-          })),
+          attachments: publicAttachments,
           finalAiResponse,
           messageCount:
-            updatedConversation?.messageCount ?? conversation.messageCount + 2,
+            persisted.messageCount ??
+            baseMessageCount + persisted.messageIncrement,
           groundedByRag: ragContext.hasRelevantSource,
-          citations: ragContext.citations,
+          citations: publicCitations,
           confidence: ragContext.confidence,
         },
       };
@@ -831,7 +922,7 @@ export class AiMessageOrchestrationService {
 
   async getHealthProfileSummary(
     userId: string,
-    input: AiHealthProfileSummaryDto,
+    input: AiHealthProfileSummaryDto = {},
   ) {
     if (!Types.ObjectId.isValid(userId))
       throw new BadRequestException('Invalid user ID');
@@ -843,10 +934,71 @@ export class AiMessageOrchestrationService {
       userId,
       30,
     );
-    const aiResponse = await this.responseGateway.generateHealthProfileSummary({
-      patientProfile: input.patientProfile,
-      recentMetrics,
-    });
-    return aiResponse;
+    const language: 'vi' | 'en' = input?.language === 'en' ? 'en' : 'vi';
+    const userDoc = this.userModel
+      ? await this.userModel
+          .findById(userId)
+          .select('gender dateOfBirth')
+          .lean<{ gender?: string; dateOfBirth?: Date }>()
+          .exec()
+      : null;
+
+    let computedAge: number | undefined;
+    if (userDoc?.dateOfBirth) {
+      const dob = new Date(userDoc.dateOfBirth);
+      if (!Number.isNaN(dob.getTime())) {
+        const ageYears = Math.floor(
+          (Date.now() - dob.getTime()) / (365.25 * 24 * 60 * 60 * 1000),
+        );
+        if (ageYears > 0 && ageYears < 130) {
+          computedAge = ageYears;
+        }
+      }
+    }
+
+    const piiKeys = new Set([
+      'fullName',
+      'name',
+      'email',
+      'phone',
+      'phoneNumber',
+      'address',
+      'dateOfBirth',
+    ]);
+    const rawProfile = input?.patientProfile;
+    const sanitizedProfileInput =
+      rawProfile &&
+      typeof rawProfile === 'object' &&
+      !Array.isArray(rawProfile)
+        ? Object.fromEntries(
+            Object.entries(rawProfile as Record<string, unknown>).filter(
+              ([key, val]) =>
+                !piiKeys.has(key) && val !== undefined && val !== null,
+            ),
+          )
+        : {};
+
+    const safePatientProfile = {
+      ...(userDoc?.gender ? { gender: userDoc.gender } : {}),
+      ...(computedAge !== undefined ? { age: computedAge } : {}),
+      ...sanitizedProfileInput,
+    };
+
+    const aiResponse: HealthProfileSummaryStructured =
+      await this.responseGateway.generateHealthProfileSummary({
+        patientProfile: safePatientProfile,
+        recentMetrics,
+        language,
+      });
+
+    return {
+      statusCode: 200,
+      language,
+      generatedAt: new Date().toISOString(),
+      metricsAnalyzedCount: Array.isArray(recentMetrics)
+        ? recentMetrics.length
+        : 0,
+      data: aiResponse,
+    };
   }
 }

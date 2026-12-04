@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsString,
   IsOptional,
@@ -6,6 +7,12 @@ import {
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { PageSortQueryDto } from '../../../../common/pagination';
+
+function parseOptionalBooleanQuery(value: unknown): boolean | undefined {
+  if (value === true || value === 'true' || value === '1') return true;
+  if (value === false || value === 'false' || value === '0') return false;
+  return undefined;
+}
 
 export class UpdateNotificationDto {
   @ApiProperty({
@@ -35,6 +42,7 @@ export class QueryNotificationDto extends PageSortQueryDto {
 
   @ApiProperty({ required: false })
   @IsOptional()
+  @Transform(({ value }) => parseOptionalBooleanQuery(value))
   @IsBoolean()
   unreadOnly?: boolean;
 

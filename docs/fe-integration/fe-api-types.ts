@@ -3597,6 +3597,16 @@ export interface PatientBillingReadUsageResponse {
     available: number;
     unlimited: boolean;
   };
+  ai: {
+    period: "day" | "subscription_cycle";
+    periodStart: string;
+    requestLimit: number;
+    requestsUsed: number;
+    requestsReserved: number;
+    requestsAvailable: number;
+    tokenLimit: number;
+    tokensUsed: number;
+  };
   asOf: string;
 }
 
@@ -4240,6 +4250,7 @@ export interface AiAssistantSendMessageRequest {
       | "test_result_explanation"
       | "medication_info"
       | "general_consultation";
+    language?: "vi" | "en";
     images?: Array<UploadBinary>;
   };
   images?: UploadBinary[];
@@ -4383,6 +4394,17 @@ export interface AiAssistantGetConversationResponse {
     }>;
     sentiment?: "positive" | "neutral" | "negative" | "urgent";
     tokens?: number;
+    groundedByRag?: boolean;
+    citations?: Array<{
+      source: string;
+      title?: string;
+      excerpt: string;
+      documentVersion?: number;
+      pageNumber?: number | null;
+      sectionTitle?: string | null;
+      documentId?: string;
+      score?: number;
+    }>;
   }>;
   nextCursor: null | string;
   hasNextPage: boolean;
@@ -4572,11 +4594,26 @@ export interface AiAssistantSearchConversationsResponse {
 
 /** POST /api/v1/ai-assistant/conversations/summary — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantGetHealthProfileSummaryRequest {
-  patientProfile?: unknown;
+  patientProfile?: Record<string, unknown>;
+  language?: "vi" | "en";
+}
+
+export interface HealthProfileSummaryStructured {
+  overview: string;
+  recentVitalHighlights: string[];
+  selfCareSuggestions: string[];
+  questionsForDoctor: string[];
+  disclaimer: string;
 }
 
 /** POST /api/v1/ai-assistant/conversations/summary — response thành công theo return type thực tế. */
-export type AiAssistantGetHealthProfileSummaryResponse = string;
+export interface AiAssistantGetHealthProfileSummaryResponse {
+  statusCode: number;
+  language: "vi" | "en";
+  generatedAt: string;
+  metricsAnalyzedCount: number;
+  data: HealthProfileSummaryStructured;
+}
 
 // ==================== AI FEEDBACKS ====================
 
@@ -5887,7 +5924,11 @@ export type CareReportGetResponse = Record<string, unknown>;
 /** POST /api/v1/care-reports/{id}/summaries — input (Params/Query/Headers/Body theo tên field). */
 export interface CareReportGenerateSummaryRequest {
   params: { id: string };
-  body: { audience?: "doctor" | "patient" };
+  body: {
+    audience?: "doctor" | "patient";
+    language?: "vi" | "en";
+    force?: boolean;
+  };
 }
 
 /** POST /api/v1/care-reports/{id}/summaries — response thành công theo return type thực tế. */
@@ -6452,10 +6493,13 @@ export interface KnowledgeDocument {
   ingestionVersion?: number;
   validUntil?: Da2IsoDateTime | null;
   uploadedBy: string;
+  uploadedByName?: string;
   reviewedBy?: string | null;
+  reviewedByName?: string;
   reviewedAt?: Da2IsoDateTime | null;
   reviewReason?: string | null;
   approvedBy?: string;
+  approvedByName?: string;
   approvedAt?: Da2IsoDateTime;
   createdAt: Da2IsoDateTime;
   updatedAt: Da2IsoDateTime;
@@ -6606,6 +6650,12 @@ export type FamilyReminderPermission =
   | "missed_task_reminder"
   | "weekly_progress";
 
+export interface FamilyLinkParticipantProfile {
+  fullName: string;
+  email?: string;
+  avatarUrl?: string;
+}
+
 export interface FamilyLink {
   id: string;
   patientId: string;
@@ -6625,6 +6675,9 @@ export interface FamilyLink {
   expiredAt?: Da2IsoDateTime;
   revokedAt?: Da2IsoDateTime;
   allowedActions: Array<"accept" | "decline" | "pause" | "resume" | "revoke">;
+  counterparty?: FamilyLinkParticipantProfile | null;
+  patient?: FamilyLinkParticipantProfile | null;
+  companion?: FamilyLinkParticipantProfile | null;
 }
 
 export interface CreateFamilyLinkRequest {

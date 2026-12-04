@@ -9,10 +9,18 @@ import {
   IsMongoId,
   IsObject,
   IsIn,
+  IsBoolean,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { ConversationType } from '../../domain/conversations/ai-conversation.entity';
 import { PageSortQueryDto } from '../../../../common/pagination';
+
+function parseOptionalBooleanQuery(value: unknown): boolean | undefined {
+  if (value === true || value === 'true' || value === '1') return true;
+  if (value === false || value === 'false' || value === '0') return false;
+  return undefined;
+}
 
 export class StartConversationDto {
   @ApiProperty({
@@ -56,6 +64,11 @@ export class AiSendMessageDto {
   @IsOptional()
   @IsEnum(ConversationType)
   conversationType?: ConversationType;
+
+  @ApiProperty({ required: false, enum: ['vi', 'en'], default: 'vi' })
+  @IsOptional()
+  @IsIn(['vi', 'en'])
+  language?: 'vi' | 'en';
 }
 
 export class RateConversationDto {
@@ -117,10 +130,14 @@ export class QueryConversationDto extends PageSortQueryDto {
 
   @ApiProperty({ example: false, required: false })
   @IsOptional()
+  @Transform(({ value }) => parseOptionalBooleanQuery(value))
+  @IsBoolean()
   isFavorite?: boolean;
 
   @ApiProperty({ example: false, required: false })
   @IsOptional()
+  @Transform(({ value }) => parseOptionalBooleanQuery(value))
+  @IsBoolean()
   isArchived?: boolean;
 
   @ApiProperty({ required: false })
@@ -178,9 +195,18 @@ export class SearchConversationDto extends QueryConversationDto {
 
 export class AiHealthProfileSummaryDto {
   @ApiProperty({
-    required: true,
+    required: false,
   })
   @IsOptional()
   @IsObject()
   patientProfile?: any;
+
+  @ApiProperty({
+    required: false,
+    enum: ['vi', 'en'],
+    default: 'vi',
+  })
+  @IsOptional()
+  @IsIn(['vi', 'en'])
+  language?: 'vi' | 'en';
 }

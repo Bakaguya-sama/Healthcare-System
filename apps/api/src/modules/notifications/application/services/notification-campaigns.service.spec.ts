@@ -50,4 +50,28 @@ describe('NotificationCampaignsService feature kill switch', () => {
     await service.processDueBatch();
     expect(campaigns.recordBatchFailure).toHaveBeenCalledWith('first', undefined);
   });
+
+  it('computes estimatedRecipients for draft/scheduled campaigns and returns null for terminal states', async () => {
+    const rows = [
+      { _id: '1', createdBy: 'admin', status: 'draft', targetType: 'all', targetFilter: {}, totalRecipients: 0, revision: 1 },
+      { _id: '2', createdBy: 'admin', status: 'scheduled', targetType: 'all', targetFilter: {}, totalRecipients: 0, revision: 2 },
+      { _id: '3', createdBy: 'admin', status: 'cancelled', targetType: 'all', targetFilter: {}, totalRecipients: 0, revision: 2 },
+      { _id: '4', createdBy: 'admin', status: 'completed', targetType: 'segment', targetFilter: { roles: ['doctor'] }, totalRecipients: 5, revision: 3 },
+    ];
+    const campaigns = {
+      list: jest.fn().mockResolvedValue(rows),
+      get: jest.fn().mockResolvedValue(rows[0]),
+    };
+    const users = {
+      countNotificationAudience: jest.fn().mockResolvedValue(4),
+    };
+    const service = new NotificationCampaignsService(campaigns as never, users as never, { get: () => true } as never);
+
+    const listed = await service.list(undefined, 1, 20);
+    expect(listed.data.map((item) => item.estimatedRecipients)).toEqual([4, 4, null, null]);
+    expect(users.countNotificationAudience).toHaveBeenCalledTimes(1);
+
+    const fetched = await service.get('507f1f77bcf86cd799439011');
+    expect(fetched.data.estimatedRecipients).toBe(4);
+  });
 });

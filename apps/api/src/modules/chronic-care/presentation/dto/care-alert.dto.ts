@@ -4,6 +4,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsMongoId,
   IsOptional,
   IsString,
   Max,
@@ -25,6 +26,16 @@ export class QueryDoctorCareAlertsDto extends CursorQueryDto {
   @IsOptional()
   @IsIn([HealthEvaluationSeverity.ATTENTION, HealthEvaluationSeverity.URGENT])
   severity?: HealthEvaluationSeverity;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  patientId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  patientCareProgramId?: string;
 }
 
 export class CreateConsultationFromCareAlertDto {

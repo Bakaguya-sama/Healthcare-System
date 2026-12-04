@@ -25,7 +25,7 @@ export class DeviceTokenService {
 
   async register(
     userId: string,
-    input: { token: string; platform: 'ios' | 'android' | 'web' },
+    input: { token: string; platform: 'ios' | 'android' | 'web'; locale?: 'vi' | 'en' },
     sessionId: string | undefined,
   ) {
     this.assertUser(userId);
@@ -42,6 +42,7 @@ export class DeviceTokenService {
       userId,
       token: input.token.trim(),
       platform: input.platform,
+      ...(input.locale ? { locale: input.locale } : {}),
       sessionFamilyId,
     });
     return { statusCode: 201, message: 'Device registered', data: device };

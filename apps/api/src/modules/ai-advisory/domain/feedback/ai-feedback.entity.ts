@@ -5,7 +5,7 @@ export type AiFeedbackDocument = AiFeedback & Document;
 
 @Schema({ timestamps: true })
 export class AiFeedback extends Document {
-  @Prop({ required: true, type: Types.ObjectId })
+  @Prop({ required: true, type: Types.ObjectId, ref: 'User' })
   patientId: Types.ObjectId;
 
   @Prop({ required: true, type: Types.ObjectId })
@@ -13,6 +13,18 @@ export class AiFeedback extends Document {
 
   @Prop({ required: true })
   content: string;
+
+  @Prop({ type: Number, default: 0, min: 0 })
+  helpfulCount: number;
+
+  @Prop({ type: [Types.ObjectId], default: [] })
+  helpfulByUserIds: Types.ObjectId[];
+
+  @Prop({ type: Boolean, default: false })
+  isVerified: boolean;
+
+  @Prop({ type: Date, default: null })
+  verifiedAt?: Date | null;
 }
 
 export const AiFeedbackSchema = SchemaFactory.createForClass(AiFeedback);
