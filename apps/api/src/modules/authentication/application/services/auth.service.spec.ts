@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import { Types } from 'mongoose';
@@ -32,6 +32,7 @@ describe('AuthService Phase A lifecycle', () => {
     };
     const otp = { issue: jest.fn().mockResolvedValue({}), consume: jest.fn().mockResolvedValue(undefined) };
     const outbox = { enqueue: jest.fn().mockResolvedValue(undefined) };
+    const files = { uploadMultiple: jest.fn().mockResolvedValue([]) };
     const config = {
       get: jest.fn((key: string) =>
         key === 'GOOGLE_OAUTH_ENABLED' || key === 'GOOGLE_OAUTH_ALLOW_SIGNUP',
@@ -45,11 +46,11 @@ describe('AuthService Phase A lifecycle', () => {
       googleAccounts as never,
       { verify: jest.fn(), sign: jest.fn() } as never,
       outbox as never,
-      {} as never,
+      files as never,
       config as never,
       otp as never,
     );
-    return { service, users, events, googleAccounts, otp, outbox };
+    return { service, users, events, googleAccounts, otp, outbox, files };
   }
 
   it('keeps OTP delivery secret-free in the outbox event', async () => {
@@ -360,6 +361,92 @@ describe('AuthService Phase A lifecycle', () => {
       'owned-document-url',
     ]);
     expect(otp.issue).not.toHaveBeenCalled();
+  });
+
+  it('throws AUTH_PASSWORD_RESET_GOOGLE_ACCOUNT for Google-only accounts on password recovery', async () => {
+    const { service, users, otp, outbox } = setup();
+    users.findOne.mockReturnValue({
+      select: jest.fn().mockResolvedValue({
+        _id: new Types.ObjectId(),
+        email: 'google@example.com',
+        passwordHash: undefined,
+      }),
+    });
+
+    await expect(
+      service.requestPasswordReset('Google@example.com'),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'AUTH_PASSWORD_RESET_GOOGLE_ACCOUNT',
+      },
+    });
+    expect(otp.issue).not.toHaveBeenCalled();
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('returns generic 200 for nonexistent emails on password recovery without issuing OTP', async () => {
+    const { service, users, otp, outbox } = setup();
+    users.findOne.mockReturnValue({
+      select: jest.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.requestPasswordReset('missing@example.com'),
+    ).resolves.toEqual({
+      message: 'If the account is eligible, a recovery email has been queued',
+    });
+    expect(otp.issue).not.toHaveBeenCalled();
+    expect(outbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('issues password reset OTP for local password accounts', async () => {
+    const { service, users, otp, outbox } = setup();
+    users.findOne.mockReturnValue({
+      select: jest.fn().mockResolvedValue({
+        _id: new Types.ObjectId(),
+        email: 'local@example.com',
+        passwordHash: 'hashed-password',
+      }),
+    });
+
+    await expect(
+      service.requestPasswordReset('Local@example.com'),
+    ).resolves.toEqual({
+      message: 'If the account is eligible, a recovery email has been queued',
+    });
+    expect(otp.issue).toHaveBeenCalledWith(
+      'local@example.com',
+      'password_reset',
+    );
+    expect(outbox.enqueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects non-document MIME types on registerDoctor before user creation or upload', async () => {
+    const { service, users, files } = setup();
+
+    await expect(
+      service.registerDoctor(
+        {
+          email: 'doctor@example.com',
+          password: 'StrongPass123!',
+          fullName: 'Dr. Photo',
+          specialty: 'Cardiology',
+          workplace: 'Hospital',
+          experienceYears: 5,
+        },
+        [
+          {
+            originalname: 'license.jpg',
+            mimetype: 'image/jpeg',
+            size: 1024,
+            buffer: Buffer.from('jpg'),
+          } as Express.Multer.File,
+        ],
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(users.create).not.toHaveBeenCalled();
+    expect(files.uploadMultiple).not.toHaveBeenCalled();
   });
 });
 

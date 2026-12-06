@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -591,6 +592,7 @@ export class UsersService {
       specialty,
       workplace,
       existingVerificationDocuments,
+      verificationDocuments,
       experienceYears,
       averageRating,
       ...userUpdatePayload
@@ -608,7 +610,16 @@ export class UsersService {
         );
       }
 
-      const doctorUpdatePayload = { ...doctorProfile };
+      const maybeSubdoc = doctorProfile as unknown as {
+        toObject?: () => Record<string, unknown>;
+      };
+      const doctorProfilePlain =
+        typeof maybeSubdoc.toObject === 'function'
+          ? maybeSubdoc.toObject()
+          : { ...doctorProfile };
+      const doctorUpdatePayload: Record<string, unknown> = {
+        ...doctorProfilePlain,
+      };
 
       if (specialty !== undefined) {
         doctorUpdatePayload.specialty = specialty;
@@ -622,50 +633,65 @@ export class UsersService {
         doctorUpdatePayload.experienceYears = experienceYears;
       }
 
-      // Verification documents
-      const allOldUrls = doctorProfile.verificationDocuments || [];
-      const keptUrls = new Set(existingVerificationDocuments || []);
-      const urlsToDelete = allOldUrls.filter((url) => !keptUrls.has(url));
+      const hasDocumentUpdate =
+        existingVerificationDocuments !== undefined ||
+        verificationDocuments !== undefined ||
+        (Array.isArray(newFilesToUpload) && newFilesToUpload.length > 0);
 
-      if (urlsToDelete.length > 0) {
-        try {
-          const publicIdsToDelete = urlsToDelete.map((url) => {
-            const decodedUrl = decodeURIComponent(url);
-            const urlParts = decodedUrl.split('/');
-            const pathWithExtension = urlParts
-              .slice(urlParts.indexOf('upload') + 2)
-              .join('/');
-            return pathWithExtension;
-          });
-          for (const path of publicIdsToDelete) {
-            await this.cloudinaryService.deleteFile(path, 'document');
-          }
-        } catch (error) {
-          this.logger.warn(
-            `Failed to delete old verification documents for user ${id}. Proceeding with registration.`,
-            error.stack,
+      if (hasDocumentUpdate) {
+        const allOldUrls = doctorProfile.verificationDocuments || [];
+        const requestedExisting =
+          existingVerificationDocuments ?? verificationDocuments ?? allOldUrls;
+
+        let newlyUploadedUrls: string[] = [];
+        if (newFilesToUpload && newFilesToUpload.length > 0) {
+          this.assertValidDoctorDocuments(newFilesToUpload);
+          const folder = `healthcare/doctors/verification/${id}`;
+          const uploadResults = await this.cloudinaryService.uploadMultiple(
+            newFilesToUpload,
+            folder,
+            'document',
           );
+          newlyUploadedUrls = uploadResults.map((result) => result.secureUrl);
         }
-      }
 
-      let finalDocumentUrls: string[] = existingVerificationDocuments || [];
-      if (newFilesToUpload && newFilesToUpload.length > 0) {
-        const folder = `healthcare/doctors/verification/${id}`;
-        const uploadResults = await this.cloudinaryService.uploadMultiple(
-          newFilesToUpload,
-          folder,
-          'document',
+        const finalDocumentUrls = Array.from(
+          new Set([...requestedExisting, ...newlyUploadedUrls].filter(Boolean)),
         );
-        const newlyUploadedUrls = uploadResults.map(
-          (result) => result.secureUrl,
-        );
-        finalDocumentUrls = [...finalDocumentUrls, ...newlyUploadedUrls];
-      }
+        const keptUrls = new Set(finalDocumentUrls);
+        const urlsToDelete = allOldUrls.filter((url) => !keptUrls.has(url));
 
-      doctorUpdatePayload.verificationDocuments = finalDocumentUrls;
+        if (urlsToDelete.length > 0) {
+          try {
+            const publicIdsToDelete = urlsToDelete
+              .map((url) => {
+                const decodedUrl = decodeURIComponent(url);
+                const urlParts = decodedUrl.split('/');
+                const uploadIndex = urlParts.indexOf('upload');
+                if (uploadIndex < 0) return null;
+                const afterUpload = urlParts.slice(uploadIndex + 1);
+                const pathParts =
+                  afterUpload.length > 1 && /^v\d+$/.test(afterUpload[0])
+                    ? afterUpload.slice(1)
+                    : afterUpload;
+                return pathParts.join('/') || null;
+              })
+              .filter((path): path is string => Boolean(path));
+            for (const path of publicIdsToDelete) {
+              await this.cloudinaryService.deleteFile(path, 'document');
+            }
+          } catch (error) {
+            this.logger.warn(
+              `Failed to delete old verification documents for user ${id}. Proceeding with update.`,
+              error instanceof Error ? error.stack : undefined,
+            );
+          }
+        }
+
+        doctorUpdatePayload.verificationDocuments = finalDocumentUrls;
+      }
 
       canonicalUserUpdate.doctorProfile = doctorUpdatePayload;
-      await this.usersCache.invalidateDoctorDirectory();
     }
 
     const user = await this.userModel
@@ -674,11 +700,31 @@ export class UsersService {
 
     if (!user) throw new NotFoundException('User not found');
 
-    if (existingUser.role === UserRole.DOCTOR) {
+    if (String(existingUser.role) === UserRole.DOCTOR) {
       await this.usersCache.invalidateDoctorDirectory();
     }
 
     return user;
+  }
+
+  private assertValidDoctorDocuments(files: Express.Multer.File[]) {
+    const allowedMimeTypes = new Set([
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ]);
+    for (const file of files) {
+      const mime = (file.mimetype ?? '').toLowerCase();
+      const hasAllowedExt = /\.(pdf|doc|docx)$/i.test(file.originalname ?? '');
+      const isValidType =
+        allowedMimeTypes.has(mime) ||
+        (mime === 'application/octet-stream' && hasAllowedExt);
+      if (!isValidType) {
+        throw new BadRequestException(
+          'Invalid file type. Only PDF and Word documents are allowed.',
+        );
+      }
+    }
   }
 
   async deactivate(id: string) {

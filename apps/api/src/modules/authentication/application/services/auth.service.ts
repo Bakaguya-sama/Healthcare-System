@@ -74,6 +74,7 @@ export class AuthService {
     dto: RegisterDoctorDto,
     uploads: Express.Multer.File[] = [],
   ) {
+    this.assertValidDoctorDocuments(uploads);
     const email = dto.email.toLowerCase();
     const existing = await this.users
       .findOne({ email })
@@ -188,6 +189,27 @@ export class AuthService {
     };
   }
 
+  private assertValidDoctorDocuments(uploads: Express.Multer.File[]) {
+    if (!uploads.length) return;
+    const allowedMimeTypes = new Set([
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ]);
+    for (const file of uploads) {
+      const mime = (file.mimetype ?? '').toLowerCase();
+      const hasAllowedExt = /\.(pdf|doc|docx)$/i.test(file.originalname ?? '');
+      const isValidType =
+        allowedMimeTypes.has(mime) ||
+        (mime === 'application/octet-stream' && hasAllowedExt);
+      if (!isValidType) {
+        throw new BadRequestException(
+          'Invalid file type. Only PDF and Word documents are allowed.',
+        );
+      }
+    }
+  }
+
   private async uploadDoctorDocuments(
     userId: string,
     uploads: Express.Multer.File[],
@@ -269,6 +291,13 @@ export class AuthService {
     const user = await this.users
       .findOne({ email: email.toLowerCase() })
       .select('+passwordHash');
+    if (user && !user.passwordHash) {
+      throw new BadRequestException({
+        code: 'AUTH_PASSWORD_RESET_GOOGLE_ACCOUNT',
+        message:
+          'This account uses Google Sign-In and does not have a local password. Please sign in with Google.',
+      });
+    }
     if (user?.passwordHash) {
       await this.issueOtp(user, 'password_reset');
       await this.record(AuthEventType.OTP_SENT, user._id, {
