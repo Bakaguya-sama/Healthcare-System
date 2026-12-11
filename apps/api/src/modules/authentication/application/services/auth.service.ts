@@ -4,12 +4,14 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomUUID } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
 import * as bcrypt from 'bcrypt';
 import { Connection, Model, Types } from 'mongoose';
 import { InjectConnection } from '@nestjs/mongoose';
@@ -47,9 +49,12 @@ import type { GooglePrincipal } from '../ports/oauth-mobile-handoff.port';
 import { OtpService } from './otp.service';
 import { normalizeGoogleAccountEmail } from '../../domain/policies/google-account-email.policy';
 
+const PASSWORD_RECOVERY_MIN_RESPONSE_MS = 300;
+
 type Meta = { userAgent?: string; networkFingerprint?: string };
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     @InjectModel(AuthSession.name)
@@ -288,22 +293,28 @@ export class AuthService {
   }
 
   async requestPasswordReset(email: string) {
-    const user = await this.users
-      .findOne({ email: email.toLowerCase() })
-      .select('+passwordHash');
-    if (user && !user.passwordHash) {
-      throw new BadRequestException({
-        code: 'AUTH_PASSWORD_RESET_GOOGLE_ACCOUNT',
-        message:
-          'This account uses Google Sign-In and does not have a local password. Please sign in with Google.',
-      });
+    const startedAt = performance.now();
+    try {
+      const user = await this.users
+        .findOne({ email: email.toLowerCase() })
+        .select('+passwordHash');
+      if (user?.passwordHash && user.accountStatus !== AccountStatus.BANNED) {
+        await this.issueOtp(user, 'password_reset');
+        await this.record(AuthEventType.OTP_SENT, user._id, {
+          purpose: 'password_reset',
+        });
+      }
+    } catch {
+      this.logger.warn({ event: 'auth.password_recovery.request_failed' });
     }
-    if (user?.passwordHash) {
-      await this.issueOtp(user, 'password_reset');
-      await this.record(AuthEventType.OTP_SENT, user._id, {
-        purpose: 'password_reset',
-      });
-    }
+    // Email delivery is asynchronous. Reduce the timing difference from OTP
+    // storage and enqueue in the common case.
+    await wait(
+      Math.max(
+        0,
+        PASSWORD_RECOVERY_MIN_RESPONSE_MS - (performance.now() - startedAt),
+      ),
+    );
     return {
       message: 'If the account is eligible, a recovery email has been queued',
     };
@@ -648,8 +659,14 @@ export class AuthService {
         { $set: { revokedAt, revokeReason: reason } },
         { session },
       );
-      if (!result.matchedCount) throw new NotFoundException('Session not found');
-      await this.record(AuthEventType.LOGOUT, userObjectId, { reason }, session);
+      if (!result.matchedCount)
+        throw new NotFoundException('Session not found');
+      await this.record(
+        AuthEventType.LOGOUT,
+        userObjectId,
+        { reason },
+        session,
+      );
       for (const familySession of familySessions)
         await this.outbox.enqueue(
           {

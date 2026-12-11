@@ -10,7 +10,13 @@ import {
   UploadedFiles,
   Query,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiTags,
+  ApiOperation,
+  ApiBearerAuth,
+  ApiConflictResponse,
+} from '@nestjs/swagger';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { UsersService } from '../../application/services/users.service';
 import { UpdateUserDto } from '../dto/users/update-user.dto';
@@ -102,6 +108,8 @@ export class UsersController {
   }
 
   @Patch('me')
+  @ApiOkResponse({ description: 'Updated profile' })
+  @ApiConflictResponse({ description: 'Profile changed. Reload before saving' })
   @ApiOperation({ summary: 'Cập nhật thông tin tài khoản hiện tại' })
   @UseInterceptors(
     FileFieldsInterceptor([{ name: 'newFilesToUpload', maxCount: 10 }]),

@@ -1,4 +1,6 @@
+import { Types } from 'mongoose';
 import {
+  BadRequestException,
   Injectable,
   Logger,
   Optional,
@@ -6,7 +8,12 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createNodeRedisClient, Queue, Worker } from 'bullmq';
+import {
+  createNodeRedisClient,
+  Queue,
+  UnrecoverableError,
+  Worker,
+} from 'bullmq';
 import { RedisService } from '../redis/redis.service';
 import { OutboxService } from './outbox.service';
 import { NotificationsService } from '../../modules/notifications/application/services/notifications.service';
@@ -473,12 +480,28 @@ export class OutboxWorkerService
           ingestionVersion?: number;
         };
         if (
-          !payload.documentId ||
+          typeof payload.documentId !== 'string' ||
+          !Types.ObjectId.isValid(payload.documentId) ||
+          typeof payload.ingestionVersion !== 'number' ||
           !Number.isInteger(payload.ingestionVersion) ||
+          payload.ingestionVersion < 1 ||
           !this.knowledgeIngestion
         )
           throw new Error('Invalid knowledge document ingestion event');
-        await this.knowledgeIngestion.ingest(payload.documentId);
+        try {
+          await this.knowledgeIngestion.ingest(
+            payload.documentId,
+            payload.ingestionVersion,
+            attemptsMade + 1 >= attempts ||
+              event.attemptCount + 1 >= event.maxAttempts,
+          );
+        } catch (error) {
+          if (error instanceof BadRequestException)
+            throw new UnrecoverableError(
+              'Knowledge ingestion input is invalid',
+            );
+          throw error;
+        }
         await this.outbox.markDelivered(event._id);
         return;
       }
@@ -867,7 +890,10 @@ export class OutboxWorkerService
       await this.outbox.recordAttemptFailure(
         event._id,
         error,
-        attemptsMade + 1 >= attempts,
+        error instanceof UnrecoverableError ||
+          attemptsMade + 1 >= attempts ||
+          (event.eventType === 'knowledge.document.ingestion.requested.v1' &&
+            event.attemptCount + 1 >= event.maxAttempts),
       );
       throw error;
     }

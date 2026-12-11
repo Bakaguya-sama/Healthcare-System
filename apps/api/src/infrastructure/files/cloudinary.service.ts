@@ -148,6 +148,7 @@ export class CloudinaryService {
     file: UploadableFile,
     folder: string,
     fileType: 'image' | 'document' = 'document',
+    redact = false,
   ): Promise<CloudinaryUploadResult> {
     if (!file) {
       throw new BadRequestException('No file provided');
@@ -185,6 +186,8 @@ export class CloudinaryService {
         },
         (error, result) => {
           if (error) {
+            if (redact)
+              return reject(new BadRequestException('Document upload failed'));
             this.logger.error(
               `❌ Upload failed for ${file.originalname}:`,
               error,
@@ -206,9 +209,10 @@ export class CloudinaryService {
           }
 
           // ✅ BƯỚC 5: Return result
-          this.logger.log(
-            `✅ File uploaded: ${result.public_id} (${result.bytes} bytes)`,
-          );
+          if (!redact)
+            this.logger.log(
+              `✅ File uploaded: ${result.public_id} (${result.bytes} bytes)`,
+            );
 
           resolve({
             publicId: result.public_id,
@@ -227,11 +231,15 @@ export class CloudinaryService {
 
       // Add error handlers
       uploadStream.on('error', (error) => {
+        if (redact)
+          return reject(new BadRequestException('Document upload failed'));
         this.logger.error(`❌ Stream error:`, error);
         reject(new BadRequestException(`Stream error: ${error.message}`));
       });
 
       stream.on('error', (error) => {
+        if (redact)
+          return reject(new BadRequestException('Document upload failed'));
         this.logger.error(`❌ Source stream error:`, error);
         reject(
           new BadRequestException(`Source stream error: ${error.message}`),
@@ -296,9 +304,44 @@ export class CloudinaryService {
    * - Admin xóa profile picture
    * - Cleanup khi xóa user
    */
+  ownedRawUploadId(value: string, folder: string): string | undefined {
+    try {
+      const url = new URL(value);
+      if (
+        url.origin !== 'https://res.cloudinary.com' ||
+        url.username ||
+        url.password
+      )
+        return;
+      const [cloud, kind, delivery, ...parts] = url.pathname
+        .slice(1)
+        .split('/');
+      if (
+        cloud !== this.configService.get<string>('CLOUDINARY_CLOUD_NAME') ||
+        kind !== 'raw' ||
+        delivery !== 'upload'
+      )
+        return;
+      if (/^v\d+$/.test(parts[0] ?? '')) parts.shift();
+      const decoded = parts.map((part) => decodeURIComponent(part));
+      if (
+        decoded.some(
+          (part) =>
+            !part || part === '.' || part === '..' || /[\/\\]/.test(part),
+        )
+      )
+        return;
+      const id = decoded.join('/');
+      return id.startsWith(folder + '/') ? id : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   async deleteFile(
     publicId: string,
     fileType: 'image' | 'document' = 'document',
+    redact = false,
   ): Promise<{ success: boolean; message: string }> {
     if (!publicId) {
       throw new BadRequestException('Public ID required for deletion');
@@ -310,19 +353,21 @@ export class CloudinaryService {
       });
 
       if (result.result === 'ok') {
-        this.logger.log(`🗑️ File deleted: ${publicId}`);
+        if (!redact) this.logger.log(`🗑️ File deleted: ${publicId}`);
         return {
           success: true,
           message: `File ${publicId} deleted successfully`,
         };
       } else {
-        this.logger.warn(`⚠️ File not found or already deleted: ${publicId}`);
+        if (!redact)
+          this.logger.warn(`⚠️ File not found or already deleted: ${publicId}`);
         return {
           success: false,
           message: `File ${publicId} not found`,
         };
       }
     } catch (error) {
+      if (redact) throw new BadRequestException('Document cleanup failed');
       this.logger.error(`❌ Delete failed for ${publicId}:`, error);
       const message =
         error instanceof Error ? error.message : 'Unknown deletion error';

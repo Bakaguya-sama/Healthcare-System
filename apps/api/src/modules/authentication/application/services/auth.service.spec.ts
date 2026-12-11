@@ -13,7 +13,11 @@ import {
 } from '../../../../core/domain/user.enums';
 
 describe('AuthService Phase A lifecycle', () => {
-  const user = { _id: { toString: () => 'user-1' }, email: 'patient@example.com', accountStatus: AccountStatus.PENDING_VERIFICATION };
+  const user = {
+    _id: { toString: () => 'user-1' },
+    email: 'patient@example.com',
+    accountStatus: AccountStatus.PENDING_VERIFICATION,
+  };
 
   function setup() {
     const users = {
@@ -30,12 +34,16 @@ describe('AuthService Phase A lifecycle', () => {
       findEmailOwner: jest.fn(),
       createPatientAccount: jest.fn(),
     };
-    const otp = { issue: jest.fn().mockResolvedValue({}), consume: jest.fn().mockResolvedValue(undefined) };
+    const otp = {
+      issue: jest.fn().mockResolvedValue({}),
+      consume: jest.fn().mockResolvedValue(undefined),
+    };
     const outbox = { enqueue: jest.fn().mockResolvedValue(undefined) };
     const files = { uploadMultiple: jest.fn().mockResolvedValue([]) };
     const config = {
-      get: jest.fn((key: string) =>
-        key === 'GOOGLE_OAUTH_ENABLED' || key === 'GOOGLE_OAUTH_ALLOW_SIGNUP',
+      get: jest.fn(
+        (key: string) =>
+          key === 'GOOGLE_OAUTH_ENABLED' || key === 'GOOGLE_OAUTH_ALLOW_SIGNUP',
       ),
     };
     const service = new AuthService(
@@ -57,9 +65,11 @@ describe('AuthService Phase A lifecycle', () => {
     const { service, users, otp, outbox } = setup();
     users.findOne.mockResolvedValue(user);
 
-    await expect(service.requestEmailVerification(user.email)).resolves.toEqual({
-      message: 'If eligible, a verification email has been queued',
-    });
+    await expect(service.requestEmailVerification(user.email)).resolves.toEqual(
+      {
+        message: 'If eligible, a verification email has been queued',
+      },
+    );
 
     expect(otp.issue).toHaveBeenCalledWith(user.email, 'email_verification');
     expect(outbox.enqueue).toHaveBeenCalledWith(
@@ -68,7 +78,9 @@ describe('AuthService Phase A lifecycle', () => {
         payload: { userId: 'user-1', purpose: 'email_verification' },
       }),
     );
-    const outboxCalls = outbox.enqueue.mock.calls as unknown as Array<[unknown]>;
+    const outboxCalls = outbox.enqueue.mock.calls as unknown as Array<
+      [unknown]
+    >;
     expect(JSON.stringify(outboxCalls[0][0])).not.toContain(user.email);
   });
 
@@ -91,7 +103,10 @@ describe('AuthService Phase A lifecycle', () => {
       expect.anything(),
     );
     const updateCalls = users.updateOne.mock.calls as unknown as Array<
-      [unknown, { $set: { accountStatus: AccountStatus; emailVerifiedAt: Date } }]
+      [
+        unknown,
+        { $set: { accountStatus: AccountStatus; emailVerifiedAt: Date } },
+      ]
     >;
     expect(updateCalls[0][1].$set.accountStatus).toBe(AccountStatus.ACTIVE);
     expect(updateCalls[0][1].$set.emailVerifiedAt).toBeInstanceOf(Date);
@@ -246,7 +261,9 @@ describe('AuthService Phase A lifecycle', () => {
         hasPassword: false,
       },
     });
-    jest.spyOn(service as never, 'issueSession' as never).mockResolvedValue({} as never);
+    jest
+      .spyOn(service as never, 'issueSession' as never)
+      .mockResolvedValue({} as never);
 
     await service.completeGooglePatientAuthentication({
       provider: 'google',
@@ -280,7 +297,9 @@ describe('AuthService Phase A lifecycle', () => {
         hasPassword: false,
       },
     });
-    jest.spyOn(service as never, 'issueSession' as never).mockResolvedValue({} as never);
+    jest
+      .spyOn(service as never, 'issueSession' as never)
+      .mockResolvedValue({} as never);
 
     await service.completeGooglePatientAuthentication({
       provider: 'google',
@@ -343,7 +362,9 @@ describe('AuthService Phase A lifecycle', () => {
       },
       save: jest.fn().mockResolvedValue(undefined),
     };
-    users.findOne.mockReturnValue({ select: jest.fn().mockResolvedValue(existing) });
+    users.findOne.mockReturnValue({
+      select: jest.fn().mockResolvedValue(existing),
+    });
     await service.registerDoctor({
       email: 'doctor@example.com',
       password: 'StrongPass123!',
@@ -363,7 +384,7 @@ describe('AuthService Phase A lifecycle', () => {
     expect(otp.issue).not.toHaveBeenCalled();
   });
 
-  it('throws AUTH_PASSWORD_RESET_GOOGLE_ACCOUNT for Google-only accounts on password recovery', async () => {
+  it('returns the generic password recovery response for Google-only accounts', async () => {
     const { service, users, otp, outbox } = setup();
     users.findOne.mockReturnValue({
       select: jest.fn().mockResolvedValue({
@@ -375,10 +396,8 @@ describe('AuthService Phase A lifecycle', () => {
 
     await expect(
       service.requestPasswordReset('Google@example.com'),
-    ).rejects.toMatchObject({
-      response: {
-        code: 'AUTH_PASSWORD_RESET_GOOGLE_ACCOUNT',
-      },
+    ).resolves.toEqual({
+      message: 'If the account is eligible, a recovery email has been queued',
     });
     expect(otp.issue).not.toHaveBeenCalled();
     expect(outbox.enqueue).not.toHaveBeenCalled();
@@ -397,6 +416,23 @@ describe('AuthService Phase A lifecycle', () => {
     });
     expect(otp.issue).not.toHaveBeenCalled();
     expect(outbox.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('keeps the public response generic when OTP enqueue fails', async () => {
+    const { service, users, outbox } = setup();
+    users.findOne.mockReturnValue({
+      select: jest.fn().mockResolvedValue({
+        _id: new Types.ObjectId(),
+        email: 'local@example.com',
+        passwordHash: 'hash',
+      }),
+    });
+    outbox.enqueue.mockRejectedValueOnce(new Error('queue unavailable'));
+    await expect(
+      service.requestPasswordReset('local@example.com'),
+    ).resolves.toEqual({
+      message: 'If the account is eligible, a recovery email has been queued',
+    });
   });
 
   it('issues password reset OTP for local password accounts', async () => {
@@ -482,19 +518,25 @@ describe('AuthService session lifecycle, ObjectId schemas, and auth profile', ()
       updateMany: sessionUpdateMany,
     };
 
-    const eventCreate = jest.fn<Promise<void>, [Record<string, unknown>]>()
+    const eventCreate = jest
+      .fn<Promise<void>, [Record<string, unknown>]>()
       .mockResolvedValue(undefined);
     const events = { create: eventCreate };
     const connection = {
       transaction: jest.fn(
-        async (callback: (session: unknown) => Promise<unknown>) => callback({}),
+        async (callback: (session: unknown) => Promise<unknown>) =>
+          callback({}),
       ),
     };
-    const outboxEnqueue = jest.fn<Promise<void>, [Record<string, unknown>, unknown?]>()
+    const outboxEnqueue = jest
+      .fn<Promise<void>, [Record<string, unknown>, unknown?]>()
       .mockResolvedValue(undefined);
 
     const jwtVerify = jest.fn<unknown, [string]>();
-    const jwtSign = jest.fn<string, [Record<string, unknown>, Record<string, unknown>]>();
+    const jwtSign = jest.fn<
+      string,
+      [Record<string, unknown>, Record<string, unknown>]
+    >();
 
     const service = new AuthService(
       users as never,
@@ -556,14 +598,16 @@ describe('AuthService session lifecycle, ObjectId schemas, and auth profile', ()
       .mockReturnValueOnce('next-access-token')
       .mockReturnValueOnce('next-refresh-token');
 
-    const sessionSelect = jest.fn<Promise<unknown>, [string]>().mockResolvedValue({
-      _id: new Types.ObjectId(sessionId),
-      userId: new Types.ObjectId(userId),
-      familyId: 'family-1',
-      refreshTokenHash: tokenHash,
-      revokedAt: null,
-      expiresAt: new Date(Date.now() + 60_000),
-    });
+    const sessionSelect = jest
+      .fn<Promise<unknown>, [string]>()
+      .mockResolvedValue({
+        _id: new Types.ObjectId(sessionId),
+        userId: new Types.ObjectId(userId),
+        familyId: 'family-1',
+        refreshTokenHash: tokenHash,
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
     sessionFindOne.mockReturnValue({ select: sessionSelect });
 
     const userSelect = jest.fn<Promise<unknown>, [string]>().mockResolvedValue({
@@ -675,7 +719,9 @@ describe('AuthService session lifecycle, ObjectId schemas, and auth profile', ()
         revokedAt: null,
       },
     ]);
-    const sort = jest.fn<{ lean: typeof lean }, [Record<string, unknown>]>().mockReturnValue({ lean });
+    const sort = jest
+      .fn<{ lean: typeof lean }, [Record<string, unknown>]>()
+      .mockReturnValue({ lean });
     sessionFind.mockReturnValue({ sort });
 
     const rows = await service.listSessions(userId, currentSid.toString());

@@ -1,3 +1,4 @@
+import type { ClientSession } from 'mongoose';
 import { ChunkPayload } from './chunking.port';
 
 export type UpsertChunksInput = {
@@ -28,7 +29,10 @@ export type VectorSearchResult = {
 };
 
 export interface IVectorStoreService {
-  upsertDocumentChunks(input: UpsertChunksInput): Promise<UpsertChunksResult>;
+  upsertDocumentChunks(
+    input: UpsertChunksInput,
+    session?: ClientSession,
+  ): Promise<UpsertChunksResult>;
   similaritySearchByText(
     query: string,
     limit?: number,

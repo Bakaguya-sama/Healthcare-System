@@ -33,10 +33,15 @@ describe('UsersService doctor verification documents update', () => {
     }));
     const userModel = {
       findById: jest.fn().mockResolvedValue(existingUser),
-      findByIdAndUpdate: jest.fn().mockReturnValue({ select }),
+      findOneAndUpdate: jest.fn().mockReturnValue({ select }),
+      exists: jest.fn().mockResolvedValue(null),
     };
     const cloudinaryService = {
-      uploadMultiple: jest.fn(),
+      uploadFile: jest.fn().mockResolvedValue({
+        publicId: 'healthcare/doctors/verification/doc-1/new.pdf',
+        secureUrl: newUrl,
+      }),
+      ownedRawUploadId: jest.fn((url: string) => url.split('/v1700000000/')[1]),
       deleteFile: jest.fn().mockResolvedValue(undefined),
     };
     const usersCache = {
@@ -52,110 +57,105 @@ describe('UsersService doctor verification documents update', () => {
     return { service, userModel, cloudinaryService, usersCache };
   }
 
-  it('preserves existing verificationDocuments and status when updating unrelated fields like isOnline', async () => {
-    const { service, userModel, cloudinaryService, usersCache } = setup();
+  const file = {
+    originalname: 'document.pdf',
+    mimetype: 'application/pdf',
+    size: 3,
+    buffer: Buffer.from('pdf'),
+  } as Express.Multer.File;
 
+  it('does not write the doctor subdocument for an unrelated profile change', async () => {
+    const { service, userModel, cloudinaryService } = setup();
     await service.update('doc-1', { isOnline: true });
-
+    expect(userModel.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: 'doc-1' },
+      { $set: { isOnline: true } },
+      { new: true },
+    );
     expect(cloudinaryService.deleteFile).not.toHaveBeenCalled();
-    expect(cloudinaryService.uploadMultiple).not.toHaveBeenCalled();
-    expect(userModel.findByIdAndUpdate).toHaveBeenCalledWith(
-      'doc-1',
-      expect.objectContaining({
-        isOnline: true,
-        doctorProfile: expect.objectContaining({
-          verificationStatus: DoctorVerificationStatus.APPROVED,
-          verificationDocuments: [oldUrl],
-        }),
-      }),
-      { new: true },
-    );
-    expect(usersCache.invalidateDoctorDirectory).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps both old and newly added document URLs while preserving approved status', async () => {
-    const { service, userModel, cloudinaryService } = setup();
-
-    await service.update('doc-1', {
-      existingVerificationDocuments: [oldUrl, newUrl],
-    });
-
-    expect(cloudinaryService.deleteFile).not.toHaveBeenCalled();
-    expect(userModel.findByIdAndUpdate).toHaveBeenCalledWith(
-      'doc-1',
-      expect.objectContaining({
-        doctorProfile: expect.objectContaining({
-          verificationStatus: DoctorVerificationStatus.APPROVED,
-          verificationDocuments: [oldUrl, newUrl],
-        }),
-      }),
+  it('appends uploaded files while matching the previous list', async () => {
+    const { service, userModel } = setup();
+    await service.update('doc-1', {}, [file]);
+    expect(userModel.findOneAndUpdate).toHaveBeenCalledWith(
+      {
+        _id: 'doc-1',
+        role: UserRole.DOCTOR,
+        'doctorProfile.verificationDocuments': [oldUrl],
+      },
+      { $set: { 'doctorProfile.verificationDocuments': [oldUrl, newUrl] } },
       { new: true },
     );
   });
 
-  it('deletes only removed document URLs from Cloudinary when existingVerificationDocuments excludes oldUrl', async () => {
-    const { service, userModel, cloudinaryService } = setup();
-
-    await service.update('doc-1', {
-      existingVerificationDocuments: [newUrl],
-    });
-
-    expect(cloudinaryService.deleteFile).toHaveBeenCalledTimes(1);
-    expect(cloudinaryService.deleteFile).toHaveBeenCalledWith(
-      'healthcare/doctors/verification/doc-1/old.pdf',
-      'document',
-    );
-    expect(userModel.findByIdAndUpdate).toHaveBeenCalledWith(
-      'doc-1',
-      expect.objectContaining({
-        doctorProfile: expect.objectContaining({
-          verificationDocuments: [newUrl],
-        }),
-      }),
-      { new: true },
-    );
-  });
-
-  it('deletes all old document URLs when existingVerificationDocuments is explicitly cleared to []', async () => {
-    const { service, userModel, cloudinaryService } = setup();
-
-    await service.update('doc-1', {
-      existingVerificationDocuments: [],
-    });
-
-    expect(cloudinaryService.deleteFile).toHaveBeenCalledTimes(1);
-    expect(cloudinaryService.deleteFile).toHaveBeenCalledWith(
-      'healthcare/doctors/verification/doc-1/old.pdf',
-      'document',
-    );
-    expect(userModel.findByIdAndUpdate).toHaveBeenCalledWith(
-      'doc-1',
-      expect.objectContaining({
-        doctorProfile: expect.objectContaining({
-          verificationDocuments: [],
-        }),
-      }),
-      { new: true },
-    );
-  });
-
-  it('rejects non-document MIME types on newFilesToUpload without deleting existing documents', async () => {
-    const { service, userModel, cloudinaryService } = setup();
-
+  it('rejects foreign retained URLs before uploading and rejects conflicting aliases', async () => {
+    const { service, cloudinaryService } = setup();
     await expect(
-      service.update('doc-1', {}, [
-        {
-          originalname: 'photo.jpg',
-          mimetype: 'image/jpeg',
-          size: 1024,
-          buffer: Buffer.from('jpg'),
-        } as Express.Multer.File,
+      service.update('doc-1', { existingVerificationDocuments: [newUrl] }, [
+        file,
       ]),
     ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.update('doc-1', {
+        existingVerificationDocuments: [],
+        verificationDocuments: [oldUrl],
+      }),
+    ).rejects.toThrow('Conflicting retained verification documents');
+    expect(cloudinaryService.uploadFile).not.toHaveBeenCalled();
+  });
 
-    expect(cloudinaryService.uploadMultiple).not.toHaveBeenCalled();
-    expect(cloudinaryService.deleteFile).not.toHaveBeenCalled();
-    expect(userModel.findByIdAndUpdate).not.toHaveBeenCalled();
+  it('removes old files after the profile write, even if cleanup fails', async () => {
+    const { service, userModel, cloudinaryService } = setup();
+    cloudinaryService.deleteFile.mockRejectedValueOnce(
+      new Error('storage error'),
+    );
+    await expect(
+      service.update('doc-1', { existingVerificationDocuments: [] }),
+    ).resolves.toBeDefined();
+    expect(cloudinaryService.deleteFile).toHaveBeenCalledWith(
+      'healthcare/doctors/verification/doc-1/old.pdf',
+      'document',
+      true,
+    );
+    expect(userModel.findOneAndUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      cloudinaryService.deleteFile.mock.invocationCallOrder[0],
+    );
+  });
+
+  it.each(['stale', 'error'])(
+    'cleans up only the new upload on a %s profile write',
+    async (failure) => {
+      const { service, userModel, cloudinaryService } = setup();
+      const select = jest.fn();
+      if (failure === 'stale') select.mockResolvedValue(null);
+      else select.mockRejectedValue(new Error('database failed'));
+      userModel.findOneAndUpdate.mockReturnValueOnce({ select });
+      await expect(
+        service.update('doc-1', { existingVerificationDocuments: [] }, [file]),
+      ).rejects.toThrow();
+      expect(cloudinaryService.deleteFile).toHaveBeenCalledTimes(1);
+      expect(cloudinaryService.deleteFile).toHaveBeenCalledWith(
+        'healthcare/doctors/verification/doc-1/new.pdf',
+        'document',
+        true,
+      );
+    },
+  );
+
+  it('cleans up the first upload when the second upload fails', async () => {
+    const { service, userModel, cloudinaryService } = setup();
+    cloudinaryService.uploadFile
+      .mockResolvedValueOnce({ secureUrl: newUrl, publicId: 'new-upload' })
+      .mockRejectedValueOnce(new Error('upload failed'));
+    await expect(service.update('doc-1', {}, [file, file])).rejects.toThrow(
+      'upload failed',
+    );
+    expect(userModel.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(cloudinaryService.deleteFile).toHaveBeenCalledWith(
+      'new-upload',
+      'document',
+      true,
+    );
   });
 });
-

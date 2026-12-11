@@ -50,13 +50,16 @@ export class OutboxService {
       .exec();
   }
 
-  async getStatus(idempotencyKey: string): Promise<OutboxStatus | null> {
-    const event = await this.model
+  async getStatus(
+    idempotencyKey: string,
+    session?: ClientSession,
+  ): Promise<OutboxStatus | null> {
+    const query = this.model
       .findOne({ idempotencyKey })
       .select('status')
-      .lean()
-      .exec();
-    return event?.status ?? null;
+      .lean();
+    if (session) query.session(session);
+    return (await query.exec())?.status ?? null;
   }
 
   async getLatestForAggregate(

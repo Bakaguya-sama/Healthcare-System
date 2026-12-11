@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   HttpException,
   HttpStatus,
   Inject,
@@ -52,7 +53,9 @@ export class CareSummaryService {
   private async findLatestSummary(
     filter: Record<string, unknown>,
   ): Promise<LeanCareSummary | null> {
-    const query = this.summaries.findOne(filter) as unknown as SummaryFindOneQuery;
+    const query = this.summaries.findOne(
+      filter,
+    ) as unknown as SummaryFindOneQuery;
     const runner =
       typeof query.sort === 'function'
         ? query.sort({ summaryVersion: -1, _id: -1 })
@@ -81,31 +84,16 @@ export class CareSummaryService {
     const escapedBaseKey = baseUniqueKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const reportObjectId = new Types.ObjectId(reportId);
 
+    const audienceFilter = { reportId: reportObjectId, audience };
+    const reuseFilter = {
+      ...audienceFilter,
+      promptVersion: PROMPT_VERSION,
+      uniqueKey: { $regex: `^${escapedBaseKey}(?::v\\d+)?$` },
+    };
     if (!options?.force) {
-      const existing = await this.findLatestSummary({
-        reportId: reportObjectId,
-        audience,
-        promptVersion: PROMPT_VERSION,
-        uniqueKey: { $regex: `^${escapedBaseKey}(?::v\\d+)?$` },
-      });
-      if (existing && existing.status === CareSummaryStatus.GENERATED) {
-        return existing;
-      }
+      const existing = await this.findLatestSummary(reuseFilter);
+      if (existing?.status === CareSummaryStatus.GENERATED) return existing;
     }
-
-    const latestForAudience = await this.findLatestSummary({
-      reportId: reportObjectId,
-      audience,
-    });
-    const prevVersion =
-      typeof latestForAudience?.summaryVersion === 'number'
-        ? latestForAudience.summaryVersion
-        : 0;
-    const summaryVersion = prevVersion + 1;
-    const uniqueKey =
-      summaryVersion === 1
-        ? baseUniqueKey
-        : `${baseUniqueKey}:v${summaryVersion}`;
 
     const startedAt = Date.now();
     let status = CareSummaryStatus.GENERATED;
@@ -155,40 +143,54 @@ export class CareSummaryService {
         facts: summaryInput.facts,
       });
     }
-    try {
-      return await this.summaries.create({
-        reportId: reportObjectId,
-        patientCareProgramId: new Types.ObjectId(
-          String(report.patientCareProgramId),
-        ),
-        patientId: new Types.ObjectId(String(report.patientId)),
-        careRuleId: new Types.ObjectId(String(report.careRuleId)),
-        audience,
-        status,
-        summaryVersion,
-        uniqueKey,
-        content,
-        citations: [],
-        provider: status === CareSummaryStatus.GENERATED ? 'gemini' : undefined,
-        model:
-          status === CareSummaryStatus.GENERATED
-            ? 'gemini-2.5-flash-lite'
-            : undefined,
-        promptVersion: PROMPT_VERSION,
-        ruleVersion: 1,
-        inputHash: summaryInput.provenance.inputHash,
-        validation: {
-          schemaValid: status === CareSummaryStatus.GENERATED,
-          groundingValid: status === CareSummaryStatus.GENERATED,
-          safetyValid: status === CareSummaryStatus.GENERATED,
-          reasonCodes,
-        },
-        latencyMs: Date.now() - startedAt,
-      });
-    } catch (error) {
-      if ((error as { code?: number }).code === 11000)
-        return this.findLatestSummary({ reportId: reportObjectId, audience });
-      throw error;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const latest = await this.findLatestSummary(audienceFilter);
+      const summaryVersion = (latest?.summaryVersion ?? 0) + 1;
+      const uniqueKey =
+        summaryVersion === 1
+          ? baseUniqueKey
+          : `${baseUniqueKey}:v${summaryVersion}`;
+      try {
+        return await this.summaries.create({
+          reportId: reportObjectId,
+          patientCareProgramId: new Types.ObjectId(
+            String(report.patientCareProgramId),
+          ),
+          patientId: new Types.ObjectId(String(report.patientId)),
+          careRuleId: new Types.ObjectId(String(report.careRuleId)),
+          audience,
+          status,
+          summaryVersion,
+          uniqueKey,
+          content,
+          citations: [],
+          provider:
+            status === CareSummaryStatus.GENERATED ? 'gemini' : undefined,
+          model:
+            status === CareSummaryStatus.GENERATED
+              ? 'gemini-2.5-flash-lite'
+              : undefined,
+          promptVersion: PROMPT_VERSION,
+          ruleVersion: 1,
+          inputHash: summaryInput.provenance.inputHash,
+          validation: {
+            schemaValid: status === CareSummaryStatus.GENERATED,
+            groundingValid: status === CareSummaryStatus.GENERATED,
+            safetyValid: status === CareSummaryStatus.GENERATED,
+            reasonCodes,
+          },
+          latencyMs: Date.now() - startedAt,
+        });
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) throw error;
+        if (!options?.force) {
+          const winner = await this.findLatestSummary(reuseFilter);
+          if (winner?.status === CareSummaryStatus.GENERATED) return winner;
+        }
+      }
     }
+    throw new ConflictException(
+      'Care summary changed concurrently. Retry the request.',
+    );
   }
 }

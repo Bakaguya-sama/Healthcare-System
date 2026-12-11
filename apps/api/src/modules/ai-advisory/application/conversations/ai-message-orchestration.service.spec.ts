@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { AiMessageOrchestrationService } from './ai-message-orchestration.service';
 
 describe('AiMessageOrchestrationService external literature quarantine', () => {
@@ -11,8 +12,12 @@ describe('AiMessageOrchestrationService external literature quarantine', () => {
       {} as never,
       {} as never,
       {} as never,
-      { retrieve: jest.fn().mockResolvedValue({ hits: [], threshold: 0.85 }) } as never,
-      { build: jest.fn().mockReturnValue({ context: null, citations: [] }) } as never,
+      {
+        retrieve: jest.fn().mockResolvedValue({ hits: [], threshold: 0.85 }),
+      } as never,
+      {
+        build: jest.fn().mockReturnValue({ context: null, citations: [] }),
+      } as never,
       { estimateConfidence: jest.fn().mockReturnValue(0) } as never,
       {} as never,
       {} as never,
@@ -55,6 +60,7 @@ describe('AiMessageOrchestrationService external literature quarantine', () => {
     });
     const aiConversationModel = {
       findOne: jest.fn().mockReturnValue({ select: selectConversation }),
+      db: { transaction: (fn: (session: object) => unknown) => fn({}) },
       findByIdAndUpdate: jest.fn().mockReturnValue({
         exec: jest.fn().mockResolvedValue({ messageCount: 2 }),
       }),
@@ -115,16 +121,29 @@ describe('AiMessageOrchestrationService external literature quarantine', () => {
       } as never,
       {
         generateMedicalAnswer: jest.fn().mockResolvedValue({
-          text: 'Mức 140/90 mmHg cần theo dõi thêm.',
+          text: '<think>synthetic-private-reasoning</think>Mức 140/90 mmHg cần theo dõi thêm.',
           usage: { inputTokens: 100, outputTokens: 50 },
         }),
       } as never,
       {} as never,
     );
 
-    const response = await service.sendMessage(userId, conversationId, {
-      message: 'Huyết áp 140/90 là gì?',
-    });
+    const debug = jest
+      .spyOn(Logger.prototype, 'debug')
+      .mockImplementation(() => undefined);
+    const response = await service
+      .sendMessage(userId, conversationId, {
+        message: 'Huyết áp 140/90 là gì?',
+      })
+      .finally(() => {
+        expect(debug.mock.calls.flat().join(' ')).not.toContain(
+          'synthetic-private-reasoning',
+        );
+        debug.mockRestore();
+      });
+    expect(response.data.finalAiResponse).not.toContain(
+      'synthetic-private-reasoning',
+    );
 
     expect(selectConversation).toHaveBeenCalledWith(
       expect.stringContaining('userId'),
@@ -162,7 +181,9 @@ describe('AiMessageOrchestrationService external literature quarantine', () => {
       {} as never,
       undefined,
       undefined,
-      { readRecentMetrics: jest.fn().mockResolvedValue([{ value: 120 }]) } as never,
+      {
+        readRecentMetrics: jest.fn().mockResolvedValue([{ value: 120 }]),
+      } as never,
       undefined,
       {
         findById: jest.fn().mockReturnValue({
@@ -194,7 +215,9 @@ describe('AiMessageOrchestrationService external literature quarantine', () => {
     expect(gatewayInput.patientProfile).not.toHaveProperty('email');
     expect(gatewayInput.patientProfile).not.toHaveProperty('phone');
     expect(gatewayInput.patientProfile.gender).toBe('male');
-    expect(gatewayInput.patientProfile.chronicConditions).toEqual(['hypertension']);
+    expect(gatewayInput.patientProfile.chronicConditions).toEqual([
+      'hypertension',
+    ]);
     expect(res.statusCode).toBe(200);
     expect(res.metricsAnalyzedCount).toBe(1);
     expect(res.data.overview).toBe('Tổng quan ổn định.');
@@ -212,7 +235,9 @@ describe('AiMessageOrchestrationService external literature quarantine', () => {
       totalTokensUsed: 0,
     };
     const buildUserPrompt = jest.fn().mockReturnValue('english user prompt');
-    const getSystemPrompt = jest.fn().mockResolvedValue('english system prompt');
+    const getSystemPrompt = jest
+      .fn()
+      .mockResolvedValue('english system prompt');
 
     const aiConversationModel = {
       findOne: jest.fn().mockReturnValue({
@@ -220,6 +245,7 @@ describe('AiMessageOrchestrationService external literature quarantine', () => {
           lean: () => ({ exec: jest.fn().mockResolvedValue(baseConv) }),
         }),
       }),
+      db: { transaction: (fn: (session: object) => unknown) => fn({}) },
       findByIdAndUpdate: jest.fn().mockReturnValue({
         exec: jest.fn().mockResolvedValue({ messageCount: 2 }),
       }),
@@ -282,8 +308,12 @@ describe('AiMessageOrchestrationService external literature quarantine', () => {
       aiConversationModel as never,
       aiConversationMessageModel as never,
       { get: jest.fn() } as never,
-      { retrieve: jest.fn().mockResolvedValue({ hits: [], threshold: 0.85 }) } as never,
-      { build: jest.fn().mockReturnValue({ context: null, citations: [] }) } as never,
+      {
+        retrieve: jest.fn().mockResolvedValue({ hits: [], threshold: 0.85 }),
+      } as never,
+      {
+        build: jest.fn().mockReturnValue({ context: null, citations: [] }),
+      } as never,
       { estimateConfidence: jest.fn().mockReturnValue(0) } as never,
       {
         buildChatHistory: jest.fn().mockReturnValue([]),

@@ -1508,7 +1508,22 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "Generic response for every valid email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "message"
+                  ],
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "HTTP 400 error",
@@ -4008,7 +4023,7 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Updated profile"
           },
           "400": {
             "description": "HTTP 400 error",
@@ -4051,14 +4066,7 @@
             }
           },
           "409": {
-            "description": "HTTP 409 error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "description": "Profile changed. Reload before saving"
           },
           "429": {
             "description": "HTTP 429 error",
@@ -18474,7 +18482,7 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Persisted exchange and settled quota"
           },
           "400": {
             "description": "HTTP 400 error",
@@ -22554,7 +22562,7 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "Approved document queued with a new ingestion version"
           },
           "400": {
             "description": "HTTP 400 error",
@@ -22597,14 +22605,7 @@
             }
           },
           "409": {
-            "description": "HTTP 409 error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "description": "Document is already queued, changed concurrently, or is not eligible for retry"
           },
           "429": {
             "description": "HTTP 429 error",
@@ -28746,7 +28747,7 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "Generated or reused summary in the requested language"
           },
           "400": {
             "description": "HTTP 400 error",
@@ -28789,14 +28790,7 @@
             }
           },
           "409": {
-            "description": "HTTP 409 error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "description": "Concurrent summary updates. Retry the request"
           },
           "429": {
             "description": "HTTP 429 error",
@@ -33831,18 +33825,14 @@
             "description": "Doctor only: workplace location"
           },
           "verificationDocuments": {
-            "description": "🔒 Doctor only: Array of Cloudinary URLs (max 5 documents). Upload via POST /upload/multiple first, then use returned URLs here",
-            "example": [
-              "https://res.cloudinary.com/healthcare/raw/upload/healthcare/doctors/verification/cert1.pdf",
-              "https://res.cloudinary.com/healthcare/raw/upload/healthcare/doctors/verification/cert2.pdf"
-            ],
+            "description": "Alias of existingVerificationDocuments for retained files",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
           "existingVerificationDocuments": {
-            "default": [],
+            "description": "Previously attached document URLs to retain. Omit to keep all. An empty array clears the old list.",
             "type": "array",
             "items": {
               "type": "string"
@@ -33862,10 +33852,7 @@
             "type": "boolean",
             "description": "Doctor only: online status"
           }
-        },
-        "required": [
-          "existingVerificationDocuments"
-        ]
+        }
       },
       "CreateAdminDto": {
         "type": "object",

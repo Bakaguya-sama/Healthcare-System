@@ -100,39 +100,32 @@ export class UpdateUserDto {
 
   @ApiProperty({
     required: false,
-    description:
-      '🔒 Doctor only: Array of Cloudinary URLs (max 5 documents). Upload via POST /upload/multiple first, then use returned URLs here',
-    example: [
-      'https://res.cloudinary.com/healthcare/raw/upload/healthcare/doctors/verification/cert1.pdf',
-      'https://res.cloudinary.com/healthcare/raw/upload/healthcare/doctors/verification/cert2.pdf',
-    ],
+    type: [String],
+    description: 'Alias of existingVerificationDocuments for retained files',
   })
   @IsOptional()
   @IsArray()
   @IsCloudinaryUrl({ each: true })
   verificationDocuments?: string[];
 
-  @ApiProperty({ type: [String], default: [] })
+  @ApiProperty({
+    required: false,
+    type: [String],
+    description:
+      'Previously attached document URLs to retain. Omit to keep all. An empty array clears the old list.',
+  })
   @IsArray()
   @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null) {
-      return undefined;
-    }
-    if (Array.isArray(value)) {
-      return value;
-    }
-    if (typeof value === 'string') {
-      return value === ''
-        ? []
-        : value
-            .split(',')
-            .map((s) => s.trim())
-            .filter((s) => s.length > 0);
-    }
-    return value;
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') return value;
+    const input = value.trim();
+    if (!input || input === '[]') return [];
+    return input
+      .split(',')
+      .map((url) => url.trim())
+      .filter(Boolean);
   })
-  @Type(() => String)
+  @IsString({ each: true })
   existingVerificationDocuments?: string[];
 
   @ApiProperty({

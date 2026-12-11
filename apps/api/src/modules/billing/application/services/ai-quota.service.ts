@@ -1,4 +1,10 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import type { ClientSession } from 'mongoose';
+import {
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, HydratedDocument, Model, Types } from 'mongoose';
 import { FreeSubscriptionGrantService } from './free-subscription-grant.service';
@@ -53,6 +59,7 @@ export class AiQuotaService implements AiQuotaPort {
         estimatedInputTokens: existing.estimatedInputTokens,
         maxOutputTokens: existing.maxOutputTokens,
         status: existing.status,
+        replayed: true,
       };
     const subscription = await this.subscriptions.getEffectiveSubscription(
       input.userId,
@@ -83,6 +90,7 @@ export class AiQuotaService implements AiQuotaPort {
           estimatedInputTokens: duplicate.estimatedInputTokens,
           maxOutputTokens: duplicate.maxOutputTokens,
           status: duplicate.status,
+          replayed: true,
         };
       await this.usage.updateOne(
         { userId: new Types.ObjectId(input.userId), periodType, periodStart },
@@ -164,30 +172,32 @@ export class AiQuotaService implements AiQuotaPort {
     });
   }
 
-  async commit(input: {
-    reservationId: string;
-    inputTokens: number;
-    outputTokens: number;
-  }) {
+  async commit(
+    input: {
+      reservationId: string;
+      inputTokens: number;
+      outputTokens: number;
+    },
+    session?: ClientSession,
+  ) {
     await this.finish(
       input.reservationId,
       Math.max(0, input.inputTokens) + Math.max(0, input.outputTokens),
       input,
+      session,
     );
   }
   async release(reservationId: string) {
     await this.finish(reservationId, 0);
   }
-  async markUsageReconciliationRequired(
-    reservationId: string,
-    reason: string,
-  ) {
+  async markUsageReconciliationRequired(reservationId: string, reason: string) {
     if (!Types.ObjectId.isValid(reservationId)) return;
     await this.connection.transaction(async (session) => {
       const record = await this.reservations
         .findById(reservationId)
         .session(session);
-      if (!record || record.status !== AiQuotaReservationStatus.RESERVED) return;
+      if (!record || record.status !== AiQuotaReservationStatus.RESERVED)
+        return;
       record.status = AiQuotaReservationStatus.USAGE_RECONCILIATION_REQUIRED;
       record.usageReconciliationRequiredAt = new Date();
       record.settlementFailureReason = reason.slice(0, 256);
@@ -216,19 +226,25 @@ export class AiQuotaService implements AiQuotaPort {
     reservationId: string,
     chargedTokens: number,
     actual?: { inputTokens: number; outputTokens: number },
+    existingSession?: ClientSession,
   ) {
     if (!Types.ObjectId.isValid(reservationId)) return;
-    await this.connection.transaction(async (session) => {
+    const finish = async (session: ClientSession) => {
       const record = await this.reservations
         .findById(reservationId)
         .session(session);
-      if (!record || record.status !== AiQuotaReservationStatus.RESERVED)
+      if (!record || record.status !== AiQuotaReservationStatus.RESERVED) {
+        if (existingSession)
+          throw new ConflictException(
+            'AI quota reservation is no longer active',
+          );
         return;
+      }
       // The reservation is an admission envelope, not an accounting cap. The
       // provider-reported usage remains the source of truth even if it exceeds
       // that envelope; later requests are then rejected against the true total.
       const effectiveCharge = chargedTokens;
-      await this.usage.updateOne(
+      const updated = await this.usage.updateOne(
         {
           userId: record.userId,
           periodType: record.periodType,
@@ -246,6 +262,8 @@ export class AiQuotaService implements AiQuotaPort {
         },
         { session },
       );
+      if (existingSession && updated.matchedCount !== 1)
+        throw new ConflictException('AI quota counter is unavailable');
       record.status = actual
         ? AiQuotaReservationStatus.COMMITTED
         : AiQuotaReservationStatus.RELEASED;
@@ -253,7 +271,9 @@ export class AiQuotaService implements AiQuotaPort {
       record.committedOutputTokens = actual?.outputTokens;
       if (!actual) record.releasedAt = new Date();
       await record.save({ session });
-    });
+    };
+    if (existingSession) await finish(existingSession);
+    else await this.connection.transaction(finish);
   }
   private dayStart(date: Date) {
     const value = new Date(date);

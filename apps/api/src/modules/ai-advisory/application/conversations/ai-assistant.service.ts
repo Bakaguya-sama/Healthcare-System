@@ -42,10 +42,7 @@ import {
   HEALTH_PROFILE,
   type HealthProfilePort,
 } from '../../../health-tracking/public-api';
-import {
-  AI_QUOTA_PORT,
-  type AiQuotaPort,
-} from '../../../billing/public-api';
+import { AI_QUOTA_PORT, type AiQuotaPort } from '../../../billing/public-api';
 import { AiConversationQueryService } from './ai-conversation-query.service';
 import { AiConversationManagementService } from './ai-conversation-management.service';
 import { AiMessageOrchestrationService } from './ai-message-orchestration.service';
@@ -163,7 +160,7 @@ export class AiAssistantService {
         (imageFiles.length > 0 ? 2_000 : 0),
       maxOutputTokens: 1_536,
     });
-    if (reservation.status !== 'reserved') {
+    if (reservation.replayed || reservation.status !== 'reserved') {
       throw new ConflictException(
         reservation.status === 'committed'
           ? 'This idempotency key has already completed; retrieve the conversation result instead.'
@@ -176,13 +173,17 @@ export class AiAssistantService {
         conversationId,
         dto,
         imageFiles,
+        (usage, session) =>
+          quota.commit(
+            {
+              reservationId: reservation.reservationId,
+              inputTokens: usage.inputTokens,
+              outputTokens: usage.outputTokens,
+            },
+            session,
+          ),
       );
       const { quotaUsage, ...response } = result;
-      await quota.commit({
-        reservationId: reservation.reservationId,
-        inputTokens: quotaUsage.inputTokens,
-        outputTokens: quotaUsage.outputTokens,
-      });
       return response;
     } catch (error) {
       if (isProviderUsageMetadataMissing(error)) {

@@ -1,7 +1,9 @@
+import type { ClientSession } from 'mongoose';
 import {
   BadRequestException,
   ForbiddenException,
   HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   NotFoundException,
@@ -65,6 +67,11 @@ type UploadedImageMetadata = {
 
 const AI_MESSAGE_READ_PROJECTION =
   '_id conversationId role content timestamp attachments sentiment tokens groundedByRag citations createdAt updatedAt';
+
+type SettleAiUsage = (
+  usage: AiRequestUsage,
+  session: ClientSession,
+) => Promise<void>;
 
 export type AiRequestUsage = {
   inputTokens: number;
@@ -343,6 +350,7 @@ export class AiMessageOrchestrationService {
         file,
         folder,
         'image',
+        true,
       );
 
       uploadedFiles.push({
@@ -413,7 +421,8 @@ export class AiMessageOrchestrationService {
     assistantMessage: ConversationMessage;
     topic?: string;
     hasImages: boolean;
-    tokensDelta: number;
+    usage: AiRequestUsage;
+    settleUsage?: SettleAiUsage;
   }): Promise<{ messageCount?: number; messageIncrement: number }> {
     const firstMsg = params.conversationHistory[0];
     const isDuplicateInitialUserMessage =
@@ -430,31 +439,37 @@ export class AiMessageOrchestrationService {
         ];
 
     const messageIncrement = docsToInsert.length;
-    await this.aiConversationMessageModel.insertMany(docsToInsert);
+    const tokensDelta = params.usage.inputTokens + params.usage.outputTokens;
+    return this.aiConversationModel.db.transaction(async (session) => {
+      await this.aiConversationMessageModel.insertMany(docsToInsert, {
+        session,
+      });
 
-    const updatedConversation = await this.aiConversationModel
-      .findByIdAndUpdate(
-        params.conversationId,
-        {
-          $set: {
-            ...(params.topic !== undefined ? { topic: params.topic } : {}),
-            lastMessageAt: params.assistantMessage.timestamp,
+      const updatedConversation = await this.aiConversationModel
+        .findByIdAndUpdate(
+          params.conversationId,
+          {
+            $set: {
+              ...(params.topic !== undefined ? { topic: params.topic } : {}),
+              lastMessageAt: params.assistantMessage.timestamp,
+            },
+            $inc: {
+              messageCount: messageIncrement,
+              ...(tokensDelta > 0 ? { totalTokensUsed: tokensDelta } : {}),
+            },
           },
-          $inc: {
-            messageCount: messageIncrement,
-            ...(params.tokensDelta > 0
-              ? { totalTokensUsed: params.tokensDelta }
-              : {}),
-          },
-        },
-        { new: true },
-      )
-      .exec();
+          { new: true, session },
+        )
+        .exec();
 
-    return {
-      messageCount: updatedConversation?.messageCount,
-      messageIncrement,
-    };
+      if (!updatedConversation)
+        throw new NotFoundException('Conversation not found');
+      await params.settleUsage?.(params.usage, session);
+      return {
+        messageCount: updatedConversation.messageCount,
+        messageIncrement,
+      };
+    });
   }
 
   async sendMessage(
@@ -462,6 +477,7 @@ export class AiMessageOrchestrationService {
     conversationId: string,
     dto: AiSendMessageDto,
     images?: UploadedMedicalImage[],
+    settleUsage?: SettleAiUsage,
   ) {
     if (!Types.ObjectId.isValid(userId)) {
       throw new BadRequestException('Invalid user ID');
@@ -533,7 +549,8 @@ export class AiMessageOrchestrationService {
           citations: [],
         },
         hasImages: false,
-        tokensDelta: 0,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        settleUsage,
       });
       return {
         statusCode: 200,
@@ -608,9 +625,6 @@ export class AiMessageOrchestrationService {
           imageDescriptions = uploadedImages.map(() => imageDescription.trim());
         }
 
-        this.logger.log(
-          `[AI Assistant] Generated Image Description for RAG: ${imageDescription.substring(0, 100)}...`,
-        );
         // Kết hợp mô tả ảnh và câu hỏi để làm giàu truy vấn cho RAG
         ragQuery = `${normalizedMessage} ${imageDescription}`.trim();
       } catch (error) {
@@ -689,7 +703,8 @@ export class AiMessageOrchestrationService {
             citations: [],
           },
           hasImages: uploadedImages.length > 0,
-          tokensDelta: requestUsage.inputTokens + requestUsage.outputTokens,
+          usage: requestUsage,
+          settleUsage,
         });
         return {
           statusCode: 200,
@@ -764,11 +779,6 @@ export class AiMessageOrchestrationService {
       this.addProviderUsage(requestUsage, answerResult.usage);
 
       // 🟢 BƯỚC XỬ LÝ CHAIN-OF-THOUGHT
-      const thinkMatch = aiResponse.match(/<think>([\s\S]*?)<\/think>/);
-      if (thinkMatch) {
-        this.logger.debug(`[AI Thoughts]:\n${thinkMatch[1].trim()}`);
-      }
-
       const cleanAiResponse = aiResponse
         .replace(/<think>[\s\S]*?<\/think>/g, '')
         .trim();
@@ -789,10 +799,7 @@ export class AiMessageOrchestrationService {
         citations: publicCitations,
       };
 
-      if (
-        baseMessageCount <= 1 ||
-        this.isGenericGreeting(conversation.topic)
-      ) {
+      if (baseMessageCount <= 1 || this.isGenericGreeting(conversation.topic)) {
         const lastAssistantMessage = assistantMessage;
         const lastUserMessage = [...conversationHistory, userMessage]
           .reverse()
@@ -847,7 +854,8 @@ export class AiMessageOrchestrationService {
         assistantMessage,
         topic: conversation.topic,
         hasImages: uploadedImages.length > 0,
-        tokensDelta: requestUsage.inputTokens + requestUsage.outputTokens,
+        usage: requestUsage,
+        settleUsage,
       });
 
       return {
@@ -869,53 +877,25 @@ export class AiMessageOrchestrationService {
         },
       };
     } catch (error) {
-      console.error('[AI Assistant] Gemini API Error:', error);
-
-      if (uploadedImages.length > 0) {
-        for (const uploadedImage of uploadedImages) {
-          try {
-            await this.cloudinaryService.deleteFile(
-              uploadedImage.publicId,
-              'image',
-            );
-          } catch (cleanupError) {
-            this.logger.warn(
-              `[AI Assistant] Failed to cleanup image ${uploadedImage.publicId} after AI error`,
-            );
-            this.logger.error('[AI Assistant] Cleanup error:', cleanupError);
-          }
+      this.logger.warn({ event: 'ai.chat.failed' });
+      for (const { publicId } of uploadedImages) {
+        try {
+          const referenced = await this.aiConversationMessageModel.exists({
+            'attachments.publicId': publicId,
+          });
+          if (!referenced)
+            await this.cloudinaryService.deleteFile(publicId, 'image', true);
+        } catch {
+          this.logger.warn({ event: 'ai.attachment_cleanup.failed' });
         }
       }
 
-      const apiKey = this.configService.get<string>('GEMINI_API_KEY');
-      console.log('[AI Assistant] Current API Key status:', {
-        exists: !!apiKey,
-        isPlaceholder: apiKey === 'dev_key_placeholder',
-        keyLength: apiKey?.length || 0,
-      });
-
-      if (!apiKey || apiKey === 'dev_key_placeholder') {
-        throw new BadRequestException(
-          'Gemini API Key not configured. Please set GEMINI_API_KEY in .env file and restart the server.',
-        );
-      }
-
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error occurred';
-
-      if (isProviderUsageMetadataMissing(error)) {
-        throw error;
-      }
-
-      if (error instanceof HttpException) {
-        throw new HttpException(
-          `AI service error: ${errorMessage}`,
-          error.getStatus(),
-        );
-      }
-
-      throw new BadRequestException(
-        `AI service error: ${errorMessage}. Make sure your Gemini API Key is valid and quota is available.`,
+      if (isProviderUsageMetadataMissing(error)) throw error;
+      throw new HttpException(
+        'AI chat could not complete the request',
+        error instanceof HttpException
+          ? error.getStatus()
+          : HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
   }
@@ -967,9 +947,7 @@ export class AiMessageOrchestrationService {
     ]);
     const rawProfile = input?.patientProfile;
     const sanitizedProfileInput =
-      rawProfile &&
-      typeof rawProfile === 'object' &&
-      !Array.isArray(rawProfile)
+      rawProfile && typeof rawProfile === 'object' && !Array.isArray(rawProfile)
         ? Object.fromEntries(
             Object.entries(rawProfile as Record<string, unknown>).filter(
               ([key, val]) =>

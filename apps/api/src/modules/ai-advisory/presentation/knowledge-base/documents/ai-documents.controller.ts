@@ -13,6 +13,8 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import {
+  ApiCreatedResponse,
+  ApiConflictResponse,
   ApiTags,
   ApiBearerAuth,
   ApiConsumes,
@@ -209,6 +211,13 @@ export class AiDocumentsController {
   }
 
   @Post(':id/rag-ingesting')
+  @ApiCreatedResponse({
+    description: 'Approved document queued with a new ingestion version',
+  })
+  @ApiConflictResponse({
+    description:
+      'Document is already queued, changed concurrently, or is not eligible for retry',
+  })
   @Roles(UserRole.ADMIN)
   async ragIngesting(
     @CurrentUser() user: UserPayload,

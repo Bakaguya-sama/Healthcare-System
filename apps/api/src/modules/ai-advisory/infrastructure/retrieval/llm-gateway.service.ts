@@ -178,7 +178,7 @@ export class LlmGatewayService {
         const isLastAttempt = attempt === MAX_GENERATE_ATTEMPTS;
 
         if (!transient || isLastAttempt) {
-          this.logger.error(`[LLM Gateway] Image description error: ${error}`);
+          this.logger.warn({ event: 'ai.provider.image_description_failed' });
           throw error;
         }
 
@@ -227,7 +227,7 @@ ${input.text}`;
         const isLastAttempt = attempt === MAX_GENERATE_ATTEMPTS;
 
         if (!transient || isLastAttempt) {
-          this.logger.error(`[LLM Gateway] Topic summary error: ${error}`);
+          this.logger.warn({ event: 'ai.provider.topic_summary_failed' });
           throw error;
         }
 

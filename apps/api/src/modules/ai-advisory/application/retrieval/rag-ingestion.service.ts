@@ -1,17 +1,15 @@
 // ########################################
 // orchestrator
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import {
-  IngestInputType,
-  IngestOutputType,
-  IRagIngestionService,
-} from './ingestion.port';
+import type { ClientSession } from 'mongoose';
+import type { IngestInputType } from './ingestion.port';
+import type { UpsertChunksInput } from './vector-store.port';
 import { ChunkingService } from './chunking.service';
 import { EmbeddingService } from '../../infrastructure/retrieval/google-embedding.service';
 import { AtlasVectorStoreService } from '../../infrastructure/retrieval/atlas-vector-store.service';
 
 @Injectable()
-export class RagIngestionService implements IRagIngestionService {
+export class RagIngestionService {
   private readonly logger = new Logger(RagIngestionService.name);
 
   constructor(
@@ -20,7 +18,7 @@ export class RagIngestionService implements IRagIngestionService {
     private readonly vectorStoreService: AtlasVectorStoreService,
   ) {}
 
-  async handleRAG(input: IngestInputType): Promise<IngestOutputType> {
+  async prepareChunks(input: IngestInputType): Promise<UpsertChunksInput> {
     this.logger.log({
       event: 'knowledge.ingestion.started',
       documentId: input.documentId,
@@ -70,8 +68,7 @@ export class RagIngestionService implements IRagIngestionService {
       );
     }
 
-    // upsert to vector store
-    const upsertResult = await this.vectorStoreService.upsertDocumentChunks({
+    return {
       documentId: input.documentId,
       chunks,
       vectors,
@@ -79,22 +76,10 @@ export class RagIngestionService implements IRagIngestionService {
       contentHash,
       language: String(input.metadata?.language ?? 'vi'),
       scope: String(input.metadata?.scope ?? 'general'),
-    });
-
-    const embeddingDimension = upsertResult.embeddingDimension;
-
-    this.logger.log({
-      event: 'knowledge.ingestion.completed',
-      documentId: input.documentId,
-      chunkCount: chunks.length,
-      embeddingDimension: embeddingDimension ?? 0,
-    });
-
-    return {
-      documentId: input.documentId,
-      chunks,
-      embeddingDimension,
-      inserted: upsertResult.inserted,
     };
+  }
+
+  replaceChunks(input: UpsertChunksInput, session: ClientSession) {
+    return this.vectorStoreService.upsertDocumentChunks(input, session);
   }
 }

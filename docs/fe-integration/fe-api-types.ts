@@ -647,6 +647,7 @@ export interface UsersGetMeResponse {
 }
 
 /** PATCH /api/v1/users/me — input (Params/Query/Headers/Body theo tên field). */
+/** Khi bỏ qua danh sách giữ lại, giấy tờ cũ được giữ. Tải lại hồ sơ nếu gặp 409. */
 export interface UsersUpdateMeRequest {
   fullName?: string;
   avatarUrl?: string;
@@ -4238,6 +4239,7 @@ export interface AiAssistantStartConversationResponse {
 }
 
 /** POST /api/v1/ai-assistant/conversations/{conversationId}/message — input (Params/Query/Headers/Body theo tên field). */
+/** Gửi lại cùng idempotency key khi chưa rõ kết quả. Tải lại hội thoại nếu lượt gửi đã hoàn tất. */
 export interface AiAssistantSendMessageRequest {
   params: { conversationId: string };
   headers: { "idempotency-key": string; "Idempotency-Key": string };
@@ -5922,6 +5924,7 @@ export interface CareReportGetRequest {
 export type CareReportGetResponse = Record<string, unknown>;
 
 /** POST /api/v1/care-reports/{id}/summaries — input (Params/Query/Headers/Body theo tên field). */
+/** Mặc định vi. force=true yêu cầu phiên bản mới. */
 export interface CareReportGenerateSummaryRequest {
   params: { id: string };
   body: {
@@ -5932,7 +5935,7 @@ export interface CareReportGenerateSummaryRequest {
 }
 
 /** POST /api/v1/care-reports/{id}/summaries — response thành công theo return type thực tế. */
-export type CareReportGenerateSummaryResponse = null | {
+export type CareReportGenerateSummaryResponse = {
   reportId: string;
   patientCareProgramId: string;
   patientId: string;

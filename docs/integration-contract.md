@@ -2576,3 +2576,10 @@ phát lại secret. Regenerate cần key mới để phát artifact mới; recei
 `docs/fe-integration/fe-api-types.ts`.
 
 ICE configuration hỗ trợ shared-secret và Metered cấu hình sẵn. Với Metered, `expiresAt` của REST và `relayCredentialExpiresAt` trong ack join là `null` vì backend không biết thời điểm hết hạn. STUN entry không có username/credential; TURN entry có. Consumer phải xử lý contract này trước khi bật Metered.
+## Hành vi sau cập nhật review merge 0800252
+
+- `POST /api/v1/auth/password-recovery` giữ phản hồi `201` chung cho mọi email hợp lệ. Luồng local đủ điều kiện xếp OTP qua outbox. UI dùng hướng dẫn Google chung và dữ liệu phương thức đăng nhập từ hồ sơ đã xác thực.
+- `PATCH /api/v1/users/me` giữ giấy tờ hiện tại khi bỏ qua trường giữ lại. File mới được thêm vào danh sách giữ lại. `verificationDocuments` là alias của `existingVerificationDocuments`, và hai giá trị khác nhau khi cùng gửi trả `400`. Chỉ giữ tham chiếu thuộc hồ sơ hiện tại. Nếu danh sách đã thay đổi khi lưu, API trả `409` để client đọc lại.
+- `POST /api/v1/ai-documents/{id}/rag-ingesting` trả tài liệu `pending_ingestion` với version mới. Tài liệu đã xếp hàng, đổi trạng thái đồng thời hoặc không đủ điều kiện trả `409`. Worker thử lại trong cùng version và giữ bước activate riêng.
+- `POST /api/v1/care-reports/{id}/summaries` mặc định `language=vi`. `force=true` tạo version mới. Bản được tái sử dụng phải đúng ngôn ngữ, người đọc và prompt version. Nếu hết số lượt giải quyết xung đột ghi, API trả `409`.
+- `POST /api/v1/ai-assistant/conversations/{conversationId}/message` sử dụng `Idempotency-Key` cho một lượt gửi. Gửi lại cùng key đang xử lý hoặc đã hoàn tất trả `409`. Khi đã hoàn tất, tải lại hội thoại để lấy câu trả lời. Exchange, counters và quota được commit cùng nhau.

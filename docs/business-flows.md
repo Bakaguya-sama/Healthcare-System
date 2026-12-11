@@ -668,3 +668,10 @@ Redis multi-adapter. Chưa có Firebase credential/device smoke, TURN relay th�
 với hai client hoặc staging deployment; không đánh dấu NTF-01/RTC-01 release
 exit gate hoàn tất cho tới khi owner chạy các smoke này và consumer FE/mobile
 xác nhận loading/error/reconnect/opt-in.
+## Retry và cập nhật đồng thời sau merge 0800252
+
+- Password recovery trả cùng phản hồi cho mọi email hợp lệ. OTP chỉ được xếp vào outbox cho tài khoản local đủ điều kiện.
+- Cập nhật giấy tờ bác sĩ kiểm tra danh sách giữ lại, upload tài liệu mới, ghi profile nếu danh sách cũ vẫn khớp, rồi mới dọn tài liệu không còn được tham chiếu. Nếu cleanup thất bại, log dùng mã sự kiện để vận hành theo dõi.
+- Retry ingestion ghi thay đổi tài liệu, audit và outbox cùng transaction. BullMQ điều phối job theo version. Worker chỉ công bố chunks và trạng thái chờ kích hoạt nếu document, version và trạng thái vẫn khớp. Hết lượt retry đưa tài liệu về `error`.
+- Care Summary cấp version liên tục theo báo cáo và đối tượng đọc, giữ bản theo ngôn ngữ. Xung đột khi ghi được thử lại bằng narrative đã tạo.
+- AI Chat giữ lời gọi model ngoài transaction. Câu trả lời, counters và quota được ghi cùng nhau. Request lặp dùng lại idempotency key để tránh thực thi lần nữa.
