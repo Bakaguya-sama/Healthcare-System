@@ -55,7 +55,10 @@ export class RagRetrievalService implements IRagRetrievalService {
     // The two Atlas branches do not depend on one another.  Run them in
     // parallel so hybrid retrieval is bounded by the slower branch, not their
     // combined latency; each branch still fails closed independently.
-    const [vectorHits, textHits] = await Promise.all([vectorSearch, textSearch]);
+    const [vectorHits, textHits] = await Promise.all([
+      vectorSearch,
+      textSearch,
+    ]);
     const rankedSource = textHits.length
       ? this.fuseByReciprocalRank(vectorHits, textHits)
       : vectorHits;

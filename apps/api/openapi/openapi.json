@@ -18468,6 +18468,13 @@
                       "general_consultation"
                     ]
                   },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "vi",
+                      "en"
+                    ]
+                  },
                   "images": {
                     "type": "array",
                     "items": {
@@ -22463,6 +22470,98 @@
         ],
         "responses": {
           "201": {
+            "description": "Approved document queued with a new ingestion version"
+          },
+          "400": {
+            "description": "HTTP 400 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Document is already queued, changed concurrently, or is not eligible for retry"
+          },
+          "429": {
+            "description": "HTTP 429 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "AI Documents"
+        ]
+      }
+    },
+    "/api/v1/ai-document-chunks": {
+      "post": {
+        "operationId": "AiDocumentChunks_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAiDocumentChunkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
             "description": ""
           },
           "400": {
@@ -22514,98 +22613,6 @@
                 }
               }
             }
-          },
-          "429": {
-            "description": "HTTP 429 error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "HTTP 500 error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "AI Documents"
-        ]
-      }
-    },
-    "/api/v1/ai-document-chunks": {
-      "post": {
-        "operationId": "AiDocumentChunks_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAiDocumentChunkDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Approved document queued with a new ingestion version"
-          },
-          "400": {
-            "description": "HTTP 400 error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "HTTP 401 error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "HTTP 403 error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "HTTP 404 error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Document is already queued, changed concurrently, or is not eligible for retry"
           },
           "429": {
             "description": "HTTP 429 error",
@@ -36171,6 +36178,49 @@
           "unlimited"
         ]
       },
+      "AiUsageProjectionDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "day",
+              "subscription_cycle"
+            ]
+          },
+          "periodStart": {
+            "type": "string"
+          },
+          "requestLimit": {
+            "type": "number"
+          },
+          "requestsUsed": {
+            "type": "number"
+          },
+          "requestsReserved": {
+            "type": "number"
+          },
+          "requestsAvailable": {
+            "type": "number"
+          },
+          "tokenLimit": {
+            "type": "number"
+          },
+          "tokensUsed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "period",
+          "periodStart",
+          "requestLimit",
+          "requestsUsed",
+          "requestsReserved",
+          "requestsAvailable",
+          "tokenLimit",
+          "tokensUsed"
+        ]
+      },
       "PatientSubscriptionUsageDto": {
         "type": "object",
         "properties": {
@@ -36183,6 +36233,9 @@
           "consultations": {
             "$ref": "#/components/schemas/ConsultationUsageProjectionDto"
           },
+          "ai": {
+            "$ref": "#/components/schemas/AiUsageProjectionDto"
+          },
           "asOf": {
             "type": "string"
           }
@@ -36191,6 +36244,7 @@
           "subscriptionId",
           "cycle",
           "consultations",
+          "ai",
           "asOf"
         ]
       },
@@ -36301,11 +36355,16 @@
         "properties": {
           "patientProfile": {
             "type": "object"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "vi",
+              "en"
+            ],
+            "default": "vi"
           }
-        },
-        "required": [
-          "patientProfile"
-        ]
+        }
       },
       "CreateAiFeedbackDto": {
         "type": "object",
@@ -37631,6 +37690,18 @@
               "patient",
               "doctor"
             ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "vi",
+              "en"
+            ],
+            "default": "vi"
+          },
+          "force": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { AiFeedback, AiFeedbackDocument } from '../../domain/feedback/ai-feedback.entity';
+import {
+  AiFeedback,
+  AiFeedbackDocument,
+} from '../../domain/feedback/ai-feedback.entity';
 import {
   CreateAiFeedbackDto,
   UpdateAiFeedbackDto,
@@ -15,7 +18,10 @@ import {
 const AI_FEEDBACK_READ_PROJECTION =
   '_id aiConversationId patientId content helpfulCount helpfulByUserIds isVerified verifiedAt createdAt updatedAt';
 
-export type PublicAiFeedback = Omit<Record<string, unknown>, 'helpfulByUserIds'> & {
+export type PublicAiFeedback = Omit<
+  Record<string, unknown>,
+  'helpfulByUserIds'
+> & {
   helpfulCount: number;
   isVerified: boolean;
   verifiedAt: Date | null;
@@ -55,7 +61,8 @@ export class AiFeedbacksService {
       : [];
     const helpfulByIds = rawHelpfulBy.map((id) => String(id));
     const helpfulCount =
-      typeof plain.helpfulCount === 'number' && Number.isFinite(plain.helpfulCount)
+      typeof plain.helpfulCount === 'number' &&
+      Number.isFinite(plain.helpfulCount)
         ? Math.max(0, plain.helpfulCount)
         : helpfulByIds.length;
     const isHelpful = Boolean(
@@ -304,7 +311,10 @@ export class AiFeedbacksService {
       .exec();
 
     if (unmarked) {
-      if (typeof unmarked.helpfulCount === 'number' && unmarked.helpfulCount < 0) {
+      if (
+        typeof unmarked.helpfulCount === 'number' &&
+        unmarked.helpfulCount < 0
+      ) {
         await this.aiFeedbackModel
           .updateOne(
             { _id: fid, helpfulCount: { $lt: 0 } },

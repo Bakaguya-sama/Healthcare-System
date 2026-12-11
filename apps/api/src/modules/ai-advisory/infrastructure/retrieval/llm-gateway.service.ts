@@ -321,7 +321,7 @@ ${input.text}`;
     const prompt = `
 Bạn là một Bác sĩ nội trú đang làm báo cáo tóm tắt bệnh án cho Bác sĩ điều trị. Dưới đây là dữ liệu thô của bệnh nhân:
 - Tiền sử & Tổng quan: ${JSON.stringify(safeProfile)}
-- Chỉ số sinh hiệu gần đây: ${JSON.stringify(metricsList.slice(0, 20))}
+- Chỉ số sinh hiệu gần đây: ${JSON.stringify(metricsList.slice(0, 30))}
 
 YÊU CẦU ĐỊNH DẠNG VÀ VĂN PHONG (TUYỆT ĐỐI TUÂN THỦ):
 - KHÔNG nhắc đến thông tin định danh cá nhân (tên, email, số điện thoại, địa chỉ).
@@ -375,7 +375,9 @@ ${feJsonOutputBlock}
     );
   }
 
-  private sanitizeHealthProfileInput(profile: unknown): Record<string, unknown> {
+  private sanitizeHealthProfileInput(
+    profile: unknown,
+  ): Record<string, unknown> {
     if (!profile || typeof profile !== 'object' || Array.isArray(profile)) {
       return {};
     }
@@ -390,7 +392,8 @@ ${feJsonOutputBlock}
     ]);
     return Object.fromEntries(
       Object.entries(profile as Record<string, unknown>).filter(
-        ([key, value]) => !piiKeys.has(key) && value !== undefined && value !== null,
+        ([key, value]) =>
+          !piiKeys.has(key) && value !== undefined && value !== null,
       ),
     );
   }
@@ -454,7 +457,9 @@ ${feJsonOutputBlock}
             : 'There are no recent vital sign recordings in your profile yet. Start logging your daily readings to get personalized trend insights.',
         recentVitalHighlights:
           metricsCount > 0
-            ? [`${metricsCount} valid measurement(s) have been recorded recently.`]
+            ? [
+                `${metricsCount} valid measurement(s) have been recorded recently.`,
+              ]
             : ['No recent measurements recorded.'],
         selfCareSuggestions: [
           'Measure and log blood pressure, heart rate, or blood glucose at consistent times each day.',
