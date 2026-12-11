@@ -9,7 +9,26 @@ import {
 } from '../../domain/entities/payment.entity';
 import type { QueryPatientPaymentOrdersDto } from '../../presentation/dto/patient-payment-order-read.dto';
 
-type PlainPaymentOrder = Record<string, unknown> & { _id: Types.ObjectId };
+import {
+  OPEN_PAYMENT_STATUSES,
+  paymentOrderStatusAt,
+} from '../../domain/policies/payment-order';
+
+type PaymentOrderProjectionInput = { _id: Types.ObjectId } & Partial<
+  Record<
+    | 'orderCode'
+    | 'orderSnapshot'
+    | 'status'
+    | 'amount'
+    | 'currency'
+    | 'expiresAt'
+    | 'createdAt'
+    | 'updatedAt'
+    | 'paidAt'
+    | 'cancelledAt',
+    unknown
+  >
+>;
 
 @Injectable()
 export class PatientPaymentOrderReadService {
@@ -25,10 +44,8 @@ export class PatientPaymentOrderReadService {
     PageResult<ReturnType<PatientPaymentOrderReadService['project']>>
   > {
     const userId = this.objectId(patientId);
-    const filter = {
-      userId,
-      ...(query.status ? { status: query.status } : {}),
-    };
+    const now = new Date();
+    const filter = { userId, ...this.statusFilter(query.status, now) };
     const skip = (query.page - 1) * query.limit;
     const sort = { createdAt: query.sortOrder, _id: query.sortOrder } as const;
     const [rows, total] = await Promise.all([
@@ -46,9 +63,7 @@ export class PatientPaymentOrderReadService {
     ]);
 
     return {
-      items: rows.map((row) =>
-        this.project(row as unknown as PlainPaymentOrder),
-      ),
+      items: rows.map((row) => this.project(row, now)),
       page: query.page,
       limit: query.limit,
       total,
@@ -81,10 +96,24 @@ export class PatientPaymentOrderReadService {
         { code: 'BILLING_NOT_FOUND', message: 'Payment order not found' },
         HttpStatus.NOT_FOUND,
       );
-    return this.project(row as unknown as PlainPaymentOrder);
+    return this.project(row);
   }
 
-  private project(order: PlainPaymentOrder) {
+  private statusFilter(status: PaymentOrderStatus | undefined, now: Date) {
+    if (!status) return {};
+    if (status === PaymentOrderStatus.EXPIRED)
+      return {
+        $or: [
+          { status },
+          { status: { $in: OPEN_PAYMENT_STATUSES }, expiresAt: { $lte: now } },
+        ],
+      };
+    if (OPEN_PAYMENT_STATUSES.includes(status))
+      return { status, expiresAt: { $gt: now } };
+    return { status };
+  }
+
+  project(order: PaymentOrderProjectionInput, now = new Date()) {
     const snapshot = this.record(order.orderSnapshot);
     const status = order.status;
     const amount = order.amount;
@@ -107,10 +136,15 @@ export class PatientPaymentOrderReadService {
     )
       this.unavailable();
 
+    const expiresAt = this.requiredIso(order.expiresAt);
     return {
       id: String(order._id),
       orderCode: order.orderCode,
-      status: status as PaymentOrderStatus,
+      status: paymentOrderStatusAt(
+        status as PaymentOrderStatus,
+        new Date(expiresAt),
+        now,
+      ),
       amount,
       currency: order.currency,
       plan: {
@@ -118,7 +152,7 @@ export class PatientPaymentOrderReadService {
         name: snapshot.name,
         version: Number(version),
       },
-      expiresAt: this.requiredIso(order.expiresAt),
+      expiresAt,
       createdAt: this.requiredIso(order.createdAt),
       updatedAt: this.requiredIso(order.updatedAt),
       ...(this.iso(order.paidAt) ? { paidAt: this.iso(order.paidAt) } : {}),

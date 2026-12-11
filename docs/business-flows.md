@@ -225,7 +225,10 @@ không được bật ngầm. ETA chưa có policy đo lường nên tiếp tụ
 1. Patient gửi `planId` và `Idempotency-Key`; server snapshot giá/quyền lợi.
 2. Backend trả signed payment URL/QR; Return chỉ hiển thị trạng thái chờ.
 3. Signed IPN hợp lệ là authority chuyển order `paid` và enqueue grant request.
-4. Worker cấp Subscription hoặc queue renewal đúng một lần.
+4. Worker cấp Subscription hoặc xếp lịch kỳ tiếp theo đúng một lần.
+5. Tại ngày đã xếp lịch, luồng phân giải quyền lợi hoặc worker mở kỳ mới từ snapshot lúc mua. Nếu toàn bộ kỳ đã qua, backend ghi lịch sử kỳ đã hết hạn trước khi xét quyền Free.
+
+Mỗi Patient có tối đa một đơn `created|pending` còn hạn. Retry cùng key và cùng gói trả đơn cũ. Đơn quá hạn hiển thị `expired` và không thể hủy. Callback thất bại không ghi đè giao dịch thành công. Worker quét theo batch và tiếp tục khi một đơn lỗi hoặc bị giữ lại vì đã có gói chờ khác.
 
 **Ngoại lệ:** invalid signature/amount không đổi state; duplicate/late IPN
 idempotent; paid-without-grant được reconciliation; cancel chỉ áp dụng unpaid

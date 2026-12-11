@@ -1,3 +1,5 @@
+import { SubscriptionPaymentGrantService } from '../src/modules/billing/application/services/subscription-payment-grant.service';
+import { PaymentOrder, PaymentOrderSchema } from '../src/modules/billing/domain/entities/payment.entity';
 import { randomUUID } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
 import { MongoClient, ObjectId } from 'mongodb';
@@ -136,6 +138,7 @@ describe('P0 availability slots and scheduled booking', () => {
     const grants = new FreeSubscriptionGrantService(
       planModel as never,
       subscriptionModel as never,
+      new SubscriptionPaymentGrantService(connection.model(PaymentOrder.name, PaymentOrderSchema) as never, subscriptionModel as never, connection),
     );
     usage = new ConsultationUsageService(
       usageModel as never,

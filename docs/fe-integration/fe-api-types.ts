@@ -3157,134 +3157,18 @@ export interface PaymentsListResponse {
 /** POST /api/v1/billing/payments/orders — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsCreateRequest {
   headers: { "idempotency-key": string };
-  body: {};
+  body: { planId: string };
 }
 
-/** POST /api/v1/billing/payments/orders — response thành công theo return type thực tế. */
-export type PaymentsCreateResponse =
-  | {
-      order: {
-        userId: string;
-        planId: string;
-        orderCode: string;
-        idempotencyKey: string;
-        orderSnapshot: {
-          code: string;
-          version: number;
-          name: string;
-          durationDays: number;
-          aiRequestLimit: number;
-          aiTokenLimit: number;
-          aiQuotaPeriod: "day" | "subscription_cycle";
-          consultationLimitPerCycle: number;
-          activeCareProgramLimit: number;
-          benefits: Record<string, unknown>;
-          price: number;
-          currency: string;
-        };
-        amount: number;
-        currency: string;
-        status:
-          | "created"
-          | "pending"
-          | "processing"
-          | "paid"
-          | "expired"
-          | "cancelled"
-          | "failed"
-          | "refund_pending"
-          | "refunded";
-        expiresAt: string;
-        paidAt?: string;
-        cancelledAt?: string;
-        cancelledBy?: string;
-        cancellationReason?: string;
-      };
-      paymentUrl: null;
-      paymentQrDataUrl: null;
-    }
-  | {
-      order: null | {
-        userId: string;
-        planId: string;
-        orderCode: string;
-        idempotencyKey: string;
-        orderSnapshot: {
-          code: string;
-          version: number;
-          name: string;
-          durationDays: number;
-          aiRequestLimit: number;
-          aiTokenLimit: number;
-          aiQuotaPeriod: "day" | "subscription_cycle";
-          consultationLimitPerCycle: number;
-          activeCareProgramLimit: number;
-          benefits: Record<string, unknown>;
-          price: number;
-          currency: string;
-        };
-        amount: number;
-        currency: string;
-        status:
-          | "created"
-          | "pending"
-          | "processing"
-          | "paid"
-          | "expired"
-          | "cancelled"
-          | "failed"
-          | "refund_pending"
-          | "refunded";
-        expiresAt: string;
-        paidAt?: string;
-        cancelledAt?: string;
-        cancelledBy?: string;
-        cancellationReason?: string;
-      };
-      paymentUrl: null;
-      paymentQrDataUrl: null;
-    }
-  | {
-      order: null | {
-        userId: string;
-        planId: string;
-        orderCode: string;
-        idempotencyKey: string;
-        orderSnapshot: {
-          code: string;
-          version: number;
-          name: string;
-          durationDays: number;
-          aiRequestLimit: number;
-          aiTokenLimit: number;
-          aiQuotaPeriod: "day" | "subscription_cycle";
-          consultationLimitPerCycle: number;
-          activeCareProgramLimit: number;
-          benefits: Record<string, unknown>;
-          price: number;
-          currency: string;
-        };
-        amount: number;
-        currency: string;
-        status:
-          | "created"
-          | "pending"
-          | "processing"
-          | "paid"
-          | "expired"
-          | "cancelled"
-          | "failed"
-          | "refund_pending"
-          | "refunded";
-        expiresAt: string;
-        paidAt?: string;
-        cancelledAt?: string;
-        cancelledBy?: string;
-        cancellationReason?: string;
-      };
-      paymentUrl: string;
-      paymentQrDataUrl: string;
-    };
+export interface PaymentsCreateResponse {
+  order: PaymentsGetResponse;
+  paymentUrl: string | null;
+  paymentQrDataUrl: string | null;
+}
+
+export type PaymentsCreateConflict =
+  | { statusCode: 409; code: "BILLING_ORDER_ALREADY_OPEN"; details: { orderId: string }; message: string }
+  | { statusCode: 409; code: "BILLING_IDEMPOTENCY_CONFLICT"; message: string };
 
 /** POST /api/v1/billing/payments/orders/{id}/cancel — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsCancelRequest {
@@ -3292,43 +3176,7 @@ export interface PaymentsCancelRequest {
 }
 
 /** POST /api/v1/billing/payments/orders/{id}/cancel — response thành công theo return type thực tế. */
-export interface PaymentsCancelResponse {
-  userId: string;
-  planId: string;
-  orderCode: string;
-  idempotencyKey: string;
-  orderSnapshot: {
-    code: string;
-    version: number;
-    name: string;
-    durationDays: number;
-    aiRequestLimit: number;
-    aiTokenLimit: number;
-    aiQuotaPeriod: "day" | "subscription_cycle";
-    consultationLimitPerCycle: number;
-    activeCareProgramLimit: number;
-    benefits: Record<string, unknown>;
-    price: number;
-    currency: string;
-  };
-  amount: number;
-  currency: string;
-  status:
-    | "created"
-    | "pending"
-    | "processing"
-    | "paid"
-    | "expired"
-    | "cancelled"
-    | "failed"
-    | "refund_pending"
-    | "refunded";
-  expiresAt: string;
-  paidAt?: string;
-  cancelledAt?: string;
-  cancelledBy?: string;
-  cancellationReason?: string;
-}
+export type PaymentsCancelResponse = PaymentsGetResponse;
 
 /** GET /api/v1/billing/payments/orders/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsGetRequest {
@@ -3336,43 +3184,7 @@ export interface PaymentsGetRequest {
 }
 
 /** GET /api/v1/billing/payments/orders/{id} — response thành công theo return type thực tế. */
-export interface PaymentsGetResponse {
-  userId: string;
-  planId: string;
-  orderCode: string;
-  idempotencyKey: string;
-  orderSnapshot: {
-    code: string;
-    version: number;
-    name: string;
-    durationDays: number;
-    aiRequestLimit: number;
-    aiTokenLimit: number;
-    aiQuotaPeriod: "day" | "subscription_cycle";
-    consultationLimitPerCycle: number;
-    activeCareProgramLimit: number;
-    benefits: Record<string, unknown>;
-    price: number;
-    currency: string;
-  };
-  amount: number;
-  currency: string;
-  status:
-    | "created"
-    | "pending"
-    | "processing"
-    | "paid"
-    | "expired"
-    | "cancelled"
-    | "failed"
-    | "refund_pending"
-    | "refunded";
-  expiresAt: string;
-  paidAt?: string;
-  cancelledAt?: string;
-  cancelledBy?: string;
-  cancellationReason?: string;
-}
+export type PaymentsGetResponse = PaymentsListResponse["items"][number];
 
 /** GET /api/v1/billing/payments/orders/{id}/evidence — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsGetEvidenceRequest {

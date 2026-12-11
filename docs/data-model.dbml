@@ -537,6 +537,8 @@ Table PaymentOrders {
     orderCode [unique]
     idempotencyKey [unique]
     (userId, status, createdAt)
+    (userId) [name: "userId_1_open_payment_unique", unique, note: "Partial MongoDB index for status created or pending"]
+    (status, id) [name: "status_1__id_1"]
     expiresAt
   }
 }

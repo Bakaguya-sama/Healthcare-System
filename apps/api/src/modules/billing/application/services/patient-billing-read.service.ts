@@ -1,3 +1,4 @@
+import { publishedPlanFilter } from '../../infrastructure/mongoose/published-plan-filter';
 import {
   HttpException,
   HttpStatus,
@@ -15,7 +16,6 @@ import {
   Plan,
   PlanDocument,
   PlanSnapshot,
-  PlanStatus,
 } from '../../domain/entities/plan.entity';
 import {
   Subscription,
@@ -61,7 +61,7 @@ export class PatientBillingReadService {
   ) {}
 
   async listPublishedPlans(query: QueryPublishedPlansDto, now = new Date()) {
-    const filter = this.publishedPlanFilter(now);
+    const filter = publishedPlanFilter(now);
     const sort = { [query.sortBy]: query.sortOrder, _id: query.sortOrder };
     const skip = (query.page - 1) * query.limit;
     const [rows, total] = await Promise.all([
@@ -84,7 +84,7 @@ export class PatientBillingReadService {
   async getPublishedPlan(id: string, now = new Date()) {
     const objectId = this.objectId(id, 'BILLING_PLAN_NOT_FOUND');
     const row = await this.plans
-      .findOne({ _id: objectId, ...this.publishedPlanFilter(now) })
+      .findOne({ _id: objectId, ...publishedPlanFilter(now) })
       .lean()
       .exec();
     if (!row)
@@ -205,26 +205,6 @@ export class PatientBillingReadService {
     return new Date(
       Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
     );
-  }
-
-  private publishedPlanFilter(now: Date) {
-    return {
-      status: PlanStatus.PUBLISHED,
-      $and: [
-        {
-          $or: [
-            { effectiveFrom: { $exists: false } },
-            { effectiveFrom: { $lte: now } },
-          ],
-        },
-        {
-          $or: [
-            { effectiveUntil: { $exists: false } },
-            { effectiveUntil: { $gt: now } },
-          ],
-        },
-      ],
-    };
   }
 
   private planProjection(plan: PlainPlan) {

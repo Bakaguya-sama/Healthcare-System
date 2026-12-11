@@ -1,3 +1,4 @@
+import { PAYMENT_OPEN_ORDER_INDEXES } from './migrations/202612111000-payment-open-order';
 import { CALL_INVITATION_INDEXES, CALL_INVITATION_VALIDATOR } from './migrations/202611301200-rtc-call-invitations';
 import { USER_DEVICE_INDEXES } from './migrations/202611301000-e4-user-devices';
 import { USER_DEVICE_SESSION_VALIDATOR } from './migrations/202611301100-e4-device-session-family';
@@ -252,6 +253,7 @@ export const MANAGED_DATABASE_INDEXES = [
   ...CARE_TASK_POLICY_V1_INDEXES,
   ...CARE_REPORT_EXPORT_INDEXES,
   ...PATIENT_PAYMENT_ORDER_READ_INDEXES,
+  ...PAYMENT_OPEN_ORDER_INDEXES,
   {
     collection: SCHEMA_MIGRATIONS_COLLECTION,
     name: 'name_1',

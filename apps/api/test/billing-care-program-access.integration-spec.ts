@@ -1,3 +1,5 @@
+import { SubscriptionPaymentGrantService } from '../src/modules/billing/application/services/subscription-payment-grant.service';
+import { PaymentOrder, PaymentOrderSchema } from '../src/modules/billing/domain/entities/payment.entity';
 import { ObjectId } from 'mongodb';
 import { Connection, createConnection } from 'mongoose';
 import { applyCc012BillingAccess } from '../src/database/migrations/202610151000-cc012-billing-access';
@@ -43,7 +45,10 @@ describe('CC-012 billing-backed care program access', () => {
     const freePlan = await plans.create(planFixture());
     planId = freePlan._id;
     access = new SubscriptionCareProgramAccessService(
-      new FreeSubscriptionGrantService(plans as never, subscriptions as never),
+      new FreeSubscriptionGrantService(
+        plans as never, subscriptions as never,
+        new SubscriptionPaymentGrantService(connection.model(PaymentOrder.name, PaymentOrderSchema) as never, subscriptions as never, connection),
+      ),
     );
   });
 

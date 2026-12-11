@@ -11,7 +11,6 @@ import { OutboxService } from '../../../../infrastructure/outbox/outbox.service'
 import {
   Plan,
   PlanDocument,
-  PlanStatus,
   snapshotPlan,
 } from '../../domain/entities/plan.entity';
 import {
@@ -32,6 +31,13 @@ import {
   SubscriptionSource,
   SubscriptionStatus,
 } from '../../domain/entities/subscription.entity';
+
+import {
+  OPEN_PAYMENT_STATUSES,
+  PAID_IPN_SOURCE_STATUSES,
+  paymentOrderStatusAt,
+} from '../../domain/policies/payment-order';
+import { publishedPlanFilter } from '../../infrastructure/mongoose/published-plan-filter';
 
 @Injectable()
 export class PaymentOrderService {
@@ -62,45 +68,62 @@ export class PaymentOrderService {
       throw new BadRequestException('Invalid payment order identifier');
     if (!idempotencyKey?.trim())
       throw new BadRequestException('Idempotency-Key header is required');
-    const existing = await this.orders
-      .findOne({ idempotencyKey: idempotencyKey.trim() })
+    const key = idempotencyKey.trim();
+    const patientId = new Types.ObjectId(userId);
+    const existing = await this.orders.findOne({ idempotencyKey: key }).exec();
+    if (existing) return this.replay(existing, patientId, planId, ipAddress);
+
+    const now = new Date();
+    await this.orders
+      .updateMany(
+        {
+          userId: patientId,
+          status: { $in: OPEN_PAYMENT_STATUSES },
+          expiresAt: { $lte: now },
+        },
+        { $set: { status: PaymentOrderStatus.EXPIRED } },
+      )
       .exec();
-    if (existing) {
-      if (String(existing.userId) !== userId)
-        throw new ConflictException('Idempotency key is already in use');
-      return this.urlFor(existing, ipAddress);
+    const open = await this.findOpenOrder(patientId);
+    if (open) {
+      const retry = await this.orders.findOne({ idempotencyKey: key }).exec();
+      if (retry) return this.replay(retry, patientId, planId, ipAddress);
+      throw this.openOrderConflict(open._id);
     }
     const hasScheduledPlanChange = await this.subscriptions
       ?.exists({
-        userId: new Types.ObjectId(userId),
+        userId: patientId,
         status: SubscriptionStatus.ACTIVE,
         source: SubscriptionSource.PAYMENT,
         nextPlanOrderId: { $exists: true },
+        nextPlanStartsAt: { $gt: now },
       })
       .exec();
-    if (hasScheduledPlanChange)
+    if (hasScheduledPlanChange) {
+      const retry = await this.orders.findOne({ idempotencyKey: key }).exec();
+      if (retry) return this.replay(retry, patientId, planId, ipAddress);
+      const open = await this.findOpenOrder(patientId);
+      if (open) throw this.openOrderConflict(open._id);
       throw new ConflictException('A plan change is already scheduled');
+    }
     const plan = await this.plans
       .findOne({
         _id: planId,
-        status: PlanStatus.PUBLISHED,
-        $or: [
-          { effectiveUntil: { $exists: false } },
-          { effectiveUntil: { $gt: new Date() } },
-        ],
+        ...publishedPlanFilter(now),
       })
       .exec();
     if (!plan || plan.price <= 0 || plan.currency !== 'VND')
       throw new BadRequestException('Plan is not available for VNPAY payment');
-    const now = new Date();
+
     const expiresAt = new Date(now.getTime() + 15 * 60_000);
     const orderCode = `PAY${now.getTime()}${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    let order: PaymentOrderDocument;
     try {
-      const order = await this.orders.create({
-        userId: new Types.ObjectId(userId),
+      order = await this.orders.create({
+        userId: patientId,
         planId: plan._id,
         orderCode,
-        idempotencyKey: idempotencyKey.trim(),
+        idempotencyKey: key,
         orderSnapshot: {
           ...snapshotPlan(plan),
           price: plan.price,
@@ -111,45 +134,60 @@ export class PaymentOrderService {
         status: PaymentOrderStatus.CREATED,
         expiresAt,
       });
-      return this.urlFor(order, ipAddress);
     } catch (error) {
       if ((error as { code?: number }).code !== 11000) throw error;
-      const retry = await this.orders
-        .findOne({ idempotencyKey: idempotencyKey.trim() })
-        .exec();
-      if (!retry || String(retry.userId) !== userId)
-        throw new ConflictException('Unable to create payment order');
-      return this.urlFor(retry, ipAddress);
+      const retry = await this.orders.findOne({ idempotencyKey: key }).exec();
+      if (retry) return this.replay(retry, patientId, planId, ipAddress);
+      const open = await this.findOpenOrder(patientId);
+      if (open) throw this.openOrderConflict(open._id);
+      throw new ConflictException('Unable to create payment order');
     }
+    return this.urlFor(order, ipAddress);
   }
+
+  private findOpenOrder(patientId: Types.ObjectId) {
+    return this.orders
+      .findOne({
+        userId: patientId,
+        status: { $in: OPEN_PAYMENT_STATUSES },
+        expiresAt: { $gt: new Date() },
+      })
+      .select('_id')
+      .lean()
+      .exec();
+  }
+
+  private openOrderConflict(orderId: Types.ObjectId) {
+    return new ConflictException({
+      code: 'BILLING_ORDER_ALREADY_OPEN',
+      message: 'A payment order is already open',
+      details: { orderId: String(orderId) },
+    });
+  }
+
+  private replay(
+    order: PaymentOrderDocument,
+    patientId: Types.ObjectId,
+    planId: string,
+    ipAddress: string,
+  ) {
+    if (!order.userId.equals(patientId) || !order.planId.equals(planId))
+      throw new ConflictException({
+        code: 'BILLING_IDEMPOTENCY_CONFLICT',
+        message: 'Idempotency key is already in use',
+      });
+    return this.urlFor(order, ipAddress);
+  }
+
   private async urlFor(order: PaymentOrderDocument, ipAddress: string) {
+    const withoutPayment = { paymentUrl: null, paymentQrDataUrl: null };
     if (
-      [
-        PaymentOrderStatus.CANCELLED,
-        PaymentOrderStatus.PAID,
-        PaymentOrderStatus.EXPIRED,
-      ].includes(order.status)
+      !OPEN_PAYMENT_STATUSES.includes(
+        paymentOrderStatusAt(order.status, order.expiresAt, new Date()),
+      )
     )
-      return { order, paymentUrl: null, paymentQrDataUrl: null };
-    if (order.expiresAt <= new Date()) {
-      await this.orders
-        .updateOne(
-          {
-            _id: order._id,
-            status: {
-              $in: [PaymentOrderStatus.CREATED, PaymentOrderStatus.PENDING],
-            },
-            expiresAt: { $lte: new Date() },
-          },
-          { $set: { status: PaymentOrderStatus.EXPIRED } },
-        )
-        .exec();
-      return {
-        order: await this.orders.findById(order._id).exec(),
-        paymentUrl: null,
-        paymentQrDataUrl: null,
-      };
-    }
+      return { order, ...withoutPayment };
+
     const paymentUrl = this.provider.createPaymentUrl({
       orderCode: order.orderCode,
       amount: order.amount,
@@ -159,52 +197,51 @@ export class PaymentOrderService {
     const paymentQrDataUrl = await this.paymentQr.toDataUrl(paymentUrl);
     await this.orders
       .updateOne(
-        { _id: order._id, status: PaymentOrderStatus.CREATED },
+        {
+          _id: order._id,
+          status: PaymentOrderStatus.CREATED,
+          expiresAt: { $gt: new Date() },
+        },
         { $set: { status: PaymentOrderStatus.PENDING } },
       )
       .exec();
-    return {
-      order: await this.orders.findById(order._id).exec(),
-      paymentUrl,
-      paymentQrDataUrl,
-    };
+    const latest = await this.orders.findById(order._id).orFail().exec();
+    if (
+      !OPEN_PAYMENT_STATUSES.includes(
+        paymentOrderStatusAt(latest.status, latest.expiresAt, new Date()),
+      )
+    )
+      return { order: latest, ...withoutPayment };
+    return { order: latest, paymentUrl, paymentQrDataUrl };
   }
+
   async cancel(userId: string, orderId: string) {
     if (!Types.ObjectId.isValid(orderId))
       throw new BadRequestException('Invalid order ID');
+    const now = new Date();
     const order = await this.orders
       .findOneAndUpdate(
         {
           _id: orderId,
           userId: new Types.ObjectId(userId),
-          status: {
-            $in: [PaymentOrderStatus.CREATED, PaymentOrderStatus.PENDING],
-          },
+          status: { $in: OPEN_PAYMENT_STATUSES },
+          expiresAt: { $gt: now },
         },
         {
           $set: {
             status: PaymentOrderStatus.CANCELLED,
-            cancelledAt: new Date(),
+            cancelledAt: now,
             cancelledBy: new Types.ObjectId(userId),
             cancellationReason: 'user_cancelled',
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .exec();
     if (!order) throw new NotFoundException('Unpaid order not found');
     return order;
   }
-  async getForUser(userId: string, orderId: string) {
-    if (!Types.ObjectId.isValid(orderId))
-      throw new BadRequestException('Invalid order ID');
-    const order = await this.orders
-      .findOne({ _id: orderId, userId: new Types.ObjectId(userId) })
-      .lean()
-      .exec();
-    if (!order) throw new NotFoundException('Payment order not found');
-    return order;
-  }
+
   async handleIpn(query: Record<string, string | undefined>) {
     let notification;
     try {
@@ -225,72 +262,85 @@ export class PaymentOrderService {
       if (!order) return { RspCode: '01', Message: 'Order not found' };
       if (notification.amount !== order.amount * 100)
         return { RspCode: '04', Message: 'Invalid amount' };
-      if (!notification.successful) {
-        await this.transactions
-          .findOneAndUpdate(
-            { transactionRef: order.orderCode },
-            {
-              $setOnInsert: {
-                orderId: order._id,
-                provider: 'vnpay',
-                transactionRef: order.orderCode,
-                amount: order.amount,
-              },
-              $set: {
-                status: PaymentTransactionStatus.FAILED,
-                responseCode: notification.responseCode,
-                bankCode: notification.bankCode,
-                ipnReceivedAt: new Date(),
-                signatureVerifiedAt: new Date(),
-                gatewayPayload: notification.sanitizedPayload,
-              },
-            },
-            { upsert: true, session },
-          )
-          .exec();
-        return { RspCode: '00', Message: 'Confirm Success' };
-      }
-      await this.transactions
-        .findOneAndUpdate(
-          { transactionRef: order.orderCode },
-          {
-            $setOnInsert: {
-              orderId: order._id,
-              provider: 'vnpay',
-              transactionRef: order.orderCode,
-              amount: order.amount,
-            },
-            $set: {
-              status: PaymentTransactionStatus.SUCCEEDED,
-              providerTransactionNo: notification.providerTransactionNo,
-              responseCode: notification.responseCode,
-              bankCode: notification.bankCode,
-              ipnReceivedAt: new Date(),
-              signatureVerifiedAt: new Date(),
-              gatewayPayload: notification.sanitizedPayload,
-            },
-          },
-          { upsert: true, session },
-        )
-        .exec();
+      const now = new Date();
+      const confirm = { RspCode: '00', Message: 'Confirm Success' };
+      const previous = await this.transactions
+        .findOne({ transactionRef: order.orderCode })
+        .session(session);
+      if (
+        !notification.successful &&
+        previous?.status === PaymentTransactionStatus.SUCCEEDED
+      )
+        return confirm;
+
+      // Both outcomes conditionally write the order before creating transaction evidence.
       const changed = await this.orders
         .updateOne(
           {
             _id: order._id,
             status: {
-              $in: [
-                PaymentOrderStatus.CREATED,
-                PaymentOrderStatus.PENDING,
-                PaymentOrderStatus.CANCELLED,
-                PaymentOrderStatus.EXPIRED,
-              ],
+              $in: notification.successful
+                ? PAID_IPN_SOURCE_STATUSES
+                : OPEN_PAYMENT_STATUSES,
             },
           },
-          { $set: { status: PaymentOrderStatus.PAID, paidAt: new Date() } },
+          {
+            $set: notification.successful
+              ? { status: PaymentOrderStatus.PAID, paidAt: now }
+              : {
+                  status:
+                    paymentOrderStatusAt(order.status, order.expiresAt, now) ===
+                    PaymentOrderStatus.EXPIRED
+                      ? PaymentOrderStatus.EXPIRED
+                      : PaymentOrderStatus.FAILED,
+                },
+          },
           { session },
         )
         .exec();
-      if (changed.modifiedCount)
+      if (!changed.modifiedCount) return confirm;
+
+      if (previous?.status !== PaymentTransactionStatus.SUCCEEDED) {
+        const evidence = {
+          status: notification.successful
+            ? PaymentTransactionStatus.SUCCEEDED
+            : PaymentTransactionStatus.FAILED,
+          ...(notification.successful && notification.providerTransactionNo
+            ? { providerTransactionNo: notification.providerTransactionNo }
+            : {}),
+          responseCode: notification.responseCode,
+          bankCode: notification.bankCode,
+          ipnReceivedAt: now,
+          signatureVerifiedAt: now,
+          gatewayPayload: notification.sanitizedPayload,
+        };
+        if (previous)
+          await this.transactions
+            .updateOne(
+              {
+                _id: previous._id,
+                status: { $ne: PaymentTransactionStatus.SUCCEEDED },
+              },
+              { $set: evidence },
+              { session },
+            )
+            .exec();
+        else
+          await this.transactions.create(
+            [
+              {
+                orderId: order._id,
+                provider: 'vnpay',
+                transactionRef: order.orderCode,
+                amount: order.amount,
+                ...evidence,
+              },
+            ],
+            { session },
+          );
+      }
+
+      if (notification.successful)
         await this.outbox.enqueue(
           {
             eventType: 'subscription.grant.requested',
@@ -301,7 +351,7 @@ export class PaymentOrderService {
           },
           session,
         );
-      return { RspCode: '00', Message: 'Confirm Success' };
+      return confirm;
     });
   }
 }

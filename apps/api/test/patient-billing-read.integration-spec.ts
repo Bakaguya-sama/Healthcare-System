@@ -1,3 +1,5 @@
+import { SubscriptionPaymentGrantService } from '../src/modules/billing/application/services/subscription-payment-grant.service';
+import { PaymentOrder, PaymentOrderSchema } from '../src/modules/billing/domain/entities/payment.entity';
 import { randomUUID } from 'node:crypto';
 import { MongoClient, ObjectId } from 'mongodb';
 import { Connection, createConnection, Model } from 'mongoose';
@@ -55,6 +57,7 @@ describe('P0 Patient Billing read API service', () => {
     const grants = new FreeSubscriptionGrantService(
       plans as never,
       subscriptions as never,
+      new SubscriptionPaymentGrantService(connection.model(PaymentOrder.name, PaymentOrderSchema) as never, subscriptions as never, connection),
     );
     service = new PatientBillingReadService(
       plans as never,

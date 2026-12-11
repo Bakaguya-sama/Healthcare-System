@@ -51,3 +51,14 @@ export class PatientPaymentOrderPageDto {
   @ApiProperty() total: number;
   @ApiProperty() totalPages: number;
 }
+
+export class CreatePaymentOrderResponseDto {
+  @ApiProperty({ type: PatientPaymentOrderDetailDto })
+  order: PatientPaymentOrderDetailDto;
+
+  @ApiProperty({ type: String, nullable: true })
+  paymentUrl: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  paymentQrDataUrl: string | null;
+}

@@ -4,7 +4,6 @@ import { Model, Types } from 'mongoose';
 import {
   Plan,
   PlanDocument,
-  PlanStatus,
   snapshotPlan,
 } from '../../domain/entities/plan.entity';
 import {
@@ -14,12 +13,16 @@ import {
   SubscriptionStatus,
 } from '../../domain/entities/subscription.entity';
 
+import { SubscriptionPaymentGrantService } from './subscription-payment-grant.service';
+import { publishedPlanFilter } from '../../infrastructure/mongoose/published-plan-filter';
+
 @Injectable()
 export class FreeSubscriptionGrantService {
   constructor(
     @InjectModel(Plan.name) private readonly plans: Model<PlanDocument>,
     @InjectModel(Subscription.name)
     private readonly subscriptions: Model<SubscriptionDocument>,
+    private readonly paidGrants: SubscriptionPaymentGrantService,
   ) {}
 
   async getEffectiveSubscription(
@@ -29,7 +32,12 @@ export class FreeSubscriptionGrantService {
     if (!Types.ObjectId.isValid(patientId)) return null;
     const userId = new Types.ObjectId(patientId);
     const current = await this.findCurrent(userId, now);
-    if (current) return current;
+    if (current && current.source !== SubscriptionSource.FREE_GRANT)
+      return current;
+
+    await this.paidGrants.activateDuePlan(userId, now);
+    const afterActivation = await this.findCurrent(userId, now);
+    if (afterActivation) return afterActivation;
 
     const active = await this.subscriptions
       .findOne({ userId, status: SubscriptionStatus.ACTIVE })
@@ -42,6 +50,7 @@ export class FreeSubscriptionGrantService {
           {
             _id: active._id,
             status: SubscriptionStatus.ACTIVE,
+            nextPlanOrderId: { $exists: false },
             $or: [
               { currentPeriodEnd: { $lte: now } },
               { expiresAt: { $lte: now } },
@@ -72,21 +81,7 @@ export class FreeSubscriptionGrantService {
     return this.plans
       .findOne({
         code: 'FREE',
-        status: PlanStatus.PUBLISHED,
-        $and: [
-          {
-            $or: [
-              { effectiveFrom: { $exists: false } },
-              { effectiveFrom: { $lte: now } },
-            ],
-          },
-          {
-            $or: [
-              { effectiveUntil: { $exists: false } },
-              { effectiveUntil: { $gt: now } },
-            ],
-          },
-        ],
+        ...publishedPlanFilter(now),
       })
       .exec();
   }
@@ -121,11 +116,19 @@ export class FreeSubscriptionGrantService {
           },
           $inc: { cycleNumber: 1 },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .exec();
     if (renewed) return renewed;
-    return this.findCurrent(subscription.userId, now);
+    return this.readConcurrentGrant(subscription.userId, now);
+  }
+
+  private readConcurrentGrant(userId: Types.ObjectId, now: Date) {
+    // The winning request may have started its FREE cycle after this request began.
+    return this.findCurrent(
+      userId,
+      new Date(Math.max(now.getTime(), Date.now())),
+    );
   }
 
   private async createFreeGrant(userId: Types.ObjectId, now: Date) {
@@ -147,7 +150,7 @@ export class FreeSubscriptionGrantService {
       });
     } catch (error) {
       if ((error as { code?: number }).code !== 11000) throw error;
-      return this.findCurrent(userId, now);
+      return this.readConcurrentGrant(userId, now);
     }
   }
 }

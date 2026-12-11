@@ -208,3 +208,11 @@ deployment's secrets, public IPN callback, storage, or workers.
 | Production environment migration/rehearsal | Deployment/database owner | Repeat the approved backup, forward migration, verifier, no-op and restore procedure against the production-equivalent environment; the 2026-11-17 evidence covers Atlas test only. |
 | Sandbox/provider worker smoke tests | Release operator | Enable only after non-secret configuration and callback/storage/provider health are verified. |
 | Frontend generated-client/Web E2E | Frontend owner | Pin OpenAPI/realtime artifacts and run consumer contract/Web tests in the frontend repository. |
+
+
+### Go-live và đối soát PaymentOrder
+
+- Áp dụng migration `202612111000-payment-open-order` trước khi mở checkout trên runtime mới. Nên ngừng checkout mới trong cửa sổ migration và tiếp tục nhận IPN của đơn đã phát. Migration kết thúc các đơn mở đã quá hạn. Nếu báo `BILLING_MULTIPLE_OPEN_ORDERS`, chờ đơn hết hạn hoặc xử lý checkout còn mở theo quy trình hỗ trợ rồi chạy lại. Giữ toàn bộ đơn, giao dịch và dấu vết đối soát.
+- Kiểm tra cờ `PAYMENT_RECONCILIATION_ENABLED` cho job định kỳ. Lệnh `pnpm --filter api billing:reconcile-payment-grants` quét theo cursor và trả các bộ đếm `repaired`, `deferred`, `failed`. Thêm ID đơn để chỉ đối soát một đơn. Phạm vi là đơn đã `paid` trong MongoDB.
+- `BILLING_GRANT_SLOT_OCCUPIED` cho biết một đơn đã thu nhưng chưa có chỗ xếp lịch. Kiểm tra Admin evidence của cả đơn đã cấp và đơn chờ trước khi xử lý. Lỗi lịch hoặc giao nhau với kỳ trả phí khác giữ nguyên dữ liệu lịch và cần kiểm tra bằng chứng.
+- Job xử lý kỳ đến hạn theo ngày đã xếp lịch. Sau khi cả kỳ đã qua, hệ thống vẫn lưu kỳ trước khi xét Free. Không đổi endpoint IPN hoặc bỏ qua callback thành công đến muộn khi thực hiện rollback cấu hình.

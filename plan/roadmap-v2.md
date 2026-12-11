@@ -379,6 +379,12 @@ payment đã đóng gate.
 4. Bổ sung PAY-03 bounded projection/index/explain/redaction.
 5. Gắn PAY-04 vào publish policy sau PAY-01; không thực hiện PAY-02 trong roadmap này.
 
+### Củng cố luồng thanh toán hiện hữu
+
+- Khóa một đơn mở theo Patient, xử lý IPN đảo thứ tự và đưa các response checkout về DTO chung.
+- Dùng chung chuyển kỳ đã mua giữa resolver quyền lợi và worker. Đối soát theo cursor, giữ tín hiệu cho xung đột slot và lịch không hợp lệ.
+- Admin billing API mới và PAY-01 giữ phạm vi dự kiến. [Evidence Billing](../docs/evidence/billing-payment-hardening-2026-12-11.md)
+
 ### Exit gate
 
 - Sandbox success/reject/timeout/replay và paid-without-refund-result được cover.

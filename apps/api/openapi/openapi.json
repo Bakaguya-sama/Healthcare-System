@@ -16060,6 +16060,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -16074,7 +16082,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePaymentOrderResponseDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "HTTP 400 error",
@@ -16117,7 +16132,7 @@
             }
           },
           "409": {
-            "description": "HTTP 409 error",
+            "description": "BILLING_ORDER_ALREADY_OPEN (details.orderId), BILLING_IDEMPOTENCY_CONFLICT or a plan change already scheduled",
             "content": {
               "application/json": {
                 "schema": {
@@ -16315,7 +16330,14 @@
         ],
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientPaymentOrderDetailDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "HTTP 400 error",
@@ -16348,14 +16370,7 @@
             }
           },
           "404": {
-            "description": "HTTP 404 error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
+            "description": "No cancellable payment order belongs to the Patient"
           },
           "409": {
             "description": "HTTP 409 error",
@@ -35592,7 +35607,14 @@
       },
       "CreatePaymentOrderDto": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "planId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "planId"
+        ]
       },
       "PatientPaymentOrderPlanDto": {
         "type": "object",
@@ -35763,6 +35785,27 @@
           "expiresAt",
           "createdAt",
           "updatedAt"
+        ]
+      },
+      "CreatePaymentOrderResponseDto": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/PatientPaymentOrderDetailDto"
+          },
+          "paymentUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentQrDataUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "order",
+          "paymentUrl",
+          "paymentQrDataUrl"
         ]
       },
       "PatientPlanQuotaDto": {

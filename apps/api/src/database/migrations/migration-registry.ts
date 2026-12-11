@@ -1,3 +1,4 @@
+import { PAYMENT_OPEN_ORDER_MIGRATION } from './202612111000-payment-open-order';
 import {
   applyRf2dQueryIndexes,
   RF2D_QUERY_INDEX_MIGRATION_CHECKSUM,
@@ -836,6 +837,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
   USER_DEVICE_MIGRATION,
   USER_DEVICE_SESSION_MIGRATION,
   CALL_INVITATION_MIGRATION,
+  PAYMENT_OPEN_ORDER_MIGRATION,
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(

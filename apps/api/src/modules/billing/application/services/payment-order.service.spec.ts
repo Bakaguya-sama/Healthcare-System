@@ -22,7 +22,7 @@ describe('PaymentOrderService IPN guards', () => {
 
   it('accepts a late valid IPN for a cancelled order and enqueues exactly one grant event', async () => {
     const order = { _id: 'order', amount: 10_000, status: PaymentOrderStatus.CANCELLED };
-    const transactions = { findOneAndUpdate: jest.fn(() => ({ exec: jest.fn().mockResolvedValue({}) })) };
+    const transactions = { findOne: jest.fn(() => ({ session: jest.fn().mockResolvedValue(null) })), create: jest.fn().mockResolvedValue([]) };
     const orders = {
       findOne: jest.fn(() => ({ session: jest.fn().mockResolvedValue(order) })),
       updateOne: jest.fn(() => ({ exec: jest.fn().mockResolvedValue({ modifiedCount: 1 }) })),
@@ -38,7 +38,7 @@ describe('PaymentOrderService IPN guards', () => {
 
   it('does not enqueue another grant event when a duplicate valid IPN sees an already-paid order', async () => {
     const order = { _id: 'order', amount: 10_000, status: PaymentOrderStatus.PAID };
-    const transactions = { findOneAndUpdate: jest.fn(() => ({ exec: jest.fn().mockResolvedValue({}) })) };
+    const transactions = { findOne: jest.fn(() => ({ session: jest.fn().mockResolvedValue(null) })), create: jest.fn().mockResolvedValue([]) };
     const orders = {
       findOne: jest.fn(() => ({ session: jest.fn().mockResolvedValue(order) })),
       updateOne: jest.fn(() => ({ exec: jest.fn().mockResolvedValue({ modifiedCount: 0 }) })),
@@ -63,7 +63,7 @@ describe('PaymentOrderService payment URL delivery', () => {
     };
     const orders = {
       updateOne: jest.fn(() => ({ exec: jest.fn().mockResolvedValue({}) })),
-      findById: jest.fn(() => ({ exec: jest.fn().mockResolvedValue(order) })),
+      findById: jest.fn(() => ({ orFail: () => ({ exec: jest.fn().mockResolvedValue(order) }) })),
     };
     const provider = {
       createPaymentUrl: jest

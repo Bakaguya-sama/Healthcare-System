@@ -829,7 +829,9 @@ stateDiagram-v2
 - Return URL chỉ hiển thị trạng thái; IPN hợp lệ mới ghi nhận paid và tạo outbox event yêu cầu cấp quyền lợi.
 - API P0: `POST /billing/payments/orders` (Patient, bắt buộc `Idempotency-Key`, server nhận `planId` nhưng tự chụp giá/quyền lợi và trả `paymentUrl`/`paymentQrDataUrl` khi order còn payable), `GET /billing/payments/orders` (Patient-only owner history, status/page/limit/sort allowlist, bounded snapshot projection), `GET /billing/payments/orders/:id` (chỉ owner; Return UI dùng để đọc trạng thái), `POST /billing/payments/orders/:id/cancel` (chỉ owner, chỉ unpaid) và public `GET /billing/payments/vnpay/ipn` theo callback contract của VNPAY. API không nhận amount, benefit, transaction reference hoặc trạng thái từ client.
 - Khi provider feature flag tắt, hệ thống từ chối tạo order mới nhưng vẫn nhận IPN hợp lệ cho order đã tạo; điều này ngăn phát sinh giao dịch mới mà không bỏ sót tiền đã thu.
-- Duplicate IPN không tạo hai subscriptions.
+- Mỗi Patient chỉ có một đơn `created|pending` còn hạn. Cùng key và cùng `planId` trả lại đơn cũ. Key dùng lại với gói khác trả conflict.
+- IPN thất bại hợp lệ trên đơn đang mở còn hạn chuyển đơn sang `failed`. IPN thành công hợp lệ đến sau vẫn được ghi nhận và IPN thất bại đến sau không ghi đè giao dịch thành công.
+- Gói kỳ sau bắt đầu tại ngày đã xếp lịch. Request đọc quyền và worker dùng chung logic chuyển kỳ trước khi xét Free. Duplicate IPN không tạo grant thứ hai.
 - Mỗi paid order tạo một Subscription grant có `sourceOrderId` unique.
 - Worker cấp grant idempotent và reconciliation phục hồi trường hợp paid-without-grant. DA2 dùng state machine + Mongo transaction + transactional outbox, chưa dùng Saga framework.
 - Cancel order chỉ dành cho `created|pending`; không gọi refund provider.
