@@ -50,7 +50,6 @@ export class FreeSubscriptionGrantService {
           {
             _id: active._id,
             status: SubscriptionStatus.ACTIVE,
-            nextPlanOrderId: { $exists: false },
             $or: [
               { currentPeriodEnd: { $lte: now } },
               { expiresAt: { $lte: now } },

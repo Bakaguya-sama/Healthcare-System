@@ -19,13 +19,12 @@ describe('PaymentsController patient history contract', () => {
   const controller = new PaymentsController(
     {} as never,
     {} as never,
-    {} as never,
   );
 
-  it('restricts the list route to Patient without changing Admin evidence authorization', () => {
+  it('restricts the list route to Patient with Admin evidence moved to its own controller', () => {
     expect(roles(controller, 'list')).toEqual([UserRole.PATIENT]);
     expect(roles(controller, 'get')).toEqual([UserRole.PATIENT]);
-    expect(roles(controller, 'getEvidence')).toEqual([UserRole.ADMIN]);
+    expect('getEvidence' in controller).toBe(false);
   });
 
   it('accepts the real status allowlist and bounded stable-sort query', async () => {

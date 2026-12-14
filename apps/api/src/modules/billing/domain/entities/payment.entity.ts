@@ -24,13 +24,23 @@ export class PaymentOrder {
   @Prop({ required: true, unique: true, maxlength: 128 })
   idempotencyKey!: string;
   @Prop({ type: MongooseSchema.Types.Mixed, required: true })
-  orderSnapshot!: PlanSnapshot & { price: number; currency: string };
+  orderSnapshot!: PlanSnapshot & {
+    price: number;
+    currency: string;
+  };
   @Prop({ required: true, min: 1 }) amount!: number;
   @Prop({ required: true, default: 'VND', maxlength: 8 }) currency!: string;
   @Prop({ required: true, type: String, enum: PaymentOrderStatus })
   status!: PaymentOrderStatus;
   @Prop({ required: true }) expiresAt!: Date;
+  @Prop() grantRevision?: number;
+  @Prop() checkoutCreatedAt?: Date;
+  @Prop({ type: String }) reconciliationStatus?:
+    | 'verified'
+    | 'unconfirmed'
+    | 'review_required';
   @Prop() paidAt?: Date;
+  @Prop({ type: Boolean }) paymentEvidenceReview?: boolean;
   @Prop() cancelledAt?: Date;
   @Prop({ type: Types.ObjectId, ref: 'User' }) cancelledBy?: Types.ObjectId;
   @Prop({ maxlength: 64 }) cancellationReason?: string;
@@ -79,6 +89,11 @@ export class PaymentTransaction {
   @Prop({ required: true, min: 1 }) amount!: number;
   @Prop({ required: true, type: String, enum: PaymentTransactionStatus })
   status!: PaymentTransactionStatus;
+  @Prop({ type: String, required: true, default: 'payment', enum: ['payment'] })
+  type!: 'payment';
+  @Prop() providerPaidAt?: Date;
+  @Prop({ type: String, enum: ['ipn', 'querydr'] })
+  verificationSource?: 'ipn' | 'querydr';
   @Prop({ maxlength: 16 }) responseCode?: string;
   @Prop({ maxlength: 32 }) bankCode?: string;
   @Prop() ipnReceivedAt?: Date;
@@ -101,4 +116,8 @@ PaymentTransactionSchema.index(
 PaymentTransactionSchema.index(
   { orderId: 1, createdAt: 1 },
   { name: 'orderId_1_createdAt_1' },
+);
+PaymentTransactionSchema.index(
+  { type: 1, status: 1, providerPaidAt: -1, _id: -1 },
+  { name: 'payment_history_by_date' },
 );

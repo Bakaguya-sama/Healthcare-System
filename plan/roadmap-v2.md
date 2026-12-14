@@ -143,7 +143,7 @@ search external thành medical recommendation không kiểm soát.
 
 #### Billing và consultation
 
-**DEC-D1 — Full refund:** Đã chốt MVP `full_only`, cửa sổ **7 ngày (168 giờ)**,
+**DEC-D1 — Full refund (kế hoạch đợt sau):** Phạm vi đã thảo luận là MVP `full_only`, cửa sổ **7 ngày (168 giờ)**,
 mọi ngưỡng quyền lợi trả phí bằng `0`, luôn cần Admin approval và unknown/timeout
 chuyển `manual_review`. Đây là mặc định review trong product spec; Finance/Legal
 phải xác nhận trước enablement. Lý do: policy đơn giản, kiểm toán được và không
@@ -383,7 +383,7 @@ payment đã đóng gate.
 
 - Khóa một đơn mở theo Patient, xử lý IPN đảo thứ tự và đưa các response checkout về DTO chung.
 - Dùng chung chuyển kỳ đã mua giữa resolver quyền lợi và worker. Đối soát theo cursor, giữ tín hiệu cho xung đột slot và lịch không hợp lệ.
-- Admin billing API mới và PAY-01 giữ phạm vi dự kiến. [Evidence Billing](../docs/evidence/billing-payment-hardening-2026-12-11.md)
+- Billing Admin dùng `/admin/billing` và `super_admin`. Patient và Admin có service đọc riêng và dùng chung quy tắc lọc đơn. Chi tiết Admin hiển thị thông tin đơn. Lịch sử thu tiền đọc bằng chứng giao dịch thành công theo ngày VNPAY (BILL-20). [Evidence lịch sử thu tiền](../docs/evidence/billing-payment-history-2026-12-14.md) BILL-19 đã rút khỏi runtime. IPN là nguồn xác nhận tự động. Phục hồi grant dùng job và CLI với bằng chứng thu khớp đơn. [Evidence Billing IPN-only](../docs/evidence/billing-ipn-only-2026-12-14.md) PAY-01 và phần refund của PAY-04 chuyển sang đợt xây dựng lại. [Evidence Billing Admin](../docs/evidence/billing-admin-refunds-2026-12-11.md)
 
 ### Exit gate
 

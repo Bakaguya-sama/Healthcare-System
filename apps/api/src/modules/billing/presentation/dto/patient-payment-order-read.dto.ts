@@ -1,9 +1,27 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsIn, IsOptional } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, IsISO8601, Matches } from 'class-validator';
 import { PageSortQueryDto } from '../../../../common/pagination';
 import { PaymentOrderStatus } from '../../domain/entities/payment.entity';
 
+
 export class QueryPatientPaymentOrdersDto extends PageSortQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9_-]{1,64}$/)
+  orderCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  @Matches(/(?:Z|[+-]\d{2}:\d{2})$/)
+  from?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  @Matches(/(?:Z|[+-]\d{2}:\d{2})$/)
+  to?: string;
+
   @ApiPropertyOptional({ enum: PaymentOrderStatus })
   @IsOptional()
   @IsEnum(PaymentOrderStatus)

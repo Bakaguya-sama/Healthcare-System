@@ -1,3 +1,6 @@
+import { PAYMENT_RECEIPT_MIGRATION } from './202612141100-payment-receipts';
+import { RETIRE_BILLING_REFUND_MIGRATION } from './202612141000-retire-billing-refund-runtime';
+import { BILLING_REFUND_MIGRATION } from './202612121000-billing-admin-refunds';
 import { PAYMENT_OPEN_ORDER_MIGRATION } from './202612111000-payment-open-order';
 import {
   applyRf2dQueryIndexes,
@@ -838,6 +841,9 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
   USER_DEVICE_SESSION_MIGRATION,
   CALL_INVITATION_MIGRATION,
   PAYMENT_OPEN_ORDER_MIGRATION,
+  BILLING_REFUND_MIGRATION,
+  RETIRE_BILLING_REFUND_MIGRATION,
+  PAYMENT_RECEIPT_MIGRATION,
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(

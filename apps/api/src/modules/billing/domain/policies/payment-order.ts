@@ -6,6 +6,7 @@ export enum PaymentOrderStatus {
   EXPIRED = 'expired',
   CANCELLED = 'cancelled',
   FAILED = 'failed',
+  // Historical statuses remain readable without reopening a settled order.
   REFUND_PENDING = 'refund_pending',
   REFUNDED = 'refunded',
 }
@@ -22,6 +23,7 @@ export const OPEN_PAYMENT_STATUSES = [
 
 export const PAID_IPN_SOURCE_STATUSES = [
   ...OPEN_PAYMENT_STATUSES,
+  PaymentOrderStatus.PROCESSING,
   PaymentOrderStatus.CANCELLED,
   PaymentOrderStatus.EXPIRED,
   PaymentOrderStatus.FAILED,
@@ -36,3 +38,12 @@ export function paymentOrderStatusAt(
     ? PaymentOrderStatus.EXPIRED
     : status;
 }
+
+export const RECONCILIATION_STATES = [
+  'verified',
+  'unconfirmed',
+  'review_required',
+  'grant_missing',
+] as const;
+
+export type ReconciliationState = (typeof RECONCILIATION_STATES)[number];

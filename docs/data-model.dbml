@@ -495,7 +495,6 @@ Table Plans {
   activeCareProgramLimit int [not null]
   familyLinkLimit int [not null, note: "Entitlement default; bounded by system hard ceiling and copied into Subscription.planSnapshot"]
   benefits json [not null, note: "{ weeklyAiSummary, reports[], smartReminder, medicationReminder, exports[], doctorReview, priorityInbox, followUp, facilitySearch }"]
-  refundPolicy json [not null, note: "Versioned business policy: { version, refundType: full_only, refundWindowHours, maxAiTokensUsed, maxConsultationsCounted, maxDoctorReviewsCompleted, maxPaidReportsGenerated, maxPaidCareTasksCompleted, requireAdminApproval }"]
   status varchar [not null, note: "draft, published, retired"]
   effectiveFrom datetime
   effectiveUntil datetime
@@ -520,16 +519,19 @@ Table PaymentOrders {
   planId ObjectID [not null]
   orderCode varchar [not null, unique]
   idempotencyKey varchar [not null, unique, note: "Prevents duplicate create-order requests"]
-  orderSnapshot json [not null, note: "Immutable plan name, price, duration, quota, features and refundPolicy"]
+  orderSnapshot json [not null, note: "Immutable plan name, price, duration, quota and benefits captured at checkout"]
+  checkoutCreatedAt datetime [note: "Exact timestamp used to sign checkout"]
+  reconciliationStatus varchar [note: "Persisted evidence state. Admin read projection can additionally derive grant_missing"]
+  paymentEvidenceReview boolean [note: "IPN capture evidence requires operator review, including a second provider ID or unresolved receipt identity"]
+  grantRevision int [note: "Serializes evidence writes for the same order"]
   amount bigint [not null, note: "VND integer"]
   currency varchar [not null, default: "VND"]
-  status varchar [not null, note: "created, pending, processing, paid, expired, cancelled, failed, refund_pending, refunded"]
+  status varchar [not null, note: "created, pending, processing, paid, expired, cancelled, failed. Historical only: refund_pending, refunded"]
   expiresAt datetime
   paidAt datetime
   cancelledAt datetime
   cancelledBy ObjectID
   cancellationReason varchar
-  refundedAt datetime
   createdAt datetime
   updatedAt datetime
 
@@ -539,6 +541,7 @@ Table PaymentOrders {
     (userId, status, createdAt)
     (userId) [name: "userId_1_open_payment_unique", unique, note: "Partial MongoDB index for status created or pending"]
     (status, id) [name: "status_1__id_1"]
+    (createdAt, id) [name: "created_id_admin"]
     expiresAt
   }
 }
@@ -547,14 +550,17 @@ Table PaymentTransactions {
   id ObjectID [pk]
   orderId ObjectID [not null]
   provider varchar [not null, note: "vnpay"]
-  transactionRef varchar [not null, unique, note: "Merchant/provider transaction reference"]
-  providerTransactionNo varchar [note: "Sparse unique MongoDB index"]
+  transactionRef varchar [not null, unique, note: "Internal key. Order code for primary attempt and provider-prefixed key for proven extra capture"]
+  providerTransactionNo varchar [note: "Sparse unique with the configured VNPAY merchant"]
+  type varchar [not null, default: "payment"]
+  providerPaidAt datetime [note: "Verified vnp_PayDate converted from GMT+7 to UTC"]
+  verificationSource varchar [note: "ipn for current writes, querydr for historical records"]
   amount bigint [not null, note: "VND integer"]
   status varchar [not null, note: "pending, succeeded, failed"]
   responseCode varchar
   bankCode varchar
-  ipnReceivedAt datetime
-  signatureVerifiedAt datetime
+  ipnReceivedAt datetime [note: "IPN receipt only"]
+  signatureVerifiedAt datetime [note: "Backend verification of signed IPN or historical QueryDr evidence"]
   gatewayPayload json [note: "Sanitized IPN payload only; never store secret key"]
   createdAt datetime
   updatedAt datetime
@@ -563,6 +569,7 @@ Table PaymentTransactions {
     transactionRef [unique]
     providerTransactionNo [unique, note: "Sparse unique MongoDB index"]
     (orderId, createdAt)
+    (type, status, providerPaidAt, id) [name: "payment_history_by_date"]
   }
 }
 
@@ -571,7 +578,7 @@ Table Subscriptions {
   userId ObjectID [not null]
   planId ObjectID [not null]
   sourceOrderId ObjectID [note: "Nullable for free_grant/admin_demo; sparse unique for paid order grants"]
-  status varchar [not null, note: "active, expired, cancelled"]
+  status varchar [not null, note: "active, expired, cancelled. Historical only: refund_paused"]
   source varchar [not null, default: "payment", note: "payment, free_grant, admin_demo"]
   planSnapshot json [not null, note: "Immutable purchased plan and entitlement data"]
   nextPlanId ObjectID [note: "Optional plan scheduled for the next cycle; only one pending change is allowed"]
@@ -600,58 +607,13 @@ Table Subscriptions {
   }
 }
 
-Table PaymentRefunds {
-  id ObjectID [pk]
-  orderId ObjectID [not null, unique, note: "One full-refund lifecycle per order in MVP"]
-  paymentTransactionId ObjectID [not null]
-  subscriptionId ObjectID [not null, note: "Exact subscription whose paid benefits are paused/revoked by this refund"]
-  userId ObjectID [not null]
-  amount bigint [not null, note: "Must equal captured amount for full-refund MVP"]
-  currency varchar [not null, default: "VND"]
-  reasonCode varchar
-  reason text [not null]
-  status varchar [not null, note: "requested, approved, rejected, processing, succeeded, failed, manual_review"]
-  policyVersion varchar [not null]
-  policySnapshot json [not null, note: "Refund policy captured from PaymentOrders.orderSnapshot; later Plan edits do not affect this request"]
-  usageSnapshot json [not null, note: "{ aiTokensUsed, consultationsReserved, consultationsCounted, doctorReviewsCompleted, paidReportsGenerated, paidCareTasksCompleted, capturedAt }"]
-  finalUsageSnapshot json [note: "Usage rechecked immediately before Admin approval; required when eligibility is evaluated again"]
-  eligibilityStatus varchar [not null, note: "eligible, review_required, ineligible"]
-  eligibilityReasonCodes json [not null]
-  evaluatedAt datetime [not null]
-  reEvaluatedAt datetime [note: "Last eligibility check before approval/rejection"]
-  paidBenefitsPausedAt datetime [note: "Paid-only actions are paused while refund is pending; Free/safety access remains"]
-  paidBenefitsResumedAt datetime [note: "Set when request is rejected or conclusively failed and paid access is restored"]
-  requestedBy ObjectID [not null]
-  requestedAt datetime [not null]
-  reviewedBy ObjectID
-  reviewedAt datetime
-  approvedAt datetime
-  rejectionReason text
-  adminOverride boolean [not null, default: false]
-  overrideReason text [note: "Required for approved exception; cannot bypass captured amount/provider/idempotency invariants"]
-  provider varchar [not null, default: "vnpay"]
-  providerRequestId varchar [note: "Stable across safe retries; sparse unique MongoDB index"]
-  providerRefundTransactionNo varchar [note: "Provider refund transaction number if returned"]
-  providerResponseCode varchar
-  providerMessage varchar
-  attemptCount int [not null, default: 0]
-  lastAttemptAt datetime
-  completedAt datetime
-  lastError text
-  gatewayRequest json [note: "Sanitized request metadata; never store secret/hash key"]
-  gatewayResponse json [note: "Sanitized provider response"]
-  createdAt datetime
-  updatedAt datetime
-
-  Indexes {
-    orderId [unique]
-    providerRequestId [unique, note: "Sparse unique MongoDB index"]
-    (subscriptionId, status, createdAt)
-    (status, updatedAt)
-    (userId, createdAt)
-  }
+Table BillingCommandReceipts {
+  id varchar [pk, note: "Hash of actor and idempotency key"]
+  fingerprint varchar [not null]
+  claim varchar
+  leaseUntil datetime
+  result json
 }
-
 
 Table CarePrograms {
   id ObjectID [pk]
@@ -1353,8 +1315,8 @@ Table Notifications {
 
 Table OutboxEvents {
   id ObjectID [pk]
-  eventType varchar [not null, note: "notification.created, notification.realtime, notification.push.requested.v1, notification.campaign.command.v1, auth.session.revoked.v1, appointment.reminder, care.enrollment.tasks.sync.v1, care.task.materialize, care.task.reminder, care.evaluate, care.summary.generate, care.contact.remind, subscription.grant_requested, subscription.granted, payment.paid, payment.cancelled, refund.requested, refund.approved, refund.rejected, refund.succeeded, refund.failed, refund.manual_review"]
-  aggregateType varchar [not null, note: "consultation, patientCareProgram, careTask, careAlert, careReport, familyLink, paymentOrder, paymentRefund, subscription, notification"]
+  eventType varchar [not null, note: "notification.created, notification.realtime, notification.push.requested.v1, notification.campaign.command.v1, auth.session.revoked.v1, appointment.reminder, care.enrollment.tasks.sync.v1, care.task.materialize, care.task.reminder, care.evaluate, care.summary.generate, care.contact.remind, subscription.grant_requested, subscription.granted, payment.paid, payment.cancelled"]
+  aggregateType varchar [not null, note: "consultation, patientCareProgram, careTask, careAlert, careReport, familyLink, paymentOrder, subscription, notification"]
   aggregateId ObjectID [not null]
   payload json [not null]
   idempotencyKey varchar [not null, unique]
@@ -1473,12 +1435,6 @@ Ref: Subscriptions.sourceOrderId > PaymentOrders.id
 Ref: Subscriptions.nextPlanId > Plans.id
 Ref: Subscriptions.nextPlanOrderId > PaymentOrders.id
 Ref: Subscriptions.cancelledBy > Users.id
-Ref: PaymentRefunds.orderId > PaymentOrders.id
-Ref: PaymentRefunds.paymentTransactionId > PaymentTransactions.id
-Ref: PaymentRefunds.subscriptionId > Subscriptions.id
-Ref: PaymentRefunds.userId > Users.id
-Ref: PaymentRefunds.requestedBy > Users.id
-Ref: PaymentRefunds.reviewedBy > Users.id
 Ref: NotificationCampaigns.createdBy > Users.id
 Ref: Notifications.userId > Users.id
 Ref: Notifications.campaignId > NotificationCampaigns.id

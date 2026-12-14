@@ -2951,162 +2951,9 @@ export interface ReviewsFlagReviewResponse {
 
 // ==================== BILLING-PLANS ====================
 
-/** GET /api/v1/billing/plans — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansListRequest {}
-
-/** GET /api/v1/billing/plans — response thành công theo return type thực tế. */
-export type PlansListResponse = Array<{
-  code: string;
-  version: number;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  benefits: Record<string, unknown>;
-  refundPolicy: Record<string, unknown>;
-  status: "draft" | "published" | "retired";
-  effectiveFrom?: string;
-  effectiveUntil?: string;
-  createdBy: string;
-  publishedBy?: string;
-  publishedAt?: string;
-  retiredBy?: string;
-  retiredAt?: string;
-}>;
-
-/** POST /api/v1/billing/plans/drafts — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansCreateRequest {}
-
-/** POST /api/v1/billing/plans/drafts — response thành công theo return type thực tế. */
-export interface PlansCreateResponse {
-  code: string;
-  version: number;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  familyLinkLimit: number;
-  benefits: Record<string, unknown>;
-  refundPolicy: Record<string, unknown>;
-  status: "draft" | "published" | "retired";
-  effectiveFrom?: string;
-  effectiveUntil?: string;
-  createdBy: string;
-  publishedBy?: string;
-  publishedAt?: string;
-  retiredBy?: string;
-  retiredAt?: string;
-}
-
-/** POST /api/v1/billing/plans/deploy-defaults — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansDeployDefaultsRequest {}
-
-/** POST /api/v1/billing/plans/deploy-defaults — response thành công theo return type thực tế. */
-export type PlansDeployDefaultsResponse = Array<{
-  code: string;
-  version: number;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  benefits: Record<string, unknown>;
-  refundPolicy: Record<string, unknown>;
-  status: "draft" | "published" | "retired";
-  effectiveFrom?: string;
-  effectiveUntil?: string;
-  createdBy: string;
-  publishedBy?: string;
-  publishedAt?: string;
-  retiredBy?: string;
-  retiredAt?: string;
-}>;
-
-/** POST /api/v1/billing/plans/{id}/publish — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansPublishRequest {
-  params: { id: string };
-}
-
-/** POST /api/v1/billing/plans/{id}/publish — response thành công theo return type thực tế. */
-export interface PlansPublishResponse {
-  code: string;
-  version: number;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  familyLinkLimit: number;
-  benefits: Record<string, unknown>;
-  refundPolicy: Record<string, unknown>;
-  status: "draft" | "published" | "retired";
-  effectiveFrom?: string;
-  effectiveUntil?: string;
-  createdBy: string;
-  publishedBy?: string;
-  publishedAt?: string;
-  retiredBy?: string;
-  retiredAt?: string;
-}
-
-/** POST /api/v1/billing/plans/{id}/retire — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansRetireRequest {
-  params: { id: string };
-}
-
-/** POST /api/v1/billing/plans/{id}/retire — response thành công theo return type thực tế. */
-export interface PlansRetireResponse {
-  code: string;
-  version: number;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  benefits: Record<string, unknown>;
-  refundPolicy: Record<string, unknown>;
-  status: "draft" | "published" | "retired";
-  effectiveFrom?: string;
-  effectiveUntil?: string;
-  createdBy: string;
-  publishedBy?: string;
-  publishedAt?: string;
-  retiredBy?: string;
-  retiredAt?: string;
-}
-
-// ==================== BILLING-PAYMENTS ====================
-
 /** GET /api/v1/billing/payments/orders — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsListRequest {
-  query: {
+  query: BillingOrderFilters & {
     page?: number;
     limit?: number;
     sortOrder?: -1 | 1;
@@ -3167,7 +3014,12 @@ export interface PaymentsCreateResponse {
 }
 
 export type PaymentsCreateConflict =
-  | { statusCode: 409; code: "BILLING_ORDER_ALREADY_OPEN"; details: { orderId: string }; message: string }
+  | {
+      statusCode: 409;
+      code: "BILLING_ORDER_ALREADY_OPEN";
+      details: { orderId: string };
+      message: string;
+    }
   | { statusCode: 409; code: "BILLING_IDEMPOTENCY_CONFLICT"; message: string };
 
 /** POST /api/v1/billing/payments/orders/{id}/cancel — input (Params/Query/Headers/Body theo tên field). */
@@ -3186,65 +3038,29 @@ export interface PaymentsGetRequest {
 /** GET /api/v1/billing/payments/orders/{id} — response thành công theo return type thực tế. */
 export type PaymentsGetResponse = PaymentsListResponse["items"][number];
 
-/** GET /api/v1/billing/payments/orders/{id}/evidence — input (Params/Query/Headers/Body theo tên field). */
-export interface PaymentsGetEvidenceRequest {
-  params: { id: string };
-}
-
-/** GET /api/v1/billing/payments/orders/{id}/evidence — response thành công theo return type thực tế. */
-export interface PaymentsGetEvidenceResponse {
-  order: {
-    id: string;
-    status:
-      | "created"
-      | "pending"
-      | "processing"
-      | "paid"
-      | "expired"
-      | "cancelled"
-      | "failed"
-      | "refund_pending"
-      | "refunded";
-    amount: number;
-    currency: string;
-    paidAt: null | string;
-  };
-  transaction: null | {
-    status: "pending" | "succeeded" | "failed";
-    responseCode: null | string;
-    bankCode: null | string;
-    providerTransactionNo: null | string;
-    ipnReceivedAt: null | string;
-    signatureVerifiedAt: null | string;
-  };
-  outbox: null | {
-    status: "pending" | "processing" | "delivered" | "dead";
-    attemptCount: number;
-    maxAttempts: number;
-    deliveredAt: null | string;
-    hasLastError: boolean;
-  };
-  subscriptionGrant: null | {
-    status: "active" | "expired" | "cancelled";
-    source: "payment" | "free_grant" | "admin_demo";
-    grantMode: string;
-    startedAt: string;
-    expiresAt: string;
-    nextPlanStartsAt: null | string;
-  };
-}
-
-/** GET /api/v1/billing/payments/vnpay/return — input (Params/Query/Headers/Body theo tên field). */
+/** VNPAY Return điều hướng trình duyệt về app. FE đọc lại đơn bằng PaymentsGetRequest. */
 export interface PaymentsReturnFromVnpayRequest {}
 
-/** GET /api/v1/billing/payments/vnpay/return — response thành công theo return type thực tế. */
+/** Dạng JSON của Return. Với Accept: text/html, backend trả HTML điều hướng về app. */
 export interface PaymentsReturnFromVnpayResponse {
-  status: string;
+  status: "payment_verification_pending";
   message: string;
 }
 
-/** GET /api/v1/billing/payments/vnpay/ipn — input (Params/Query/Headers/Body theo tên field). */
-export interface PaymentsIpnRequest {}
+/** VNPAY gọi GET /api/v1/billing/payments/vnpay/ipn trực tiếp. FE không gửi query này. */
+export interface PaymentsIpnRequest {
+  query: {
+    vnp_TmnCode: string;
+    vnp_TxnRef: string;
+    vnp_Amount: string;
+    vnp_ResponseCode: string;
+    vnp_TransactionStatus: string;
+    vnp_SecureHash: string;
+    vnp_TransactionNo?: string;
+    vnp_PayDate?: string;
+    [providerField: string]: string | undefined;
+  };
+}
 
 /** GET /api/v1/billing/payments/vnpay/ipn — response thành công theo return type thực tế. */
 export interface PaymentsIpnResponse {
@@ -3329,7 +3145,7 @@ export interface PatientBillingReadSubscriptionsRequest {
     page?: number;
     limit?: number;
     sortOrder?: -1 | 1;
-    status?: "active" | "expired" | "cancelled";
+    status?: "active" | "expired" | "cancelled" | "refund_paused";
     sortBy?:
       | "startedAt"
       | "currentPeriodStart"
@@ -3350,7 +3166,7 @@ export interface PatientBillingReadSubscriptionsResponse {
       effectiveAt: string;
     };
     subscriptionId: string;
-    status: unknown;
+    status: "active" | "expired" | "cancelled" | "refund_paused";
     plan: { id: string; code: string; version: number; name: string };
     cycle: { number: number; startedAt: string; endsAt: string };
     entitlement: {
@@ -3379,7 +3195,7 @@ export interface PatientBillingReadSubscriptionsResponse {
       effectiveAt: string;
     };
     subscriptionId: string;
-    status: unknown;
+    status: "active" | "expired" | "cancelled" | "refund_paused";
     plan: { id: string; code: string; version: number; name: string };
     cycle: { number: number; startedAt: string; endsAt: string };
     entitlement: {
@@ -7031,3 +6847,100 @@ export interface RtcCallInvitation extends Omit<RtcCallInvitationChanged, 'callI
   expiresAt: Da2IsoDateTime;
   updatedAt: Da2IsoDateTime;
 }
+
+export interface BillingOrderFilters {
+  orderCode?: string;
+  from?: string;
+  to?: string;
+}
+
+/** Tình trạng xử lý khoản thu và quyền lợi, dùng chung cho Admin list/detail. */
+export type BillingReconciliationStatus =
+  | "verified"
+  | "unconfirmed"
+  | "review_required"
+  | "grant_missing";
+export type AdminBillingOrderFilters = PaymentsListRequest["query"] & {
+  userId?: string;
+  reconciliationStatus?: BillingReconciliationStatus;
+};
+export interface AdminPaymentCapture {
+  id: string;
+  amount: number;
+  providerTransactionNo: string | null;
+  providerPaidAt: string | null;
+}
+export interface AdminPaymentHistoryFilters {
+  page?: number;
+  limit?: number;
+  paidFrom?: string;
+  paidTo?: string;
+  orderCode?: string;
+  providerTransactionNo?: string;
+  bankCode?: string;
+}
+export interface AdminPaymentHistoryItem extends AdminPaymentCapture {
+  orderId: string;
+  orderCode: string | null;
+  plan: PaymentsGetResponse["plan"] | null;
+  bankCode: string | null;
+  currency: "VND";
+  type: "payment";
+}
+export interface AdminPaymentHistoryPage {
+  items: AdminPaymentHistoryItem[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  totalAmount: number;
+  currency: "VND";
+}
+export type AdminBillingOrderPage = Omit<PaymentsListResponse, "items"> & {
+  items: AdminBillingOrderListItem[];
+};
+export type AdminBillingOrderHeader = PaymentsGetResponse & {
+  userId: string;
+  reconciliationStatus: BillingReconciliationStatus;
+  /** Thời điểm bắt đầu gói đã xếp lịch cho đơn này, dạng ISO 8601. */
+  nextPlanStartsAt?: string;
+};
+export type AdminBillingOrderListItem = AdminBillingOrderHeader & {
+  latestPayment?: AdminPaymentCapture;
+};
+export interface AdminBillingOrderDetail {
+  order: AdminBillingOrderHeader;
+}
+export interface BillingPlanDraft {
+  code: string;
+  name: string;
+  description?: string;
+  price: number;
+  currency?: "VND";
+  durationDays: number;
+  aiRequestLimit: number;
+  aiTokenLimit: number;
+  aiQuotaPeriod: "day" | "subscription_cycle";
+  consultationLimitPerCycle: number;
+  activeCareProgramLimit: number;
+  familyLinkLimit: number;
+  benefits: Record<string, unknown>;
+}
+export type AdminPlan = Omit<BillingPlanDraft, "currency"> & {
+  currency: string;
+  id: string;
+  version: number;
+  status: "draft" | "published" | "retired";
+  effectiveFrom?: string;
+  effectiveUntil?: string;
+};
+export interface AdminPlanFilters {
+  page?: number;
+  limit?: number;
+  code?: string;
+  status?: AdminPlan["status"];
+}
+export type AdminPlanPage = Omit<PaymentsListResponse, "items"> & {
+  items: AdminPlan[];
+};
+export type UpdateBillingPlanDraft = Partial<Omit<BillingPlanDraft, "code">>;

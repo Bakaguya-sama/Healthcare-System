@@ -1,3 +1,4 @@
+import { applyBillingPlanValidator } from '../src/database/migrations/202612141000-retire-billing-refund-runtime';
 import { SubscriptionPaymentGrantService } from '../src/modules/billing/application/services/subscription-payment-grant.service';
 import { PaymentOrder, PaymentOrderSchema } from '../src/modules/billing/domain/entities/payment.entity';
 import { ObjectId } from 'mongodb';
@@ -37,6 +38,7 @@ describe('CC-012 billing-backed care program access', () => {
       serverSelectionTimeoutMS: 5_000,
     }).asPromise();
     await applyCc012BillingAccess(connection.db!);
+    await applyBillingPlanValidator(connection.db!);
     const plans = connection.model(Plan.name, PlanSchema);
     const subscriptions = connection.model(
       Subscription.name,
@@ -185,7 +187,6 @@ function planFixture() {
     consultationLimitPerCycle: 1,
     activeCareProgramLimit: 1,
     benefits: {},
-    refundPolicy: {},
     status: PlanStatus.PUBLISHED,
     createdBy,
     publishedBy: createdBy,

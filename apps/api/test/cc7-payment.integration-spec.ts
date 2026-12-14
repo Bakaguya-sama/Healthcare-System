@@ -1,3 +1,13 @@
+import { AdminPaymentHistoryController } from '../src/modules/billing/presentation/controllers/admin-payment-history.controller';
+import { AdminPaymentHistoryService } from '../src/modules/billing/application/services/admin-payment-history.service';
+import { PAYMENT_RECEIPT_MIGRATION } from '../src/database/migrations/202612141100-payment-receipts';
+import { RETIRE_BILLING_REFUND_MIGRATION } from '../src/database/migrations/202612141000-retire-billing-refund-runtime';
+import { BILLING_REFUND_MIGRATION } from '../src/database/migrations/202612121000-billing-admin-refunds';
+import { BillingCommands } from '../src/modules/billing/infrastructure/mongoose/billing-commands';
+import { AdminBillingOrdersController } from '../src/modules/billing/presentation/controllers/admin-billing-orders.controller';
+import { PlansController } from '../src/modules/billing/presentation/controllers/plans.controller';
+import { PlanAdministrationService } from '../src/modules/billing/application/services/plan-administration.service';
+import { AuditLog, AuditLogSchema } from '../src/modules/platform-audit/public-api';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -13,7 +23,7 @@ import { RolesGuard } from '../src/core/guards/roles.guard';
 import { PAYMENT_OPEN_ORDER_MIGRATION } from '../src/database/migrations/202612111000-payment-open-order';
 import { FreeSubscriptionGrantService } from '../src/modules/billing/application/services/free-subscription-grant.service';
 import { PatientPaymentOrderReadService } from '../src/modules/billing/application/services/patient-payment-order-read.service';
-import { PaymentEvidenceService } from '../src/modules/billing/application/services/payment-evidence.service';
+import { AdminPaymentOrderReadService } from '../src/modules/billing/application/services/admin-payment-order-read.service';
 import { PaymentsController } from '../src/modules/billing/presentation/controllers/payments.controller';
 import { ObjectId } from 'mongodb';
 import { Connection, createConnection, Model, Types } from 'mongoose';
@@ -36,6 +46,7 @@ describe('CC-7 payment state machine and grant recovery', () => {
   const patientId = new Types.ObjectId();
   const otherId = new Types.ObjectId();
   const adminId = new Types.ObjectId();
+  const managerId = new Types.ObjectId();
   const secret = 'synthetic-billing-http-test-signing-key';
   const jwt = new JwtService({ secret });
   let app: INestApplication;
@@ -57,6 +68,9 @@ describe('CC-7 payment state machine and grant recovery', () => {
     await applyCc012BillingAccess(connection.db!);
     await applyCc7PaymentOrders(connection.db!);
     await PAYMENT_OPEN_ORDER_MIGRATION.up(connection.db!);
+    await BILLING_REFUND_MIGRATION.up(connection.db!);
+    await RETIRE_BILLING_REFUND_MIGRATION.up(connection.db!);
+    await PAYMENT_RECEIPT_MIGRATION.up(connection.db!);
     plans = connection.model<PlanDocument>(Plan.name, PlanSchema);
     orders = connection.model<PaymentOrderDocument>(PaymentOrder.name, PaymentOrderSchema);
     const transactions = connection.model<PaymentTransactionDocument>(PaymentTransaction.name, PaymentTransactionSchema);
@@ -72,9 +86,12 @@ describe('CC-7 payment state machine and grant recovery', () => {
         providerTransactionNo: query.providerTransactionNo,
         responseCode: query.success,
         bankCode: 'NCB',
+        providerPaidAt: query.providerPaidAt ? new Date(query.providerPaidAt) : undefined,
         sanitizedPayload: { callback: 'redacted' },
       })),
     };
+    const audits = connection.model(AuditLog.name, AuditLogSchema) as never;
+    const commands = new BillingCommands(connection, audits);
     payments = new PaymentOrderService(
       plans as never,
       orders as never,
@@ -85,13 +102,14 @@ describe('CC-7 payment state machine and grant recovery', () => {
       provider,
       { toDataUrl: jest.fn(async () => 'data:image/png;base64,test') } as never,
       subscriptions as never,
+      commands,
     );
     grants = new SubscriptionPaymentGrantService(orders as never, subscriptions as never, connection);
     const createdBy = new Types.ObjectId();
     const plan = await plans.create({
       code: 'PLUS', version: 1, name: 'Plus', price: 99_000, currency: 'VND', durationDays: 30,
       aiRequestLimit: 40, aiTokenLimit: 120_000, aiQuotaPeriod: 'day', consultationLimitPerCycle: 3,
-      activeCareProgramLimit: 2, benefits: {}, refundPolicy: {}, status: PlanStatus.PUBLISHED,
+      activeCareProgramLimit: 2, benefits: {}, status: PlanStatus.PUBLISHED,
       createdBy, publishedBy: createdBy, publishedAt: new Date(),
     });
     planId = plan._id;
@@ -103,18 +121,21 @@ describe('CC-7 payment state machine and grant recovery', () => {
     await connection.collection('users').insertMany([
       { _id: patientId, role: UserRole.PATIENT, accountStatus: AccountStatus.ACTIVE },
       { _id: otherId, role: UserRole.PATIENT, accountStatus: AccountStatus.ACTIVE },
-      { _id: adminId, role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE },
+      { _id: adminId, role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, adminProfile: { adminRole: 'super_admin' } },
+      { _id: managerId, role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, adminProfile: { adminRole: 'ai_manager' } },
     ]);
     const module = await Test.createTestingModule({
       imports: [PassportModule.register({ defaultStrategy: 'jwt' })],
-      controllers: [PaymentsController],
+      controllers: [PaymentsController, AdminBillingOrdersController, AdminPaymentHistoryController, PlansController],
       providers: [
         RolesGuard,
         JwtStrategy,
         { provide: ConfigService, useValue: { getOrThrow: () => secret } },
         { provide: getModelToken(User.name), useValue: connection.model(User.name, UserSchema) },
         { provide: PaymentOrderService, useValue: payments },
-        { provide: PaymentEvidenceService, useValue: {} },
+        { provide: AdminPaymentHistoryService, useValue: new AdminPaymentHistoryService(orders, transactions) },
+        { provide: AdminPaymentOrderReadService, useValue: new AdminPaymentOrderReadService(orders) },
+        { provide: PlanAdministrationService, useValue: new PlanAdministrationService(plans, audits, commands) },
         { provide: PatientPaymentOrderReadService, useValue: new PatientPaymentOrderReadService(orders) },
       ],
     }).compile();
@@ -163,10 +184,24 @@ describe('CC-7 payment state machine and grant recovery', () => {
       currentPeriodStart: new Date(), currentPeriodEnd, startedAt: new Date(), expiresAt: currentPeriodEnd,
     });
     const renewal = await createOrder(patientId, PaymentOrderStatus.PAID, 'renewal');
+    await saveReceipt(renewal);
     await expect(grants.reconcilePaidOrder(String(renewal._id))).resolves.toEqual({ repaired: true });
     const active = await subscriptions.findOne({ userId: patientId, status: SubscriptionStatus.ACTIVE }).lean();
     expect(active).toMatchObject({ nextPlanOrderId: renewal._id, nextPlanStartsAt: currentPeriodEnd });
     expect(active?.currentPeriodEnd).toEqual(currentPeriodEnd);
+    const admin = token(adminId, UserRole.ADMIN);
+    await request(app.getHttpServer()).get(adminOrdersPath)
+      .auth(admin, { type: 'bearer' }).query({ orderCode: renewal.orderCode, reconciliationStatus: 'verified' }).expect(200)
+      .expect(({ body }) => expect(body.items).toEqual([expect.objectContaining({
+        nextPlanStartsAt: currentPeriodEnd.toISOString(),
+        reconciliationStatus: 'verified',
+      })]));
+    await request(app.getHttpServer()).get(adminOrdersPath + '/' + renewal._id.toHexString())
+      .auth(admin, { type: 'bearer' }).expect(200)
+      .expect(({ body }) => expect(body.order).toMatchObject({
+        nextPlanStartsAt: currentPeriodEnd.toISOString(),
+        reconciliationStatus: 'verified',
+      }));
   });
 
   const confirm = { RspCode: '00', Message: 'Confirm Success' };
@@ -298,6 +333,7 @@ describe('CC-7 payment state machine and grant recovery', () => {
 
   async function queuedRenewal(patientId: Types.ObjectId, startsAt: Date) {
     const order = await createOrder(patientId, PaymentOrderStatus.PAID, 'due-renewal');
+    await saveReceipt(order);
     const previous = await subscriptions.create({
       userId: patientId, planId, sourceOrderId: new Types.ObjectId(), status: SubscriptionStatus.ACTIVE,
       source: SubscriptionSource.PAYMENT, planSnapshot: planSnapshot(), cycleNumber: 1,
@@ -332,6 +368,7 @@ describe('CC-7 payment state machine and grant recovery', () => {
   it('returns the same immediate grant when both workers receive the same paid order', async () => {
     const patientId = new Types.ObjectId();
     const order = await createOrder(patientId, PaymentOrderStatus.PAID, 'immediate-race');
+    await saveReceipt(order);
     const results = await Promise.all([
       grants.grantForPaidOrder(String(order._id)),
       grants.grantForPaidOrder(String(order._id)),
@@ -361,6 +398,7 @@ describe('CC-7 payment state machine and grant recovery', () => {
     const invalid = await queuedRenewal(new Types.ObjectId(), new Date(Date.now() - 1000));
     await subscriptions.updateOne({ _id: invalid.previous._id }, { $unset: { nextPlanStartsAt: 1 } });
     const recoverable = await createOrder(new Types.ObjectId(), PaymentOrderStatus.PAID, 'later-candidate');
+    await saveReceipt(recoverable);
     const result = await grants.reconcilePaidWithoutGrant(1);
     expect(result).toMatchObject({ repaired: expect.any(Number), deferred: 1, failed: 1 });
     expect(result.repaired).toBeGreaterThanOrEqual(1);
@@ -369,6 +407,181 @@ describe('CC-7 payment state machine and grant recovery', () => {
     expect(await subscriptions.exists({ nextPlanOrderId: queued._id })).toBeTruthy();
     expect(await subscriptions.exists({ nextPlanOrderId: invalid.order._id })).toBeTruthy();
   });
+
+  const ordersPath = '/api/v1/billing/payments/orders';
+  const adminOrdersPath = '/api/v1/admin/billing/orders';
+  const token = (user: Types.ObjectId, role: UserRole) => jwt.sign({ sub: String(user), role });
+
+  it('protects new Admin routes, retires old routes, shares list filters and paginates plans', async () => {
+    const patient = token(patientId, UserRole.PATIENT);
+    const admin = token(adminId, UserRole.ADMIN);
+    await request(app.getHttpServer()).get(adminOrdersPath).auth(token(managerId, UserRole.ADMIN), { type: 'bearer' }).expect(403);
+    await request(app.getHttpServer()).get('/api/v1/billing/plans').auth(admin, { type: 'bearer' }).expect(404);
+    await request(app.getHttpServer()).get(`${ordersPath}/${planId}/evidence`).auth(admin, { type: 'bearer' }).expect(404);
+    await request(app.getHttpServer()).get('/api/v1/admin/billing/plans').query({ limit: 1 }).auth(admin, { type: 'bearer' }).expect(200)
+      .expect(({ body }) => {
+        expect(body.items).toHaveLength(1);
+        expect(body.total).toBe(2);
+      });
+    await request(app.getHttpServer()).patch(`/api/v1/admin/billing/plans/${planId}`).auth(admin, { type: 'bearer' })
+      .set('Idempotency-Key', 'patch-published').send({ name: 'Published is immutable' }).expect(409);
+    await request(app.getHttpServer()).get(ordersPath).auth(patient, { type: 'bearer' }).query({ userId: String(otherId) }).expect(400);
+    const foreign = await createOrder(otherId, PaymentOrderStatus.EXPIRED, 'admin-only');
+    await request(app.getHttpServer()).get(ordersPath).auth(patient, { type: 'bearer' }).query({ orderCode: foreign.orderCode }).expect(200)
+      .expect(({ body }) => expect(body.total).toBe(0));
+    await request(app.getHttpServer()).get(adminOrdersPath).auth(admin, { type: 'bearer' }).query({ orderCode: foreign.orderCode }).expect(200)
+      .expect(({ body }) => expect(body.items[0].reconciliationStatus).toBe('unconfirmed'));
+  });
+
+  it('removes the Admin reconcile route and leaves Return read-only', async () => {
+    const order = await createOrder(new Types.ObjectId(), PaymentOrderStatus.EXPIRED, 'no-reconcile');
+    const admin = token(adminId, UserRole.ADMIN);
+    await request(app.getHttpServer()).post(`${adminOrdersPath}/${order._id}/reconcile`)
+      .auth(admin, { type: 'bearer' }).set('Idempotency-Key', 'retired-action').expect(404);
+    await request(app.getHttpServer()).get('/api/v1/billing/payments/vnpay/return')
+      .query(callback(order, '00')).expect(200);
+    expect(await orders.findById(order._id)).toMatchObject({ status: 'expired' });
+    expect(await connection.db!.collection('paymenttransactions').countDocuments({ orderId: order._id })).toBe(0);
+  });
+
+  it('recovers historical QueryDr receipts and refuses paid orders without matching evidence', async () => {
+    const order = await createOrder(new Types.ObjectId(), PaymentOrderStatus.PAID, 'historical-querydr');
+    const missing = await createOrder(new Types.ObjectId(), PaymentOrderStatus.PAID, 'no-evidence');
+    const mismatched = await createOrder(new Types.ObjectId(), PaymentOrderStatus.PAID, 'wrong-amount');
+    await saveReceipt(order, 'querydr');
+    await saveReceipt(mismatched, 'ipn', mismatched.amount - 1);
+    for (const candidate of [missing, mismatched]) {
+      await expect(grants.reconcilePaidOrder(String(candidate._id))).rejects.toMatchObject({
+        response: { code: 'BILLING_PAYMENT_EVIDENCE_MISSING' },
+      });
+      expect(await subscriptions.countDocuments({ sourceOrderId: candidate._id })).toBe(0);
+    }
+    await Promise.all([
+      grants.reconcilePaidOrder(String(order._id)),
+      grants.reconcilePaidWithoutGrant(1),
+    ]);
+    expect(await subscriptions.countDocuments({ sourceOrderId: order._id })).toBe(1);
+    await request(app.getHttpServer()).get('/api/v1/admin/billing/transactions')
+      .auth(token(adminId, UserRole.ADMIN), { type: 'bearer' }).query({ orderCode: order.orderCode }).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ total: 1, totalAmount: order.amount }));
+  });
+
+  it('returns the same paid order after a retired refund action is requested', async () => {
+    const order = await createOrder(patientId, PaymentOrderStatus.PAID, 'paid-no-refund');
+    const patient = token(patientId, UserRole.PATIENT);
+    const admin = token(adminId, UserRole.ADMIN);
+    const id = String(order._id);
+    await request(app.getHttpServer()).post(`${ordersPath}/${id}/refunds`)
+      .auth(patient, { type: 'bearer' }).expect(404);
+    await request(app.getHttpServer()).post(`${adminOrdersPath}/${id}/refund/approve`)
+      .auth(admin, { type: 'bearer' }).expect(404);
+    await request(app.getHttpServer()).get(`${adminOrdersPath}/${id}`)
+      .auth(admin, { type: 'bearer' }).expect(200)
+      .expect(({ body }) => {
+        expect(Object.keys(body)).toEqual(['order']);
+        expect(body.order).toMatchObject({ id, status: 'paid' });
+      });
+  });
+  it('keeps receipt history independent of order status and totals across all pages', async () => {
+    const admin = token(adminId, UserRole.ADMIN);
+    const path = '/api/v1/admin/billing/transactions';
+    const day = '2026-12-14';
+    const providerPaidAt = `${day}T16:59:59.000Z`;
+    const paidFrom = `${day}T00:00:00+07:00`;
+    const paidTo = '2026-12-15T00:00:00+07:00';
+    const first = await createOrder(new Types.ObjectId(), PaymentOrderStatus.CREATED, 'receipt-1');
+    const other = await createOrder(new Types.ObjectId(), PaymentOrderStatus.CREATED, 'receipt-2');
+    const late = await createOrder(new Types.ObjectId(), PaymentOrderStatus.CREATED, 'receipt-3');
+    const history = await createOrder(new Types.ObjectId(), PaymentOrderStatus.CREATED, 'receipt-no-date');
+    for (const [index, order] of [first, other, late, history].entries()) {
+      await expect(payments.handleIpn({
+        ...callback(order, '00'),
+        providerTransactionNo: String(7010 + index),
+        providerPaidAt: index < 2 ? providerPaidAt : index === 2 ? '2026-12-14T17:00:00.000Z' : undefined,
+      })).resolves.toMatchObject({ RspCode: '00' });
+    }
+    await orders.updateOne({ _id: first._id }, { $set: { status: PaymentOrderStatus.REFUNDED } });
+    const page = (n: number) => request(app.getHttpServer()).get(path)
+      .auth(admin, { type: 'bearer' }).query({ paidFrom, paidTo, bankCode: 'NCB', limit: 1, page: n }).expect(200);
+    const [one, two, empty] = await Promise.all([page(1), page(2), page(3)]);
+    for (const reply of [one, two, empty])
+      expect(reply.body).toMatchObject({ total: 2, totalAmount: 198_000, currency: 'VND', totalPages: 2 });
+    expect([one.body.items[0].orderId, two.body.items[0].orderId].sort())
+      .toEqual([String(first._id), String(other._id)].sort());
+    expect(empty.body.items).toEqual([]);
+    expect(one.body.items[0]).toMatchObject({ type: 'payment', providerPaidAt, amount: 99_000, plan: { code: 'PLUS' } });
+    expect(one.body.items[0]).not.toHaveProperty('gatewayPayload');
+    await request(app.getHttpServer()).get(path).auth(admin, { type: 'bearer' })
+      .query({ orderCode: history.orderCode, providerTransactionNo: '7013' }).expect(200)
+      .expect(({ body }) => expect(body.items).toEqual([expect.objectContaining({ providerPaidAt: null, providerTransactionNo: '7013' })]));
+    await request(app.getHttpServer()).get(path).auth(admin, { type: 'bearer' })
+      .query({ paidFrom: paidTo, paidTo: paidFrom }).expect(400);
+    await request(app.getHttpServer()).get(path).auth(admin, { type: 'bearer' })
+      .query({ "status": 'failed' }).expect(400);
+    await request(app.getHttpServer()).get(path).auth(token(patientId, UserRole.PATIENT), { type: 'bearer' }).expect(403);
+    await request(app.getHttpServer()).get(path).auth(token(managerId, UserRole.ADMIN), { type: 'bearer' }).expect(403);
+    await request(app.getHttpServer()).get(adminOrdersPath).auth(admin, { type: 'bearer' })
+      .query({ orderCode: first.orderCode }).expect(200)
+      .expect(({ body }) => expect(body.items[0].latestPayment).toMatchObject({ providerTransactionNo: '7010', providerPaidAt, amount: 99_000 }));
+  });
+
+  it('deduplicates review of a second capture and preserves one receipt and one grant', async () => {
+    const order = await createOrder(new Types.ObjectId(), PaymentOrderStatus.CREATED, 'second-capture');
+    const first = { ...callback(order, '00'), providerTransactionNo: '8111' };
+    const additional = { ...first, providerTransactionNo: '8112' };
+    await payments.handleIpn(first);
+    const paidAt = (await orders.findById(order._id))?.paidAt;
+    const replies = await Promise.all([payments.handleIpn(additional), payments.handleIpn(additional)]);
+    expect(replies).toEqual(Array(2).fill(expect.objectContaining({ RspCode: '99' })));
+    await expect(payments.handleIpn(additional)).resolves.toMatchObject({ RspCode: '99' });
+
+    const foreign = await createOrder(new Types.ObjectId(), PaymentOrderStatus.CREATED, 'conflicting-capture');
+    await expect(payments.handleIpn({ ...callback(foreign, '00'), providerTransactionNo: '8111' })).resolves.toMatchObject({ RspCode: '99' });
+    expect(await orders.findById(foreign._id)).toMatchObject({ reconciliationStatus: 'review_required', status: 'created' });
+    expect(await connection.db!.collection('paymenttransactions').countDocuments({ orderId: foreign._id })).toBe(0);
+    expect(await orders.findById(order._id)).toMatchObject({ paidAt, status: 'paid', reconciliationStatus: 'review_required' });
+    expect(await connection.db!.collection('paymenttransactions').countDocuments({ orderId: order._id })).toBe(1);
+    const review = await connection.db!.collection('auditlogs').find({
+      entityId: order._id, action: 'payment_ipn_review_required',
+    }).toArray();
+    expect(review).toHaveLength(1);
+    expect(review[0].metadata).toEqual({ providerTransactionNo: '8112', amount: order.amount, receivedAt: expect.any(Date) });
+    const admin = token(adminId, UserRole.ADMIN);
+    await request(app.getHttpServer()).get('/api/v1/admin/billing/transactions')
+      .auth(admin, { type: 'bearer' }).query({ orderCode: order.orderCode }).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ total: 1, totalAmount: order.amount }));
+    await request(app.getHttpServer()).get(adminOrdersPath).auth(admin, { type: 'bearer' })
+      .query({ orderCode: order.orderCode, reconciliationStatus: 'review_required' }).expect(200)
+      .expect(({ body }) => expect(body.total).toBe(1));
+    expect(await connection.db!.collection('outboxevents').countDocuments({ aggregateId: order._id, eventType: 'subscription.grant.requested' })).toBe(1);
+    await grants.grantForPaidOrder(String(order._id));
+    await grants.grantForPaidOrder(String(order._id));
+    expect(await subscriptions.countDocuments({ sourceOrderId: order._id })).toBe(1);
+  });
+
+  it('keeps an unidentified historical receipt in review when a new provider number arrives', async () => {
+    const order = await createOrder(new Types.ObjectId(), PaymentOrderStatus.PAID, 'legacy-capture');
+    const captured = connection.db!.collection('paymenttransactions');
+    const at = new Date();
+    await captured.insertOne({
+      orderId: order._id, provider: 'vnpay', transactionRef: order.orderCode,
+      type: 'payment', status: 'succeeded', amount: order.amount, createdAt: at, updatedAt: at,
+    });
+    await expect(payments.handleIpn({ ...callback(order, '00'), providerTransactionNo: '9111' }))
+      .resolves.toMatchObject({ RspCode: '99' });
+    expect(await orders.findById(order._id)).toMatchObject({ status: 'paid', reconciliationStatus: 'review_required' });
+    expect(await captured.countDocuments({ orderId: order._id })).toBe(1);
+    expect(await captured.findOne({ orderId: order._id })).not.toHaveProperty('providerTransactionNo');
+  });
+
+  async function saveReceipt(order: PaymentOrderDocument, source = 'ipn', amount = order.amount) {
+    const now = new Date();
+    await connection.db!.collection('paymenttransactions').insertOne({
+      orderId: order._id, provider: 'vnpay', transactionRef: order.orderCode,
+      type: 'payment', status: 'succeeded', amount, verificationSource: source,
+      createdAt: now, updatedAt: now, signatureVerifiedAt: now,
+    });
+  }
 
   async function createOrder(userId: Types.ObjectId, status: PaymentOrderStatus, suffix: string) {
     return orders.create({

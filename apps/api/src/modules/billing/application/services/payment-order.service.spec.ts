@@ -5,14 +5,14 @@ describe('PaymentOrderService IPN guards', () => {
   const makeService = (notification: object, order?: object) => {
     const orders = { findOne: jest.fn(() => ({ session: jest.fn().mockResolvedValue(order) })) };
     const connection = { transaction: async (callback: (session: unknown) => unknown) => callback({}) };
-    return new PaymentOrderService({} as never, orders as never, {} as never, connection as never, {} as never, { get: jest.fn() } as never, { verifyNotification: jest.fn().mockResolvedValue(notification) } as never, { toDataUrl: jest.fn() } as never);
+    return new PaymentOrderService({} as never, orders as never, {} as never, connection as never, {} as never, { get: jest.fn() } as never, { verifyNotification: jest.fn().mockResolvedValue(notification) } as never, { toDataUrl: jest.fn() } as never, undefined, {} as never);
   };
   it('rejects an invalid signature before loading or mutating an order', async () => {
     const service = makeService({ verified: false, successful: true });
     await expect(service.handleIpn({ vnp_TxnRef: 'PAY1' })).resolves.toEqual({ RspCode: '97', Message: 'Invalid signature' });
   });
   it('rejects a malformed callback when the provider verifier throws', async () => {
-    const service = new PaymentOrderService({} as never, {} as never, {} as never, {} as never, {} as never, {} as never, { verifyNotification: jest.fn().mockRejectedValue(new Error('missing hash')) } as never, { toDataUrl: jest.fn() } as never);
+    const service = new PaymentOrderService({} as never, {} as never, {} as never, {} as never, {} as never, {} as never, { verifyNotification: jest.fn().mockRejectedValue(new Error('missing hash')) } as never, { toDataUrl: jest.fn() } as never, undefined, {} as never);
     await expect(service.handleIpn({})).resolves.toEqual({ RspCode: '97', Message: 'Invalid signature' });
   });
   it('rejects a validly signed callback whose VNPAY amount differs from the server order', async () => {
@@ -29,23 +29,24 @@ describe('PaymentOrderService IPN guards', () => {
     };
     const outbox = { enqueue: jest.fn().mockResolvedValue({}) };
     const connection = { transaction: async (callback: (session: unknown) => unknown) => callback({}) };
-    const service = new PaymentOrderService({} as never, orders as never, transactions as never, connection as never, outbox as never, {} as never, { verifyNotification: jest.fn().mockResolvedValue({ verified: true, successful: true, orderCode: 'PAY1', amount: 1_000_000, providerTransactionNo: 'late-1', sanitizedPayload: {} }) } as never, { toDataUrl: jest.fn() } as never);
+    const service = new PaymentOrderService({} as never, orders as never, transactions as never, connection as never, outbox as never, {} as never, { verifyNotification: jest.fn().mockResolvedValue({ verified: true, successful: true, orderCode: 'PAY1', amount: 1_000_000, providerTransactionNo: 'late-1', sanitizedPayload: {} }) } as never, { toDataUrl: jest.fn() } as never, undefined, {} as never);
 
     await expect(service.handleIpn({})).resolves.toEqual({ RspCode: '00', Message: 'Confirm Success' });
-    expect(orders.updateOne).toHaveBeenCalledWith(expect.objectContaining({ status: { $in: expect.arrayContaining([PaymentOrderStatus.CANCELLED]) } }), expect.anything(), expect.anything());
+    expect(orders.updateOne).toHaveBeenCalledWith(expect.objectContaining({ status: PaymentOrderStatus.CANCELLED }), expect.anything(), expect.anything());
     expect(outbox.enqueue).toHaveBeenCalledTimes(1);
   });
 
   it('does not enqueue another grant event when a duplicate valid IPN sees an already-paid order', async () => {
     const order = { _id: 'order', amount: 10_000, status: PaymentOrderStatus.PAID };
-    const transactions = { findOne: jest.fn(() => ({ session: jest.fn().mockResolvedValue(null) })), create: jest.fn().mockResolvedValue([]) };
+    const evidence = { orderId: order._id, amount: order.amount, status: 'succeeded', ipnReceivedAt: new Date(), providerTransactionNo: 'duplicate-1' };
+    const transactions = { findOne: jest.fn(() => ({ session: jest.fn().mockResolvedValue(evidence) })), create: jest.fn().mockResolvedValue([]) };
     const orders = {
       findOne: jest.fn(() => ({ session: jest.fn().mockResolvedValue(order) })),
       updateOne: jest.fn(() => ({ exec: jest.fn().mockResolvedValue({ modifiedCount: 0 }) })),
     };
     const outbox = { enqueue: jest.fn() };
     const connection = { transaction: async (callback: (session: unknown) => unknown) => callback({}) };
-    const service = new PaymentOrderService({} as never, orders as never, transactions as never, connection as never, outbox as never, {} as never, { verifyNotification: jest.fn().mockResolvedValue({ verified: true, successful: true, orderCode: 'PAY1', amount: 1_000_000, providerTransactionNo: 'duplicate-1', sanitizedPayload: {} }) } as never, { toDataUrl: jest.fn() } as never);
+    const service = new PaymentOrderService({} as never, orders as never, transactions as never, connection as never, outbox as never, {} as never, { verifyNotification: jest.fn().mockResolvedValue({ verified: true, successful: true, orderCode: 'PAY1', amount: 1_000_000, providerTransactionNo: 'duplicate-1', sanitizedPayload: {} }) } as never, { toDataUrl: jest.fn() } as never, undefined, {} as never);
 
     await expect(service.handleIpn({})).resolves.toEqual({ RspCode: '00', Message: 'Confirm Success' });
     expect(outbox.enqueue).not.toHaveBeenCalled();
@@ -82,6 +83,8 @@ describe('PaymentOrderService payment URL delivery', () => {
       {} as never,
       provider as never,
       paymentQr as never,
+      undefined,
+      {} as never,
     );
 
     const result = await (service as never as {

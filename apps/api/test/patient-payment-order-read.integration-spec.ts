@@ -91,7 +91,6 @@ describe('BILL-04 Patient PaymentOrder read', () => {
     const page = await reads.list(patientId.toHexString(), {
       page: 1,
       limit: 20,
-      sortBy: 'createdAt',
       sortOrder: -1,
       status: PaymentOrderStatus.PAID,
     });
@@ -130,13 +129,11 @@ describe('BILL-04 Patient PaymentOrder read', () => {
     const pageOne = await reads.list(patientId.toHexString(), {
       page: 1,
       limit: 1,
-      sortBy: 'createdAt',
       sortOrder: -1,
     });
     const pageTwo = await reads.list(patientId.toHexString(), {
       page: 2,
       limit: 1,
-      sortBy: 'createdAt',
       sortOrder: -1,
     });
 
@@ -152,7 +149,6 @@ describe('BILL-04 Patient PaymentOrder read', () => {
       reads.list(new Types.ObjectId().toHexString(), {
         page: 1,
         limit: 20,
-        sortBy: 'createdAt',
         sortOrder: -1,
       }),
     ).resolves.toEqual({

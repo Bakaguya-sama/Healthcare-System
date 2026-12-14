@@ -36,7 +36,7 @@ import { JwtAuthGuard } from '../../../../core/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../../core/guards/roles.guard';
 import { UserRole } from '../../../../core/domain/user.enums';
 import { PaymentOrderService } from '../../application/services/payment-order.service';
-import { PaymentEvidenceService } from '../../application/services/payment-evidence.service';
+import { projectPaymentOrder } from '../../application/services/payment-order-view';
 import { PatientPaymentOrderReadService } from '../../application/services/patient-payment-order-read.service';
 import { CreatePaymentOrderDto } from '../dto/payment.dto';
 import {
@@ -51,7 +51,6 @@ import {
 export class PaymentsController {
   constructor(
     private readonly payments: PaymentOrderService,
-    private readonly evidence: PaymentEvidenceService,
     private readonly patientReads: PatientPaymentOrderReadService,
     @Optional() private readonly config?: ConfigService,
   ) {}
@@ -79,7 +78,7 @@ export class PaymentsController {
       key,
       ip,
     );
-    return { order: this.patientReads.project(order), ...checkout };
+    return { order: projectPaymentOrder(order), ...checkout };
   }
 
   @Get('orders')
@@ -112,7 +111,7 @@ export class PaymentsController {
   @Roles(UserRole.PATIENT)
   async cancel(@CurrentUser('sub') userId: string, @Param('id') id: string) {
     const order = await this.payments.cancel(userId, id);
-    return this.patientReads.project(order);
+    return projectPaymentOrder(order);
   }
 
   @Get('orders/:id')
@@ -150,14 +149,6 @@ export class PaymentsController {
   @Roles(UserRole.PATIENT)
   get(@CurrentUser('sub') userId: string, @Param('id') id: string) {
     return this.patientReads.get(userId, id);
-  }
-
-  @Get('orders/:id/evidence')
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  getEvidence(@Param('id') id: string) {
-    return this.evidence.get(id);
   }
 
   // Browser return is display-only. IPN remains the sole payment authority.

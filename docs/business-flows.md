@@ -238,11 +238,18 @@ order; feature flag tắt chỉ chặn order mới.
 query; QR/signed URL không persist; slice này không thu tiền từng Consultation
 và không bao gồm refund.
 
+### Admin tra cứu khoản thu và phục hồi quyền lợi
+
+1. IPN hợp lệ xác nhận khoản thu. Backend ghi giao dịch, chuyển đơn sang paid và enqueue cấp gói cùng transaction. Return đưa Patient về ứng dụng để đọc lại đơn. IPN hợp lệ đến muộn vẫn được xử lý.
+2. Admin tra cứu đơn và lịch sử thu tiền. Nếu khách báo bị trừ tiền mà chưa có bằng chứng thu, kiểm tra Merchant Portal và tình trạng callback. Khoản thu đã xác nhận vẫn hiển thị khi đơn đổi trạng thái.
+3. Với mã giao dịch VNPAY thứ hai trên cùng đơn, giữ khoản thu gốc và ghi một dấu vết review theo cặp đơn và mã. Khoản chờ review nằm ngoài lịch sử thu và không phát sinh grant.
+4. Nếu đơn đã thu nhưng thiếu quyền lợi, dùng outbox, job hoặc CLI phục hồi nội bộ. Nếu gói đã xếp lịch, hiển thị thời điểm bắt đầu. Bản ghi lịch sử từ QueryDr vẫn đọc được.
+
 ### Patient Billing read — ✅ Slice D4
 
 1. Patient gọi `GET /plans` hoặc `GET /plans/:id`; backend chỉ query Plan
    `published` đang nằm trong `effectiveFrom/effectiveUntil`, phân trang bounded và
-   trả public projection. Draft, retired, refund policy nội bộ, audit và cấu hình
+   trả public projection. Draft, retired, audit và cấu hình
    VNPAY không đi ra consumer.
 2. Patient gọi `GET /subscriptions/me`; JWT subject là ownership authority. Billing
    lifecycle service xác định `effective` Subscription (và provision/renew Free theo

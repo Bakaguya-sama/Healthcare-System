@@ -1,3 +1,6 @@
+import { PAYMENT_HISTORY_INDEX, PAYMENT_RECEIPT_COLLECTIONS } from './migrations/202612141100-payment-receipts';
+import { BILLING_PLAN_COLLECTION, RETIRED_BILLING_INDEXES } from './migrations/202612141000-retire-billing-refund-runtime';
+import { BILLING_REFUND_COLLECTIONS, BILLING_REFUND_INDEXES } from './migrations/202612121000-billing-admin-refunds';
 import { PAYMENT_OPEN_ORDER_INDEXES } from './migrations/202612111000-payment-open-order';
 import { CALL_INVITATION_INDEXES, CALL_INVITATION_VALIDATOR } from './migrations/202611301200-rtc-call-invitations';
 import { USER_DEVICE_INDEXES } from './migrations/202611301000-e4-user-devices';
@@ -62,7 +65,6 @@ import {
 } from './migrations/202610211000-cc012b-ai-quota';
 import { CC012B_AI_QUOTA_SETTLEMENT_COLLECTIONS } from './migrations/202610221000-cc012b-ai-quota-settlement';
 import {
-  CC7_PAYMENT_COLLECTIONS,
   CC7_PAYMENT_INDEXES,
 } from './migrations/202610231000-cc7-payment-orders';
 import { CC008_CARE_ALERT_CONSULTATION_INDEX } from './migrations/202610161000-cc008-care-alert-consultation-link';
@@ -208,10 +210,14 @@ export const EXPECTED_DATABASE_COLLECTIONS = [
   HEALTH_METRIC_COLLECTION,
   CARE_TASK_POLICY_V1_CONSULTATION_COLLECTION,
   ...SCHEDULED_BOOKING_COLLECTIONS,
-  ...CC012_BILLING_COLLECTIONS,
+  ...CC012_BILLING_COLLECTIONS.filter(
+    ({ name }) => name !== 'subscriptions' && name !== 'plans',
+  ),
+  BILLING_PLAN_COLLECTION,
+  ...BILLING_REFUND_COLLECTIONS.filter(({ name }) => name !== 'paymentrefunds'),
   CC013_CONSULTATION_USAGE_COLLECTION,
   ...CC012B_AI_QUOTA_SETTLEMENT_COLLECTIONS,
-  ...CC7_PAYMENT_COLLECTIONS,
+  ...PAYMENT_RECEIPT_COLLECTIONS,
 ] as const;
 
 export const MANAGED_DATABASE_INDEXES = [
@@ -254,6 +260,11 @@ export const MANAGED_DATABASE_INDEXES = [
   ...CARE_REPORT_EXPORT_INDEXES,
   ...PATIENT_PAYMENT_ORDER_READ_INDEXES,
   ...PAYMENT_OPEN_ORDER_INDEXES,
+  ...BILLING_REFUND_INDEXES.filter(
+    ({ collection, name }) =>
+      collection !== 'paymentrefunds' &&
+      !RETIRED_BILLING_INDEXES.some((retired) => retired.name === name),
+  ),
   {
     collection: SCHEMA_MIGRATIONS_COLLECTION,
     name: 'name_1',
@@ -466,6 +477,7 @@ export const MANAGED_DATABASE_INDEXES = [
   ...CONSULTATION_QUEUE_INDEXES,
   ...CC012B_AI_QUOTA_INDEXES,
   ...CC7_PAYMENT_INDEXES,
+  PAYMENT_HISTORY_INDEX,
 ] as const;
 
 export async function ensureInfrastructureCollections(db: Db): Promise<void> {

@@ -1,14 +1,51 @@
 # Billing payment evidence and Atlas connectivity
 
-## Read-only payment evidence
+## Tra cứu khoản thu
 
-An authenticated Admin can inspect one payment flow without exposing VNPAY's raw callback, secure hash, or outbox error text:
+Dùng `GET /api/v1/admin/billing/orders` và `GET /api/v1/admin/billing/orders/:orderId`
+với quyền `super_admin`. Đọc `reconciliationStatus` trên list/detail và
+`nextPlanStartsAt` khi gói của đơn đã xếp lịch. Đọc khoản thu đã xác nhận qua
+`GET /api/v1/admin/billing/transactions`. Lọc kỳ theo `vnp_PayDate` đã xác minh.
+Bỏ lọc ngày để tìm chứng từ cũ thiếu ngày. Giá trị tổng là VND.
 
-```text
-GET /api/v1/billing/payments/orders/:orderId/evidence
+Nếu khách báo bị trừ tiền mà đơn chưa có bằng chứng thu, tìm đơn theo mã,
+kiểm tra Merchant Portal và tình trạng IPN. Yêu cầu gửi lại callback nếu môi
+trường VNPAY hỗ trợ. Return phục vụ điều hướng. Đơn chỉ được xác nhận tự động
+qua IPN hợp lệ. API BILL-19 và QueryDr runtime đã được gỡ.
+
+Trong môi trường Sandbox, đặt `VNPAY_RETURN_URL` trỏ tới trang hoặc bridge
+đưa trình duyệt về ứng dụng. Đăng ký riêng URL
+`https://<api-host>/api/v1/billing/payments/vnpay/ipn` với VNPAY cho Terminal.
+Smoke truy cập callback bằng GET thiếu chữ ký phải trả HTTP 200 với
+`RspCode=97`. Phép thử đó xác nhận route khả dụng; để kiểm chứng luồng thật,
+tạo đơn Sandbox và kiểm tra khoản thu nguồn `ipn` cùng outbox/grant sau thanh toán.
+
+`VNPAY_ENABLED=false` chặn tạo checkout qua API. IPN của các đơn đã phát
+vẫn được xác minh. `PAYMENT_RECONCILIATION_ENABLED` chỉ điều khiển job quét
+phục hồi quyền lợi, còn việc chạy worker để xử lý outbox là một điều kiện riêng.
+
+## Phục hồi quyền lợi
+
+Nếu đã thu nhưng chưa cấp hoặc xếp lịch gói, kiểm tra outbox
+`subscription.grant.requested` và worker. Job định kỳ chạy theo
+`PAYMENT_RECONCILIATION_ENABLED`. Vận hành có thể dùng CLI với target database
+đã xác nhận:
+
+```sh
+pnpm --filter api billing:reconcile-payment-grants <orderId>
 ```
 
-The projection reports the server-side order, sanitized transaction result, outbox delivery state, and immediate/queued subscription grant. It is an operational endpoint, not a Patient endpoint and not a substitute for the VNPAY callback signature check.
+CLI và job yêu cầu đơn paid và giao dịch thành công khớp số tiền. Có thể chạy
+lại an toàn. Nếu có `nextPlanStartsAt`, kiểm tra lịch và kỳ hiện hành trước
+khi xử lý grant thiếu. Giữ migration `202612141100` cho lịch sử thu tiền.
+
+## IPN cần kiểm tra
+
+Với mã provider bổ sung hay xung đột, đọc AuditLog theo action
+`payment_ipn_review_required` và entity ID đơn. Metadata nội bộ gồm mã provider,
+số tiền và thời điểm IPN đầu tiên của cặp này. Callback lặp không nhân bản audit.
+Nhánh review giữ `RspCode=99`. VNPAY có thể gửi lại IPN theo policy retry.
+Khoản bổ sung nằm ngoài lịch sử thu và outbox cấp grant.
 
 ## Atlas connectivity probe
 

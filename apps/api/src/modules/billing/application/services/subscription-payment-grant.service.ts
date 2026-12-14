@@ -15,6 +15,7 @@ import {
   PaymentOrder,
   PaymentOrderDocument,
   PaymentOrderStatus,
+  PaymentTransactionStatus,
 } from '../../domain/entities/payment.entity';
 import {
   Subscription,
@@ -73,11 +74,11 @@ export class SubscriptionPaymentGrantService {
         .findOne({ _id: orderId, status: PaymentOrderStatus.PAID })
         .session(session);
       if (!order) throw new NotFoundException('Paid order not found');
+      await this.requirePaymentEvidence(order, session);
       const granted = await this.subscriptions
         .findOne({ sourceOrderId: order._id })
         .session(session);
       if (granted) return { grant: granted, repaired: false };
-
       const now = new Date();
       const activated = await this.activateScheduledGrant(
         order.userId,
@@ -181,6 +182,7 @@ export class SubscriptionPaymentGrantService {
         message: 'Scheduled subscription cannot be activated',
       });
 
+    await this.requirePaymentEvidence(order, session);
     const existing = await this.subscriptions
       .findOne({ sourceOrderId: order._id })
       .session(session);
@@ -214,12 +216,43 @@ export class SubscriptionPaymentGrantService {
           nextPlanOrderId: order._id,
           nextPlanStartsAt: start,
         },
-        { $set: { status: SubscriptionStatus.EXPIRED }, $unset: queuedFields },
+        {
+          $set: {
+            status:
+              previous.status === SubscriptionStatus.ACTIVE
+                ? SubscriptionStatus.EXPIRED
+                : previous.status,
+          },
+          $unset: queuedFields,
+        },
         { session },
       )
       .orFail()
       .exec();
     return existing ?? this.createPaidGrant(order, start, now, session);
+  }
+
+  private async requirePaymentEvidence(
+    order: PaymentOrderDocument,
+    session: ClientSession,
+  ) {
+    const evidence = await this.connection
+      .collection('paymenttransactions')
+      .findOne(
+        {
+          orderId: order._id,
+          amount: order.amount,
+          provider: 'vnpay',
+          type: 'payment',
+          status: PaymentTransactionStatus.SUCCEEDED,
+        },
+        { session, projection: { _id: 1 } },
+      );
+    if (!evidence)
+      throw new ServiceUnavailableException({
+        code: 'BILLING_PAYMENT_EVIDENCE_MISSING',
+        message: 'Payment evidence is unavailable',
+      });
   }
 
   private periodEnd(order: PaymentOrderDocument, start: Date) {

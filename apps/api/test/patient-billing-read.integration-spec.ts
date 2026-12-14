@@ -295,7 +295,6 @@ describe('P0 Patient Billing read API service', () => {
       consultationLimitPerCycle: 4,
       activeCareProgramLimit: 1,
       benefits: { weeklyAiSummary: true },
-      refundPolicy: { internal: true },
       status,
       effectiveFrom: new Date('2026-01-01T00:00:00Z'),
       createdBy: creatorId,

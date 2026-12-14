@@ -24,9 +24,7 @@ export type PlanSnapshot = {
   benefits: Record<string, unknown>;
 };
 
-// `benefits` and `refundPolicy` are required objects and may validly be empty.
-// Keep them when persisting so MongoDB's required-field validator and the
-// Mongoose document contract cannot diverge.
+// Preserve empty benefits objects required by the MongoDB validator.
 @Schema({ timestamps: true, collection: 'plans', minimize: false })
 export class Plan {
   @Prop({ required: true, maxlength: 32, trim: true }) code: string;
@@ -47,8 +45,6 @@ export class Plan {
     string,
     unknown
   >;
-  @Prop({ type: MongooseSchema.Types.Mixed, required: true })
-  refundPolicy: Record<string, unknown>;
   @Prop({ required: true, enum: PlanStatus, default: PlanStatus.DRAFT })
   status: PlanStatus;
   @Prop() effectiveFrom?: Date;

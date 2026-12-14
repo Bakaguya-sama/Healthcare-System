@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { Connection, Model, Types } from 'mongoose';
+import { ClientSession, Connection, Model, Types } from 'mongoose';
 import { ConfigService } from '@nestjs/config';
 import { OutboxService } from '../../../../infrastructure/outbox/outbox.service';
 import {
@@ -22,7 +22,10 @@ import {
   PaymentTransactionStatus,
 } from '../../domain/entities/payment.entity';
 import { PAYMENT_PROVIDER } from '../ports/payment-provider.port';
-import type { PaymentProviderPort } from '../ports/payment-provider.port';
+import type {
+  PaymentProviderPort,
+  VerifiedPaymentNotification,
+} from '../ports/payment-provider.port';
 import { Inject } from '@nestjs/common';
 import { PaymentQrService } from '../../infrastructure/qr/payment-qr.service';
 import {
@@ -37,7 +40,16 @@ import {
   PAID_IPN_SOURCE_STATUSES,
   paymentOrderStatusAt,
 } from '../../domain/policies/payment-order';
+import { BillingCommands } from '../../infrastructure/mongoose/billing-commands';
 import { publishedPlanFilter } from '../../infrastructure/mongoose/published-plan-filter';
+
+export interface PaymentAcknowledgement {
+  RspCode: string;
+  Message: string;
+}
+
+const CONFIRM_PAYMENT = { RspCode: '00', Message: 'Confirm Success' };
+const REVIEW_PAYMENT = { RspCode: '99', Message: 'Payment requires review' };
 
 @Injectable()
 export class PaymentOrderService {
@@ -53,7 +65,8 @@ export class PaymentOrderService {
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProviderPort,
     private readonly paymentQr: PaymentQrService,
     @InjectModel(Subscription.name)
-    private readonly subscriptions?: Model<SubscriptionDocument>,
+    private readonly subscriptions: Model<SubscriptionDocument> | undefined,
+    private readonly commands: BillingCommands,
   ) {}
   async create(
     userId: string,
@@ -132,6 +145,7 @@ export class PaymentOrderService {
         amount: plan.price,
         currency: plan.currency,
         status: PaymentOrderStatus.CREATED,
+        checkoutCreatedAt: now,
         expiresAt,
       });
     } catch (error) {
@@ -193,6 +207,7 @@ export class PaymentOrderService {
       amount: order.amount,
       ipAddress,
       expiresAt: order.expiresAt,
+      checkoutCreatedAt: order.checkoutCreatedAt,
     });
     const paymentQrDataUrl = await this.paymentQr.toDataUrl(paymentUrl);
     await this.orders
@@ -243,6 +258,7 @@ export class PaymentOrderService {
   }
 
   async handleIpn(query: Record<string, string | undefined>) {
+    const receivedAt = new Date();
     let notification;
     try {
       notification = await this.provider.verifyNotification(query);
@@ -255,103 +271,240 @@ export class PaymentOrderService {
       return { RspCode: '97', Message: 'Invalid signature' };
     if (!notification.orderCode || !notification.amount)
       return { RspCode: '01', Message: 'Order not found' };
-    return this.connection.transaction(async (session) => {
-      const order = await this.orders
-        .findOne({ orderCode: notification.orderCode })
-        .session(session);
-      if (!order) return { RspCode: '01', Message: 'Order not found' };
-      if (notification.amount !== order.amount * 100)
-        return { RspCode: '04', Message: 'Invalid amount' };
-      const now = new Date();
-      const confirm = { RspCode: '00', Message: 'Confirm Success' };
-      const previous = await this.transactions
-        .findOne({ transactionRef: order.orderCode })
-        .session(session);
+    const write = (session: ClientSession) =>
+      this.storeEvidence(notification, receivedAt, session);
+    try {
+      return await this.connection.transaction(write);
+    } catch (error) {
+      // Concurrent orders may claim one provider ID before either sees the other.
+      const duplicate = error as {
+        code?: number;
+        keyPattern?: Record<string, number>;
+      };
       if (
-        !notification.successful &&
-        previous?.status === PaymentTransactionStatus.SUCCEEDED
+        duplicate.code !== 11000 ||
+        !duplicate.keyPattern?.providerTransactionNo
       )
-        return confirm;
+        throw error;
+      return this.connection.transaction(write);
+    }
+  }
 
-      // Both outcomes conditionally write the order before creating transaction evidence.
-      const changed = await this.orders
+  private async storeEvidence(
+    notification: VerifiedPaymentNotification,
+    ipnReceivedAt: Date,
+    session: ClientSession,
+  ): Promise<PaymentAcknowledgement> {
+    const order = await this.orders
+      .findOne({ orderCode: notification.orderCode })
+      .session(session);
+    if (!order) return { RspCode: '01', Message: 'Order not found' };
+    if (notification.amount !== order.amount * 100)
+      return { RspCode: '04', Message: 'Invalid amount' };
+
+    const now = new Date();
+    const primary = await this.transactions
+      .findOne({ transactionRef: order.orderCode })
+      .session(session);
+    const primarySucceeded =
+      primary?.status === PaymentTransactionStatus.SUCCEEDED;
+    const transactionNo = notification.providerTransactionNo;
+    if (!notification.successful) {
+      if (primarySucceeded || !OPEN_PAYMENT_STATUSES.includes(order.status))
+        return CONFIRM_PAYMENT;
+      await this.orders
         .updateOne(
+          { _id: order._id, status: order.status },
           {
-            _id: order._id,
-            status: {
-              $in: notification.successful
-                ? PAID_IPN_SOURCE_STATUSES
-                : OPEN_PAYMENT_STATUSES,
+            $set: {
+              status:
+                paymentOrderStatusAt(order.status, order.expiresAt, now) ===
+                PaymentOrderStatus.EXPIRED
+                  ? PaymentOrderStatus.EXPIRED
+                  : PaymentOrderStatus.FAILED,
             },
-          },
-          {
-            $set: notification.successful
-              ? { status: PaymentOrderStatus.PAID, paidAt: now }
-              : {
-                  status:
-                    paymentOrderStatusAt(order.status, order.expiresAt, now) ===
-                    PaymentOrderStatus.EXPIRED
-                      ? PaymentOrderStatus.EXPIRED
-                      : PaymentOrderStatus.FAILED,
-                },
           },
           { session },
         )
         .exec();
-      if (!changed.modifiedCount) return confirm;
-
-      if (previous?.status !== PaymentTransactionStatus.SUCCEEDED) {
-        const evidence = {
-          status: notification.successful
-            ? PaymentTransactionStatus.SUCCEEDED
-            : PaymentTransactionStatus.FAILED,
-          ...(notification.successful && notification.providerTransactionNo
-            ? { providerTransactionNo: notification.providerTransactionNo }
-            : {}),
+      await this.saveTransaction(
+        order,
+        primary,
+        {
+          status: PaymentTransactionStatus.FAILED,
+          verificationSource: 'ipn',
+          signatureVerifiedAt: now,
+          ipnReceivedAt,
           responseCode: notification.responseCode,
           bankCode: notification.bankCode,
-          ipnReceivedAt: now,
-          signatureVerifiedAt: now,
           gatewayPayload: notification.sanitizedPayload,
-        };
-        if (previous)
-          await this.transactions
-            .updateOne(
-              {
-                _id: previous._id,
-                status: { $ne: PaymentTransactionStatus.SUCCEEDED },
-              },
-              { $set: evidence },
-              { session },
-            )
-            .exec();
-        else
-          await this.transactions.create(
-            [
-              {
-                orderId: order._id,
-                provider: 'vnpay',
-                transactionRef: order.orderCode,
-                amount: order.amount,
-                ...evidence,
-              },
-            ],
-            { session },
-          );
-      }
+        },
+        session,
+      );
+      return CONFIRM_PAYMENT;
+    }
 
-      if (notification.successful)
-        await this.outbox.enqueue(
-          {
-            eventType: 'subscription.grant.requested',
-            aggregateType: 'PaymentOrder',
-            aggregateId: order._id,
-            payload: { orderId: String(order._id) },
-            idempotencyKey: `subscription.grant.requested.${order._id}`,
-          },
+    if (!transactionNo)
+      return this.flagPaymentReview(
+        order,
+        transactionNo,
+        ipnReceivedAt,
+        session,
+      );
+    const matching = await this.transactions
+      .findOne({ providerTransactionNo: transactionNo })
+      .session(session);
+    if (matching) {
+      if (
+        String(matching.orderId) !== String(order._id) ||
+        matching.amount !== order.amount ||
+        matching.status !== PaymentTransactionStatus.SUCCEEDED
+      )
+        return this.flagPaymentReview(
+          order,
+          transactionNo,
+          ipnReceivedAt,
           session,
         );
-      return confirm;
-    });
+
+      const enrichment = {
+        ...(!matching.providerPaidAt &&
+          notification.providerPaidAt && {
+            providerPaidAt: notification.providerPaidAt,
+          }),
+        ...(!matching.ipnReceivedAt && ipnReceivedAt && { ipnReceivedAt }),
+        ...(!matching.bankCode &&
+          notification.bankCode && { bankCode: notification.bankCode }),
+      };
+      if (Object.keys(enrichment).length)
+        await this.transactions
+          .updateOne({ _id: matching._id }, { $set: enrichment }, { session })
+          .exec();
+      return CONFIRM_PAYMENT;
+    }
+
+    if (primarySucceeded || order.status === PaymentOrderStatus.PAID)
+      return this.flagPaymentReview(
+        order,
+        transactionNo,
+        ipnReceivedAt,
+        session,
+      );
+    if (!PAID_IPN_SOURCE_STATUSES.includes(order.status))
+      return CONFIRM_PAYMENT;
+
+    // Write the order before recording receipt evidence so concurrent callbacks
+    // for the same order serialize. Only the first capture changes paidAt/grant.
+    await this.orders
+      .updateOne(
+        { _id: order._id, status: order.status },
+        {
+          $inc: { grantRevision: 1 },
+          $set: {
+            status: PaymentOrderStatus.PAID,
+            paidAt: order.paidAt ?? now,
+            ...(!order.paymentEvidenceReview && {
+              reconciliationStatus: 'verified',
+            }),
+          },
+        },
+        { session },
+      )
+      .exec();
+    await this.saveTransaction(
+      order,
+      primary,
+      {
+        status: PaymentTransactionStatus.SUCCEEDED,
+        providerTransactionNo: transactionNo,
+        ...(notification.providerPaidAt && {
+          providerPaidAt: notification.providerPaidAt,
+        }),
+        verificationSource: 'ipn',
+        signatureVerifiedAt: now,
+        ipnReceivedAt,
+        responseCode: notification.responseCode,
+        bankCode: notification.bankCode,
+        gatewayPayload: notification.sanitizedPayload,
+      },
+      session,
+    );
+
+    await this.outbox.enqueue(
+      {
+        eventType: 'subscription.grant.requested',
+        aggregateType: 'PaymentOrder',
+        aggregateId: order._id,
+        payload: { orderId: String(order._id) },
+        idempotencyKey: `subscription.grant.requested.${order._id}`,
+      },
+      session,
+    );
+    return CONFIRM_PAYMENT;
+  }
+
+  private async flagPaymentReview(
+    order: PaymentOrderDocument,
+    providerTransactionNo: string | undefined,
+    receivedAt: Date,
+    session: ClientSession,
+  ) {
+    await this.orders
+      .updateOne(
+        { _id: order._id },
+        {
+          $set: {
+            reconciliationStatus: 'review_required',
+            paymentEvidenceReview: true,
+          },
+          $inc: { grantRevision: 1 },
+        },
+        { session },
+      )
+      .exec();
+    await this.commands.recordPaymentReview(
+      order._id,
+      {
+        providerTransactionNo: providerTransactionNo ?? null,
+        amount: order.amount,
+        receivedAt,
+      },
+      session,
+    );
+    return REVIEW_PAYMENT;
+  }
+
+  private async saveTransaction(
+    order: PaymentOrderDocument,
+    previous: PaymentTransactionDocument | null,
+    evidence: Partial<PaymentTransaction>,
+    session: ClientSession,
+  ) {
+    const fields = { ...evidence, type: 'payment' as const };
+    if (previous) {
+      await this.transactions
+        .updateOne(
+          {
+            _id: previous._id,
+            status: { $ne: PaymentTransactionStatus.SUCCEEDED },
+          },
+          { $set: fields },
+          { session },
+        )
+        .exec();
+      return;
+    }
+    await this.transactions.create(
+      [
+        {
+          orderId: order._id,
+          provider: 'vnpay',
+          transactionRef: order.orderCode,
+          amount: order.amount,
+          ...fields,
+        },
+      ],
+      { session },
+    );
   }
 }

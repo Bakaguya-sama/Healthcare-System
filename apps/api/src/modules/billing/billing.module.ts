@@ -40,11 +40,16 @@ import { VnpayPaymentGatewayAdapter } from './infrastructure/vnpay/vnpay-payment
 import { PaymentOrderService } from './application/services/payment-order.service';
 import { SubscriptionPaymentGrantService } from './application/services/subscription-payment-grant.service';
 import { PaymentsController } from './presentation/controllers/payments.controller';
-import { PaymentEvidenceService } from './application/services/payment-evidence.service';
+import { AdminPaymentOrderReadService } from './application/services/admin-payment-order-read.service';
 import { PaymentQrService } from './infrastructure/qr/payment-qr.service';
 import { PatientBillingReadService } from './application/services/patient-billing-read.service';
 import { PatientBillingReadController } from './presentation/controllers/patient-billing-read.controller';
 import { PatientPaymentOrderReadService } from './application/services/patient-payment-order-read.service';
+
+import { AdminPaymentHistoryService } from './application/services/admin-payment-history.service';
+import { AdminPaymentHistoryController } from './presentation/controllers/admin-payment-history.controller';
+import { AdminBillingOrdersController } from './presentation/controllers/admin-billing-orders.controller';
+import { BillingCommands } from './infrastructure/mongoose/billing-commands';
 
 @Module({
   imports: [
@@ -72,17 +77,21 @@ import { PatientPaymentOrderReadService } from './application/services/patient-p
   ],
   controllers: [
     PlansController,
+    AdminBillingOrdersController,
+    AdminPaymentHistoryController,
     PaymentsController,
     PatientBillingReadController,
   ],
   providers: [
+    BillingCommands,
     FreeSubscriptionGrantService,
     SubscriptionCareProgramAccessService,
     ConsultationUsageService,
     AiQuotaService,
     PlanAdministrationService,
     PaymentOrderService,
-    PaymentEvidenceService,
+    AdminPaymentOrderReadService,
+    AdminPaymentHistoryService,
     PaymentQrService,
     SubscriptionPaymentGrantService,
     PatientBillingReadService,
