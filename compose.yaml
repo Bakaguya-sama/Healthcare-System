@@ -11,14 +11,24 @@ services:
       - healthcare-mongo-data:/data/db
     healthcheck:
       test:
-        [
-          "CMD-SHELL",
-          'mongosh --host localhost:27017 --quiet --eval "try { quit(rs.status().ok ? 0 : 1) } catch (error) { quit(rs.initiate({_id:''rs0'',members:[{_id:0,host:''mongo:27017''}]}).ok ? 0 : 1) }"',
-        ]
+        - CMD
+        - mongosh
+        - 'mongodb://127.0.0.1:27017/?directConnection=true&serverSelectionTimeoutMS=3000'
+        - --quiet
+        - --eval
+        - >-
+          try {
+            rs.status();
+          } catch (error) {
+            if (error.code !== 94) throw error;
+            rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]});
+          }
+          const hello = db.hello();
+          quit(hello.setName === 'rs0' && hello.isWritablePrimary ? 0 : 1);
       interval: 5s
-      timeout: 5s
+      timeout: 10s
       retries: 20
-      start_period: 10s
+      start_period: 20s
     restart: unless-stopped
 
   redis:
