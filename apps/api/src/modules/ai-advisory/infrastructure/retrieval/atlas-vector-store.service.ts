@@ -1,7 +1,12 @@
-import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { type ClientSession, Model, Types } from 'mongoose';
 import {
   AiDocumentChunk,
   AiDocumentChunkDocument,
@@ -29,6 +34,7 @@ export class AtlasVectorStoreService implements IVectorStoreService {
 
   async upsertDocumentChunks(
     input: UpsertChunksInput,
+    session?: ClientSession,
   ): Promise<UpsertChunksResult> {
     if (!Types.ObjectId.isValid(input.documentId)) {
       throw new BadRequestException('Invalid documentId for vector upsert');
@@ -62,9 +68,12 @@ export class AtlasVectorStoreService implements IVectorStoreService {
 
     const documentObjectId = new Types.ObjectId(input.documentId);
 
-    await this.aiDocumentChunkModel.deleteMany({
-      documentId: documentObjectId,
-    });
+    await this.aiDocumentChunkModel.deleteMany(
+      {
+        documentId: documentObjectId,
+      },
+      { session },
+    );
 
     const payload = validChunks.map((chunk, index) => ({
       documentId: documentObjectId,
@@ -82,6 +91,7 @@ export class AtlasVectorStoreService implements IVectorStoreService {
 
     const inserted = await this.aiDocumentChunkModel.insertMany(payload, {
       ordered: true,
+      session,
     });
 
     const embeddingDimension = input.vectors[0]?.length ?? null;
@@ -170,17 +180,19 @@ export class AtlasVectorStoreService implements IVectorStoreService {
       },
     ];
 
-    const results = await this.aiDocumentChunkModel.aggregate<{
-      _id: Types.ObjectId;
-      documentId: Types.ObjectId;
-      content: string;
-      score: number;
-      documentVersion: number;
-      pageNumber?: number | null;
-      sectionTitle?: string | null;
-      title?: string;
-      source?: string;
-    }>(pipeline).option({ maxTimeMS: this.searchTimeoutMs() });
+    const results = await this.aiDocumentChunkModel
+      .aggregate<{
+        _id: Types.ObjectId;
+        documentId: Types.ObjectId;
+        content: string;
+        score: number;
+        documentVersion: number;
+        pageNumber?: number | null;
+        sectionTitle?: string | null;
+        title?: string;
+        source?: string;
+      }>(pipeline)
+      .option({ maxTimeMS: this.searchTimeoutMs() });
 
     return results.map((item) => ({
       chunkId: item._id.toString(),

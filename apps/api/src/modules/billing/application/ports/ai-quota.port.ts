@@ -1,8 +1,11 @@
+import type { ClientSession } from 'mongoose';
+
 export const AI_QUOTA_PORT = Symbol('AI_QUOTA_PORT');
 export type AiQuotaReservationResult = {
   reservationId: string;
   estimatedInputTokens: number;
   maxOutputTokens: number;
+  replayed?: boolean;
   status:
     | 'reserved'
     | 'committed'
@@ -16,11 +19,14 @@ export interface AiQuotaPort {
     estimatedInputTokens: number;
     maxOutputTokens: number;
   }): Promise<AiQuotaReservationResult>;
-  commit(input: {
-    reservationId: string;
-    inputTokens: number;
-    outputTokens: number;
-  }): Promise<void>;
+  commit(
+    input: {
+      reservationId: string;
+      inputTokens: number;
+      outputTokens: number;
+    },
+    session?: ClientSession,
+  ): Promise<void>;
   release(reservationId: string): Promise<void>;
   markUsageReconciliationRequired(
     reservationId: string,

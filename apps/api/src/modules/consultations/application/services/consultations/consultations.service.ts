@@ -738,6 +738,28 @@ export class ConsultationsService implements CareReportPort {
     return this.consultationModel.countDocuments();
   }
 
+  async findUserConsultationIds(
+    userId: string,
+    userRole?: string,
+  ): Promise<Types.ObjectId[]> {
+    if (!Types.ObjectId.isValid(userId)) {
+      return [];
+    }
+    const oid = new Types.ObjectId(userId);
+    const filter: Record<string, unknown> =
+      userRole === 'doctor'
+        ? { doctorId: oid }
+        : userRole === 'patient'
+          ? { patientId: oid }
+          : { $or: [{ patientId: oid }, { doctorId: oid }] };
+    const rows = await this.consultationModel
+      .find(filter)
+      .select('_id')
+      .lean()
+      .exec();
+    return rows.map((row) => new Types.ObjectId(String(row._id)));
+  }
+
   private async load(
     id: string,
     session?: ClientSession,

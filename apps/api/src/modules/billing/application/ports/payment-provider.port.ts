@@ -4,6 +4,7 @@ export type PaymentUrlInput = {
   amount: number;
   ipAddress: string;
   expiresAt: Date;
+  checkoutCreatedAt?: Date;
 };
 export type VerifiedPaymentNotification = {
   verified: boolean;
@@ -13,6 +14,7 @@ export type VerifiedPaymentNotification = {
   providerTransactionNo?: string;
   responseCode?: string;
   bankCode?: string;
+  providerPaidAt?: Date;
   sanitizedPayload: Record<string, string>;
 };
 export interface PaymentProviderPort {

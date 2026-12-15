@@ -1,3 +1,5 @@
+import type { UpsertChunksInput } from '../../retrieval/vector-store.port';
+import { OutboxStatus } from '../../../../../infrastructure/outbox/entities/outbox-event.entity';
 import {
   Injectable,
   NotFoundException,
@@ -6,9 +8,10 @@ import {
   HttpException,
   Logger,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { type ClientSession, Model, Types } from 'mongoose';
 import { createHash } from 'crypto';
 import {
   AiDocument,
@@ -28,7 +31,7 @@ import {
 import { CloudinaryService } from '../../../../../infrastructure/files/cloudinary.service';
 
 const AI_DOCUMENT_READ_PROJECTION =
-  '_id title fileUrl fileType status reviewStatus validUntil uploadedBy approvedBy approvedAt createdAt updatedAt';
+  '_id title fileUrl fileType status reviewStatus documentVersion parentDocumentId scope knowledgeLanguage source ingestionVersion validUntil uploadedBy reviewedBy reviewedAt reviewReason approvedBy approvedAt createdAt updatedAt';
 import type { UploadableFile } from '../../../../../infrastructure/files/cloudinary.service';
 import { RagIngestionService } from '../../retrieval/rag-ingestion.service';
 import { OutboxService } from '../../../../../infrastructure/outbox/outbox.service';
@@ -138,12 +141,81 @@ export class AiDocumentsService {
     return document;
   }
 
-  async ragIngesting(documentId: string): Promise<never> {
-    await this.findById(documentId);
+  async ragIngesting(documentId: string, actorId: string): Promise<AiDocument> {
+    await this.assertFullAdmin(actorId);
+    const document = await this.findById(documentId);
+    const previousStatus = document.status;
+    const previousVersion = document.ingestionVersion;
+    if (
+      document.reviewStatus !== DocumentReviewStatus.APPROVED ||
+      ![DocumentStatus.PENDING_INGESTION, DocumentStatus.ERROR].includes(
+        previousStatus,
+      )
+    ) {
+      throw new ConflictException(
+        'Document is not eligible for ingestion retry',
+      );
+    }
 
-    throw new BadRequestException(
-      'Manual re-ingesting requires file payload and is not implemented yet. Ingestion is triggered automatically on create.',
-    );
+    const nextVersion = (previousVersion ?? 1) + 1;
+    const key = (version: number) =>
+      `knowledge.ingestion.${String(document._id)}.${version}`;
+    return this.aiDocumentModel.db.transaction(async (session) => {
+      if (previousStatus === DocumentStatus.PENDING_INGESTION) {
+        const status = await this.outbox.getStatus(
+          key(previousVersion ?? 1),
+          session,
+        );
+        if (
+          status === OutboxStatus.PENDING ||
+          status === OutboxStatus.PROCESSING
+        )
+          throw new ConflictException('Document ingestion is already queued');
+      }
+      const updated = await this.aiDocumentModel
+        .findOneAndUpdate(
+          {
+            _id: document._id,
+            reviewStatus: DocumentReviewStatus.APPROVED,
+            status: previousStatus,
+            ingestionVersion: previousVersion ?? null,
+          },
+          {
+            $set: {
+              status: DocumentStatus.PENDING_INGESTION,
+              ingestionVersion: nextVersion,
+            },
+          },
+          { new: true, session },
+        )
+        .exec();
+      if (!updated)
+        throw new ConflictException('Document ingestion changed concurrently');
+
+      await this.outbox.enqueue(
+        {
+          eventType: 'knowledge.document.ingestion.requested.v1',
+          aggregateType: 'AiDocument',
+          aggregateId: updated._id,
+          payload: {
+            documentId: String(updated._id),
+            ingestionVersion: nextVersion,
+          },
+          idempotencyKey: key(nextVersion),
+        },
+        session,
+      );
+      await this.recordTransition(
+        updated,
+        actorId,
+        'rag_ingestion_retried',
+        previousStatus,
+        DocumentStatus.PENDING_INGESTION,
+        undefined,
+        session,
+      );
+      return updated;
+    });
   }
 
   async approve(documentId: string, actorId: string): Promise<AiDocument> {
@@ -384,23 +456,41 @@ export class AiDocumentsService {
     await this.assertFullAdmin(userId);
     const document = await this.findById(documentId);
     const previous = document.status;
-    document.status = DocumentStatus.INACTIVE;
-    document.reviewStatus = DocumentReviewStatus.ARCHIVED;
-    await this.aiDocumentChunkModel.updateMany(
-      { documentId: document._id },
-      {
-        $set: { isActive: false, reviewStatus: DocumentReviewStatus.ARCHIVED },
-      },
-    );
-    const archived = await document.save();
-    await this.recordTransition(
-      archived,
-      userId,
-      'archived',
-      previous,
-      DocumentStatus.INACTIVE,
-    );
-    return archived;
+    return this.aiDocumentModel.db.transaction(async (session) => {
+      const archived = await this.aiDocumentModel
+        .findByIdAndUpdate(
+          document._id,
+          {
+            $set: {
+              status: DocumentStatus.INACTIVE,
+              reviewStatus: DocumentReviewStatus.ARCHIVED,
+            },
+          },
+          { new: true, session },
+        )
+        .exec();
+      if (!archived) throw new NotFoundException('AI document not found');
+      await this.aiDocumentChunkModel.updateMany(
+        { documentId: archived._id },
+        {
+          $set: {
+            isActive: false,
+            reviewStatus: DocumentReviewStatus.ARCHIVED,
+          },
+        },
+        { session },
+      );
+      await this.recordTransition(
+        archived,
+        userId,
+        'archived',
+        previous,
+        DocumentStatus.INACTIVE,
+        undefined,
+        session,
+      );
+      return archived;
+    });
   }
 
   async delete(documentId: string, userId: string): Promise<AiDocument> {
@@ -436,6 +526,84 @@ export class AiDocumentsService {
     void publicId;
     void contentHash;
     return safe;
+  }
+
+  private extractActorId(raw: unknown): string | undefined {
+    if (!raw) return undefined;
+    if (typeof raw === 'string') {
+      return Types.ObjectId.isValid(raw) ? raw : undefined;
+    }
+    if (raw instanceof Types.ObjectId) {
+      return raw.toString();
+    }
+    if (typeof raw === 'object' && '_id' in (raw as Record<string, unknown>)) {
+      return this.extractActorId((raw as Record<string, unknown>)._id);
+    }
+    const rawStr = String(raw);
+    return Types.ObjectId.isValid(rawStr) ? rawStr : undefined;
+  }
+
+  async toPublicDocumentsWithActors(
+    documents: AiDocument[],
+  ): Promise<Array<Record<string, unknown>>> {
+    const safeDocs = documents.map((doc) => this.toPublicDocument(doc));
+    if (safeDocs.length === 0 || !this.userModel) {
+      return safeDocs;
+    }
+
+    const idSet = new Set<string>();
+    for (const doc of safeDocs) {
+      const uploadedById = this.extractActorId(doc.uploadedBy);
+      const reviewedById = this.extractActorId(doc.reviewedBy);
+      const approvedById = this.extractActorId(doc.approvedBy);
+      if (uploadedById) idSet.add(uploadedById);
+      if (reviewedById) idSet.add(reviewedById);
+      if (approvedById) idSet.add(approvedById);
+    }
+
+    if (idSet.size === 0) {
+      return safeDocs;
+    }
+
+    const objectIds = Array.from(idSet).map((id) => new Types.ObjectId(id));
+    const users = await this.userModel
+      .find({ _id: { $in: objectIds } })
+      .select('_id fullName email')
+      .lean<Array<{ _id: Types.ObjectId; fullName?: string; email?: string }>>()
+      .exec();
+
+    const nameMap = new Map<string, string>();
+    for (const user of users) {
+      const label = user.fullName?.trim() || user.email?.trim();
+      if (label) {
+        nameMap.set(user._id.toString(), label);
+      }
+    }
+
+    return safeDocs.map((doc) => {
+      const uploadedById = this.extractActorId(doc.uploadedBy);
+      const reviewedById = this.extractActorId(doc.reviewedBy);
+      const approvedById = this.extractActorId(doc.approvedBy);
+      return {
+        ...doc,
+        ...(uploadedById && nameMap.has(uploadedById)
+          ? { uploadedByName: nameMap.get(uploadedById) }
+          : {}),
+        ...(reviewedById && nameMap.has(reviewedById)
+          ? { reviewedByName: nameMap.get(reviewedById) }
+          : {}),
+        ...(approvedById && nameMap.has(approvedById)
+          ? { approvedByName: nameMap.get(approvedById) }
+          : {}),
+      };
+    });
+  }
+
+  async toPublicDocumentWithActors(
+    document: AiDocument,
+  ): Promise<Record<string, unknown>> {
+    const [enriched] = await this.toPublicDocumentsWithActors([document]);
+    return enriched;
   }
 
   private resolveFileType(fileName: string): string {
@@ -485,47 +653,70 @@ export class AiDocumentsService {
     return deleted;
   }
 
-  async completeIngestion(documentId: string): Promise<void> {
-    const document = await this.findById(documentId);
-    if (
-      document.reviewStatus !== DocumentReviewStatus.APPROVED ||
-      document.status === DocumentStatus.INACTIVE
-    )
-      return;
-    document.status = DocumentStatus.READY_FOR_ACTIVATION;
-    await document.save();
-    await this.aiDocumentChunkModel.updateMany(
-      { documentId: document._id },
-      {
-        $set: {
-          reviewStatus: DocumentReviewStatus.APPROVED,
-          validUntil: document.validUntil,
-          isActive: true,
+  async completeIngestion(input: UpsertChunksInput, ingestionVersion: number) {
+    return this.aiDocumentModel.db.transaction(async (session) => {
+      const document = await this.aiDocumentModel
+        .findOneAndUpdate(
+          {
+            _id: new Types.ObjectId(input.documentId),
+            ingestionVersion,
+            reviewStatus: DocumentReviewStatus.APPROVED,
+            status: DocumentStatus.PROCESSING,
+          },
+          { $set: { status: DocumentStatus.READY_FOR_ACTIVATION } },
+          { new: true, session },
+        )
+        .exec();
+      if (!document) return false;
+
+      await this.ragIngestionService.replaceChunks(input, session);
+      await this.aiDocumentChunkModel.updateMany(
+        { documentId: document._id },
+        {
+          $set: {
+            reviewStatus: DocumentReviewStatus.APPROVED,
+            validUntil: document.validUntil,
+            isActive: true,
+          },
         },
-      },
-    );
+        { session },
+      );
+      return true;
+    });
   }
 
-  async beginIngestion(documentId: string): Promise<AiDocument | null> {
-    const document = await this.aiDocumentModel
+  async beginIngestion(
+    documentId: string,
+    ingestionVersion: number,
+  ): Promise<AiDocument | null> {
+    // BullMQ owns the delivery lock. PROCESSING lets it resume the same version
+    // after a stalled job. Publication still requires a conditional DB write.
+    return this.aiDocumentModel
       .findOneAndUpdate(
         {
           _id: new Types.ObjectId(documentId),
+          ingestionVersion,
           reviewStatus: DocumentReviewStatus.APPROVED,
-          status: DocumentStatus.PENDING_INGESTION,
+          status: {
+            $in: [DocumentStatus.PENDING_INGESTION, DocumentStatus.PROCESSING],
+          },
         },
         { $set: { status: DocumentStatus.PROCESSING } },
         { new: true },
       )
       .exec();
-    return document;
   }
 
-  async markIngestionFailed(documentId: string): Promise<void> {
+  async markIngestionFailed(
+    documentId: string,
+    ingestionVersion: number,
+  ): Promise<void> {
     await this.aiDocumentModel
       .updateOne(
         {
           _id: new Types.ObjectId(documentId),
+          ingestionVersion,
+          reviewStatus: DocumentReviewStatus.APPROVED,
           status: DocumentStatus.PROCESSING,
         },
         { $set: { status: DocumentStatus.ERROR } },
@@ -572,8 +763,9 @@ export class AiDocumentsService {
     fromStatus?: string,
     toStatus?: string,
     reason?: string,
+    session?: ClientSession,
   ): Promise<void> {
-    await this.auditLogModel.create({
+    const audit = {
       domain: 'knowledge_base',
       entityType: 'AiDocument',
       entityId: document._id,
@@ -586,6 +778,8 @@ export class AiDocumentsService {
         documentVersion: document.documentVersion,
         ingestionVersion: document.ingestionVersion,
       },
-    });
+    };
+    if (session) await this.auditLogModel.create([audit], { session });
+    else await this.auditLogModel.create(audit);
   }
 }

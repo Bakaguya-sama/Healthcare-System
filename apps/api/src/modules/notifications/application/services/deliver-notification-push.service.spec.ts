@@ -153,4 +153,28 @@ describe('DeliverNotificationPush', () => {
       expect.any(Date),
     ]);
   });
+
+  it('forwards device locale to the push provider when present', async () => {
+    repository.listDevices.mockResolvedValueOnce([
+      { ...devices[0], locale: 'vi' },
+      devices[1],
+    ]);
+    await service.execute(notification.id, true);
+
+    expect(provider.send.mock.calls).toContainEqual([
+      {
+        token: 'secret-token-1',
+        notificationId: notification.id,
+        category: NotificationCategory.CONSULTATION_UPDATE,
+        locale: 'vi',
+      },
+    ]);
+    expect(provider.send.mock.calls).toContainEqual([
+      {
+        token: 'secret-token-2',
+        notificationId: notification.id,
+        category: NotificationCategory.CONSULTATION_UPDATE,
+      },
+    ]);
+  });
 });

@@ -11,6 +11,7 @@ export enum PlanStatus {
 
 /** Immutable fields copied into a Subscription when a grant is issued. */
 export type PlanSnapshot = {
+  refundPolicy?: { version: string; hours: number; maxUsage: number };
   code: string;
   version: number;
   name: string;
@@ -24,9 +25,7 @@ export type PlanSnapshot = {
   benefits: Record<string, unknown>;
 };
 
-// `benefits` and `refundPolicy` are required objects and may validly be empty.
-// Keep them when persisting so MongoDB's required-field validator and the
-// Mongoose document contract cannot diverge.
+// Preserve empty benefits objects required by the MongoDB validator.
 @Schema({ timestamps: true, collection: 'plans', minimize: false })
 export class Plan {
   @Prop({ required: true, maxlength: 32, trim: true }) code: string;
@@ -42,13 +41,12 @@ export class Plan {
   aiQuotaPeriod: 'day' | 'subscription_cycle';
   @Prop({ required: true, min: 0 }) consultationLimitPerCycle: number;
   @Prop({ required: true, min: 0, max: 100 }) activeCareProgramLimit: number;
-  @Prop({ required: true, min: 0, max: 10, default: 0 }) familyLinkLimit: number;
+  @Prop({ required: true, min: 0, max: 10, default: 0 })
+  familyLinkLimit: number;
   @Prop({ type: MongooseSchema.Types.Mixed, required: true }) benefits: Record<
     string,
     unknown
   >;
-  @Prop({ type: MongooseSchema.Types.Mixed, required: true })
-  refundPolicy: Record<string, unknown>;
   @Prop({ required: true, enum: PlanStatus, default: PlanStatus.DRAFT })
   status: PlanStatus;
   @Prop() effectiveFrom?: Date;

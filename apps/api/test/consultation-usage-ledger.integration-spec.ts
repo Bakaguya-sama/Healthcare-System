@@ -1,3 +1,6 @@
+import { applyBillingPlanValidator } from '../src/database/migrations/202612141000-retire-billing-refund-runtime';
+import { SubscriptionPaymentGrantService } from '../src/modules/billing/application/services/subscription-payment-grant.service';
+import { PaymentOrder, PaymentOrderSchema } from '../src/modules/billing/domain/entities/payment.entity';
 import { MongoClient, ObjectId } from 'mongodb';
 import { exemptLegacyConsultations } from '../src/scripts/exempt-legacy-consultations';
 import { Connection, createConnection } from 'mongoose';
@@ -75,6 +78,7 @@ describe('CC-013 consultation usage ledger', () => {
       serverSelectionTimeoutMS: 5_000,
     }).asPromise();
     await applyCc012BillingAccess(connection.db!);
+    await applyBillingPlanValidator(connection.db!);
     await applyCc013ConsultationUsageLedger(connection.db!);
     await connection.db!.createCollection('consultations');
     await applyCc013aUrgentAlertBenefit(connection.db!);
@@ -110,7 +114,10 @@ describe('CC-013 consultation usage ledger', () => {
       subscriptions as never,
       audits as never,
       connection,
-      new FreeSubscriptionGrantService(plans as never, subscriptions as never),
+      new FreeSubscriptionGrantService(
+        plans as never, subscriptions as never,
+        new SubscriptionPaymentGrantService(connection.model(PaymentOrder.name, PaymentOrderSchema) as never, subscriptions as never, connection),
+      ),
     );
   });
 
@@ -842,6 +849,7 @@ describe('CC-013 consultation usage ledger', () => {
       new FreeSubscriptionGrantService(
         connection.model(Plan.name) as never,
         connection.model(Subscription.name) as never,
+      new SubscriptionPaymentGrantService(connection.model(PaymentOrder.name, PaymentOrderSchema) as never, connection.model(Subscription.name) as never, connection),
       ),
     );
     const first = await quota.reserve({
@@ -965,7 +973,6 @@ function planFixture() {
     consultationLimitPerCycle: 1,
     activeCareProgramLimit: 1,
     benefits: {},
-    refundPolicy: {},
     status: PlanStatus.PUBLISHED,
     createdBy,
     publishedBy: createdBy,

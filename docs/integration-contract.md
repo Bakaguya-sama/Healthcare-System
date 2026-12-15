@@ -40,7 +40,7 @@ Nguyên tắc tích hợp:
 
 | Lớp dữ liệu         | Ví dụ                                                 | Nơi lưu                         | Quy tắc                                                 |
 | ------------------- | ----------------------------------------------------- | ------------------------------- | ------------------------------------------------------- |
-| Route params        | `doctorId`, `consultationId`, `orderId`, `refundId`   | Router                          | Validate format; ID không chứng minh ownership          |
+| Route params        | `doctorId`, `consultationId`, `orderId`   | Router                          | Validate format; ID không chứng minh ownership          |
 | URL query           | filter, page, date range, tab                         | Router URL                      | Dùng cho state có thể bookmark/share; parse bằng schema |
 | Auth context        | user, role, accountStatus, access-token expiry        | Auth provider/store             | Không dùng làm server data cache; clear khi logout/ban  |
 | Server query state  | doctor, slot, consultation, metric, order             | TanStack Query                  | Key ổn định; cache/invalidate theo mục 7                |
@@ -48,7 +48,7 @@ Nguyên tắc tích hợp:
 | Realtime state      | connection, typing, call media, transient queue event | Socket/call provider            | Sau reconnect phải refetch REST source of truth         |
 | Optimistic entity   | pending message với `clientMessageId`                 | Query cache tạm thời            | Chỉ dùng cho action có rollback rõ                      |
 | Upload state        | progress, local preview, abort handle                 | Component/upload hook           | Không lưu File/blob trong global persistent store       |
-| Feature/config      | refund/WebRTC enabled, limits, supported MIME         | Config/bootstrap query          | Backend vẫn kiểm tra flag và policy                     |
+| Feature/config      | WebRTC enabled, limits, supported MIME         | Config/bootstrap query          | Backend vẫn kiểm tra flag và policy                     |
 
 Một page không nên tự giữ bản sao dài hạn của cùng server entity trong cả Zustand và TanStack Query. Local derived state phải được tính từ DTO/cache hoặc URL thay vì đồng bộ thủ công nhiều nguồn.
 
@@ -60,7 +60,7 @@ Một page không nên tự giữ bản sao dài hạn của cùng server entity
 Base URL: {API_BASE_URL}/api/v1
 Authorization: Bearer <access-token>
 Content-Type: application/json
-Idempotency-Key: <uuid>             # booking, message, order, cancel, refund
+Idempotency-Key: <uuid>             # booking, message, order, cancel
 X-Correlation-Id: <uuid>            # client có thể gửi; server luôn trả
 Accept-Language: vi-VN | en-US      # optional
 ```
@@ -108,9 +108,9 @@ Không duy trì song song response `_id`, `id`, `data.data` và array thuần. A
 |     401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `REFRESH_REPLAYED`                                  | Refresh một lần; thất bại thì clear auth và về login |
 |     403 | `FORBIDDEN`, `ACCOUNT_BANNED`, `DOCTOR_NOT_APPROVED`                                    | Trang 403/modal ban; không retry                     |
 |     404 | `RESOURCE_NOT_FOUND`                                                                    | Empty/not-found state                                |
-|     409 | `SLOT_ALREADY_BOOKED`, `DUPLICATE_REQUEST`, `VERSION_CONFLICT`, `REFUND_ALREADY_EXISTS` | Invalidate/refetch và giải thích conflict            |
+|     409 | `SLOT_ALREADY_BOOKED`, `DUPLICATE_REQUEST`, `VERSION_CONFLICT` | Invalidate/refetch và giải thích conflict            |
 |     410 | `REQUEST_EXPIRED`, `PAYMENT_ORDER_EXPIRED`                                              | Disable action và refetch                            |
-|     422 | `CHECK_IN_NOT_ALLOWED`, `REFUND_NOT_ELIGIBLE`, `QUOTA_EXCEEDED`                         | Hiển thị policy state/CTA phù hợp                    |
+|     422 | `CHECK_IN_NOT_ALLOWED`, `QUOTA_EXCEEDED`                         | Hiển thị policy state/CTA phù hợp                    |
 |     429 | `RATE_LIMITED`                                                                          | Disable submit theo `Retry-After`                    |
 | 502/503 | `PROVIDER_UNAVAILABLE`, `DEPENDENCY_UNAVAILABLE`                                        | Retry có backoff; không optimistic success           |
 
@@ -817,17 +817,6 @@ interface PlanDto {
   activeCareProgramLimit: number;
   familyLinkLimit: number;
   benefits: PlanBenefitsDto;
-  refundPolicy: {
-    version: string;
-    refundType: "full_only";
-    refundWindowHours: number;
-    maxAiTokensUsed: number;
-    maxConsultationsCounted: number;
-    maxDoctorReviewsCompleted: number;
-    maxPaidReportsGenerated: number;
-    maxPaidCareTasksCompleted: number;
-    requireAdminApproval: true;
-  };
   status: "draft" | "published" | "retired";
   effectiveFrom?: IsoDateTime;
   effectiveUntil?: IsoDateTime;
@@ -859,7 +848,6 @@ interface PaymentOrderDto {
   paidAt?: IsoDateTime;
   cancelledAt?: IsoDateTime;
   cancellationReason?: string;
-  refundedAt?: IsoDateTime;
   allowedActions: string[];
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
@@ -953,52 +941,10 @@ interface PatientConsultationUsageDto {
   asOf: IsoDateTime;
 }
 
-type RefundStatus =
-  | "requested"
-  | "approved"
-  | "rejected"
-  | "processing"
-  | "succeeded"
-  | "failed"
-  | "manual_review";
 
-interface PaymentRefundDto {
-  id: Id;
-  orderId: Id;
-  paymentTransactionId: Id;
-  subscriptionId: Id;
-  amount: MoneyVnd;
-  currency: "VND";
-  reasonCode?: string;
-  reason: string;
-  eligibilityStatus: "eligible" | "review_required" | "ineligible";
-  eligibilityReasonCodes: string[];
-  usageSnapshot: {
-    aiTokensUsed: number;
-    consultationsReserved: number;
-    consultationsCounted: number;
-    doctorReviewsCompleted: number;
-    paidReportsGenerated: number;
-    paidCareTasksCompleted: number;
-    capturedAt: IsoDateTime;
-  };
-  finalUsageSnapshot?: PaymentRefundDto["usageSnapshot"];
-  paidBenefitsPausedAt?: IsoDateTime;
-  paidBenefitsResumedAt?: IsoDateTime;
-  status: RefundStatus;
-  policyVersion: string;
-  evaluatedAt: IsoDateTime;
-  reEvaluatedAt?: IsoDateTime;
-  requestedAt: IsoDateTime;
-  reviewedAt?: IsoDateTime;
-  rejectionReason?: string;
-  providerResponseCode?: string;
-  completedAt?: IsoDateTime;
-  allowedActions: string[];
-  createdAt: IsoDateTime;
-  updatedAt: IsoDateTime;
-}
 ```
+
+Create yêu cầu body `{ planId }` và header `Idempotency-Key`. Response 201 gồm `order` theo projection chung của Patient, `paymentUrl` và `paymentQrDataUrl`. Response hủy trả cùng projection của order detail. Cùng key với payload khác trả `409 BILLING_IDEMPOTENCY_CONFLICT`. Khi có đơn mở khác, `409 BILLING_ORDER_ALREADY_OPEN` kèm `details.orderId` của chính Patient. Từ `expiresAt`, đơn đang mở được đọc và lọc dưới trạng thái `expired`, hủy trả 404 và replay trả URL/QR null. Sau VNPAY Return, đọc order detail để theo dõi IPN. `paid` có thể xuất hiện trước khi worker hoàn tất grant. Kỳ tiếp theo tính từ `renewal.effectiveAt` của subscription.
 
 Frontend không nhận `gatewayPayload`, `gatewayRequest`, `gatewayResponse`, `lastError` nội bộ hoặc provider secret.
 
@@ -1027,7 +973,6 @@ interface NotificationDto {
     | "familyLink"
     | "medicalFacility"
     | "paymentOrder"
-    | "paymentRefund"
     | "subscription"
     | "violation";
   resourceId?: Id;
@@ -1147,7 +1092,7 @@ interface AdminDashboardDto {
   doctors: { pending: number; approved: number; rejected: number };
   consultations: { total: number; completed: number; noShow: number };
   care: { activeEnrollments: number; openAlerts: number; urgentAlerts: number };
-  billing: { paidOrders: number; revenueVnd: MoneyVnd; pendingRefunds: number };
+  billing: { paidOrders: number; revenueVnd: MoneyVnd };
   generatedAt: IsoDateTime;
 }
 ```
@@ -1444,31 +1389,37 @@ revision hoặc ghi audit lặp.
 
 Các command trạng thái luôn kiểm tra `allowedActions` lại ở backend; frontend không được suy ra authorization chỉ từ trạng thái. Clinic/Clinic Admin không có endpoint hoặc actor trong DA2.
 
-### 5.6 Billing, cancel và refund
+### 5.6 Billing và hủy đơn
 
 | ID      | Method + path                               | Role                     | Request/query                                         | Response                                                           | Status                                                                                      |
 | ------- | ------------------------------------------- | ------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | BILL-01 | `GET /plans`                                | Patient                  | page/limit/sort allowlist; effective published only   | paged public Plan projection                                       | Implemented Slice D4; bounded projection + stable `_id` sort                                |
 | BILL-02 | `GET /subscriptions/me`                     | Patient                  | status/page/limit/sort allowlist                      | paged owner history + nullable `effective` immutable entitlement   | Implemented Slice D4; lifecycle authority selects current                                   |
-| BILL-03 | `POST /billing/payments/orders`             | Patient                  | `{ planId }` + `Idempotency-Key`                      | `PaymentOrderDto` + transient `paymentUrl`/`paymentQrDataUrl`      | Implemented `CC-PAY-001`; OpenAPI đã regenerate 03/11/2026                                  |
-| BILL-04 | `GET /billing/payments/orders`              | Patient                  | status/page/limit; `sortBy=createdAt`; `sortOrder=±1` | `PatientPaymentOrderPageDto`                                       | Implemented Slice D7; JWT owner scope, hard limit 100, stable `createdAt + _id` sort        |
+| BILL-03 | `POST /billing/payments/orders` | Patient | `{ planId }` + `Idempotency-Key` | `CreatePaymentOrderResponseDto` | Một đơn mở mỗi Patient. Replay đúng key và gói. URL/QR chỉ trả khi đơn còn thanh toán được. |
+| BILL-04 | `GET /billing/payments/orders`              | Patient                  | status/page/limit/orderCode/from/to; `sortBy=createdAt`; `sortOrder=±1` | `PatientPaymentOrderPageDto`                                       | Implemented Slice D7; JWT owner scope, hard limit 100, stable `createdAt + _id` sort        |
 | BILL-05 | `GET /billing/payments/orders/:id`          | Patient owner            | none                                                  | `PatientPaymentOrderDetailDto` bounded immutable order projection  | Implemented; owner-scoped, same redaction boundary as BILL-04                               |
-| BILL-06 | `POST /billing/payments/orders/:id/cancel`  | Patient owner            | none                                                  | cancelled unpaid order                                             | Implemented `CC-PAY-001`; reason/idempotency hardening chưa thuộc runtime contract hiện tại |
+| BILL-06 | `POST /billing/payments/orders/:id/cancel` | Patient owner | none | `PatientPaymentOrderDetailDto` | Chỉ hủy đơn mở còn hạn của Patient. Đơn hết hạn hoặc không thuộc Patient trả 404. |
 | BILL-07 | `GET /billing/payments/vnpay/return`        | Public/provider redirect | VNPAY params                                          | display-only `payment_verification_pending`                        | Implemented `CC-PAY-001`; IPN vẫn là authority                                              |
 | BILL-08 | `GET /billing/payments/vnpay/ipn`           | VNPAY                    | signed params                                         | provider-required acknowledgement                                  | Implemented `CC-PAY-001`; public GET                                                        |
-| BILL-09 | `POST /billing/orders/:id/refunds`          | Patient owner            | reason/reasonCode + idempotency                       | `PaymentRefundDto`                                                 | Target P1                                                                                   |
-| BILL-10 | `GET /billing/refunds/:id`                  | Owner/Admin              | none                                                  | refund                                                             | Target P1                                                                                   |
-| BILL-11 | `GET /admin/billing/orders`                 | Admin                    | status/date/user/orderCode/page                       | order page + totals                                                | Post-DA2/P1; Admin billing dashboard không thuộc P0 consumer handoff                        |
-| BILL-12 | `GET /admin/billing/orders/:id`             | Admin                    | none                                                  | order, transaction, subscription, refund                           | Post-DA2/P1; không mở rộng quyền qua Patient self-service route                             |
-| BILL-13 | `GET /admin/billing/refunds`                | Admin                    | status/date/user/page                                 | refund page + status totals                                        | Target P1                                                                                   |
-| BILL-14 | `POST /admin/billing/refunds/:id/approve`   | Admin                    | review note + optional override reason + idempotency  | refund approved after server re-evaluation                         | Target P1                                                                                   |
-| BILL-15 | `POST /admin/billing/refunds/:id/reject`    | Admin                    | rejectionReason                                       | refund rejected                                                    | Target P1                                                                                   |
-| BILL-16 | `POST /admin/billing/refunds/:id/reconcile` | Admin                    | none + idempotency                                    | refreshed refund status                                            | Target P1                                                                                   |
-| BILL-17 | `GET /billing/refunds`                      | Patient owner            | status/page                                           | `PageResult<PaymentRefundDto>`                                     | Target P1                                                                                   |
+| BILL-11 | `GET /admin/billing/orders` | super_admin | page/limit/status/from/to/orderCode/userId/reconciliationStatus/refundStatus/sortBy/sortOrder | AdminPaymentOrderPageDto | Service Admin riêng, dùng chung quy tắc lọc và phân trang với Patient |
+| BILL-12 | `GET /admin/billing/orders/:id` | super_admin | ID đơn | AdminOrderDetailDto | Dữ liệu đơn, snapshot gói, tín hiệu khoản thu/quyền lợi và thời điểm gói xếp lịch |
 | BILL-18 | `GET /subscriptions/me/usage`               | Patient                  | none                                                  | effective cycle + ordinary consultation counted/reserved/available | Implemented Slice D4 consultation meter; AI/Program/family aggregate remains separate scope |
-| BILL-19 | `POST /admin/billing/orders/:id/reconcile`  | Authorized Admin         | none + idempotency                                    | refreshed order/transaction/grant status                           | Post-DA2/P1; không mark-paid thủ công                                                       |
+| BILL-20 | `GET /admin/billing/transactions` | super_admin | page/limit/type/transactionFrom/transactionTo/orderCode/providerTransactionNo/bankCode | PaymentHistoryPageDto | Lịch sử thu, hoàn và tổng VND theo bộ lọc |
 
-IPN và refund provider callbacks không được gọi bằng browser client. `paymentUrl` và `paymentQrDataUrl` chỉ được dùng sau khi BILL-03 trả về; QR mã hóa đúng signed URL và không được persist/cache vượt quá hạn order. Payment Return UI nằm ở frontend repository riêng, chỉ hiển thị trạng thái và gọi BILL-05 để lấy nguồn chuẩn; backend Return endpoint không cấp quyền và IPN vẫn là authority. `CC-PAY-001` chỉ thu tiền mua/gia hạn Subscription; không tạo khoản phí từng Consultation. Mọi consultation-charging slice tương lai phải từ chối charge khi snapshot `quotaPolicy = care_program_included`.
+| PAY-01 request | `POST /billing/payments/orders/:id/refunds` | Patient owner | reason + Idempotency-Key | RefundSummaryDto | Runtime mock trên test |
+| PAY-01 approve | `POST /admin/billing/orders/:id/refund/approve` | super_admin | Idempotency-Key | RefundSummaryDto | Duyệt requested hoặc duyệt lại failed |
+| PAY-01 reject | `POST /admin/billing/orders/:id/refund/reject` | super_admin | reason + Idempotency-Key | RefundSummaryDto | Chỉ từ chối requested |
+
+BILL-05 trả tóm tắt refund và allowedActions. BILL-11 lọc refundStatus trên cùng phạm vi phân trang. BILL-12 trả phần refund an toàn cho Admin, gồm originalPayment, grantState, policyVersion, reviewReasons và allowedActions khi có dữ liệu. BILL-20 trả payment/refund, provider, transactionAt, parentTransactionId và các tổng incomingAmount/outgoingAmount/netAmount trước phân trang. transactionFrom/transactionTo lọc transactionAt theo khoảng [from, to). Đặt type=payment để xem khoản thu theo ngày VNPAY, type=refund để xem khoản hoàn theo ngày ghi nhận, hoặc bỏ type để xem cả hai. totalAmount giữ nghĩa tổng thu.
+
+BILL-10 đã rút khỏi runtime cùng luồng chi tiết hoàn tiền. Route chi tiết đơn Patient dùng BILL-05.
+BILL-07 trả HTML điều hướng cho trình duyệt yêu cầu HTML, hoặc JSON có
+`status=payment_verification_pending`. BILL-08 là callback giữa hai máy chủ.
+`RspCode=00` là xác nhận xử lý IPN; với phản hồi thanh toán thất bại hợp lệ,
+backend cũng có thể trả mã này sau khi cập nhật đơn. FE lấy trạng thái thanh
+toán từ BILL-05.
+
+IPN không được gọi bằng browser client. `paymentUrl` và `paymentQrDataUrl` chỉ được dùng sau khi BILL-03 trả về; QR mã hóa đúng signed URL và không được persist/cache vượt quá hạn order. Payment Return UI nằm ở frontend repository riêng, chỉ hiển thị trạng thái và gọi BILL-05 để lấy nguồn chuẩn; backend Return endpoint không cấp quyền và IPN vẫn là authority. `CC-PAY-001` chỉ thu tiền mua/gia hạn Subscription; không tạo khoản phí từng Consultation. Mọi consultation-charging slice tương lai phải từ chối charge khi snapshot `quotaPolicy = care_program_included`.
 
 `BILL-04` lấy ownership duy nhất từ JWT, không nhận owner filter, và chỉ trả immutable
 Plan summary cùng amount/currency/status/timestamps cần cho history UI. Endpoint không
@@ -1730,11 +1681,14 @@ trả `replayed = true` và server không emit lại realtime event.
 - Freshness được suy ra từ `lastCheckedAt`; quá ngưỡng chỉ gắn nhãn cần kiểm tra, không tạo status `stale`.
 - Contract endpoint chính thức và trạng thái triển khai được liệt kê tại bảng FAC-01..FAC-20 ở trên; các mã FAC không được tái sử dụng cho capability summary.
 
-#### Subscription, Payment và Refund
+#### Subscription và Payment
+
+BILL-20 lọc giao dịch thành công theo `transactionFrom` và `transactionTo` (ISO 8601 có múi giờ, khoảng [from, to)). Khoản thu dùng `providerPaidAt`, khoản hoàn mock dùng ngày ghi nhận hoàn. Khoản thu thiếu ngày đã xác minh chỉ thuộc kết quả không giới hạn ngày. API tổng hợp toàn bộ tập lọc trước phân trang và giữ dòng thu khi đơn đổi trạng thái. Quyết toán ngân hàng thuộc báo cáo riêng.
+
 
 | ID      | Chức năng và hành vi chính                                                                                                                                                                                                                                        |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| BILL-01 | Trả các Plan published trong effective window với version, giá, quota và allowlisted public benefits; không trả draft/retired, raw refund policy, audit/provider internals cho Patient.                                                                           |
+| BILL-01 | Trả các Plan published trong effective window với version, giá, quota và allowlisted public benefits; không trả draft/retired, audit/provider internals cho Patient.                                                                           |
 | BILL-02 | Trả owner-scoped subscription history và `effective` entitlement từ immutable snapshot, gồm chu kỳ/thay đổi kế tiếp safe summary; không trả PaymentOrder/gateway/grant metadata.                                                                                  |
 | BILL-03 | Tạo PaymentOrder từ Plan server-side, chụp immutable snapshot, kiểm tra duplicate/idempotency và trả URL VNPAY kèm QR tạm thời mã hóa cùng URL khi order còn payable; không tin amount từ client.                                                                 |
 | BILL-04 | Liệt kê order của Patient theo status/page để hiển thị lịch sử; transaction payload nhạy cảm không nằm trong response.                                                                                                                                            |
@@ -1742,17 +1696,10 @@ trả `replayed = true` và server không emit lại realtime event.
 | BILL-06 | Hủy order chưa thanh toán khi còn trạng thái cho phép; transition conditional để không thắng race với IPN paid.                                                                                                                                                   |
 | BILL-07 | Nhận browser redirect từ VNPAY, xác minh dữ liệu cần thiết rồi chỉ redirect/hiển thị trạng thái an toàn; không grant subscription tại browser.                                                                                                                    |
 | BILL-08 | Nhận IPN có chữ ký từ VNPAY, xử lý idempotent payment state và outbox grant; trả acknowledgement đúng đặc tả provider.                                                                                                                                            |
-| BILL-09 | Tạo một full-refund request cho paid order, snapshot policy/usage, đánh giá sơ bộ và pause paid-only benefits khi request được nhận.                                                                                                                              |
-| BILL-10 | Trả refund detail cho owner/Admin với status, reason codes và usage snapshot phù hợp; ẩn gateway/internal error khỏi Patient.                                                                                                                                     |
-| BILL-11 | Liệt kê PaymentOrder cho Admin theo status/date/user/orderCode, kèm totals và reconciliation flags; luôn phân trang.                                                                                                                                              |
-| BILL-12 | Trả Admin detail gồm order snapshot, safe transaction, subscription grant/outbox và refund relation để điều tra đối soát.                                                                                                                                         |
-| BILL-13 | Liệt kê refund queue theo status/date/user với eligibility và snapshot summary để Admin xử lý.                                                                                                                                                                    |
-| BILL-14 | Admin approve refund sau khi server re-evaluate usage; override cần reason và không được vượt invariant amount/provider/idempotency.                                                                                                                              |
-| BILL-15 | Admin reject refund với lý do, ghi audit và resume paid benefits khi policy cho phép; không gọi provider refund.                                                                                                                                                  |
-| BILL-16 | Đối soát lại refund processing/unknown với provider bằng request id ổn định; cập nhật trạng thái mà không tạo refund lần hai.                                                                                                                                     |
-| BILL-17 | Liệt kê refund của Patient theo status/page để theo dõi yêu cầu và mở detail.                                                                                                                                                                                     |
+| BILL-10 | Mã đã rút khỏi runtime cùng luồng chi tiết hoàn tiền.                                                                                                                                     |
+| BILL-11 | Liệt kê PaymentOrder cho Admin theo status/date/user/orderCode, kèm total, reconciliation flags và khoản thu gần nhất trên từng dòng của trang. Dùng refundStatus để lọc hàng chờ.                                                                                                                                              |
+| BILL-12 | Chi tiết và danh sách Admin cùng trả reconciliationStatus. nextPlanStartsAt có mặt khi gói của đơn đã xếp lịch. |
 | BILL-18 | Slice D4 trả ordinary consultation quota của chu kỳ hiệu lực từ atomic Subscription counters: `available = limit - counted - reserved`; `care_program_included` không tham gia các counter này. AI/Program/family aggregate không bị suy đoán trong response này. |
-| BILL-19 | Admin đối soát order/transaction/grant bị lệch hoặc IPN đến muộn; command idempotent và không cho mark-paid thủ công.                                                                                                                                             |
 
 #### Notification và Moderation
 
@@ -1801,7 +1748,7 @@ trả `replayed = true` và server không emit lại realtime event.
 | ADM-23 | Super Admin retire Plan để ngừng bán/gán mới; order/subscription cũ tiếp tục dùng immutable snapshot.                                        |
 | ADM-24 | Tìm AuditLogs theo domain/actor/entity/action/date với pagination và redacted metadata; log là read-only.                                    |
 | ADM-25 | Trả một audit event chi tiết nếu Admin có quyền với domain/entity tương ứng; không trả secret hoặc raw health payload.                       |
-| ADM-26 | Trả Plan version detail, refund policy, benefits và bounded audit/version summary cho editor/compare view.                                   |
+| ADM-26 | Trả Plan version detail, benefits và bounded audit/version summary cho editor/compare view.                                   |
 | ADM-27 | Exclude một chunk lỗi/duplicate/unsafe khỏi retrieval với reason; không thay đổi approval của toàn document và không xóa chunk.              |
 
 #### Dashboard projection
@@ -1860,7 +1807,6 @@ chỉ join room được backend cho phép.
 | `family-link.v1.updated`     | server → client             | link ID/status/version                                                                                   | Patient/family invitation page P1           |
 | `account.v1.banned`          | server → client             | `{ reason }`                                                                                             | Global logout/ban modal                     |
 | `payment.v1.updated`         | server → client             | safe PaymentOrder status payload                                                                         | Payment result/history                      |
-| `refund.v1.updated`          | server → client             | safe PaymentRefund status payload                                                                        | Refund detail/admin queue                   |
 
 REST vẫn là source of truth sau reconnect. Event chỉ cập nhật cache hoặc kích hoạt refetch, không thay thế persistence.
 
@@ -1905,8 +1851,6 @@ const queryKeys = {
   subscriptionUsage: ["subscriptions", "me", "usage"],
   paymentOrders: (filter: unknown) => ["payment-orders", filter],
   paymentOrder: (id: Id) => ["payment-order", id],
-  refunds: (filter: unknown) => ["refunds", filter],
-  refund: (id: Id) => ["refund", id],
   notifications: (filter: unknown) => ["notifications", filter],
   adminDashboard: (range: unknown) => ["admin-dashboard", range],
   adminUsers: (filter: unknown) => ["admin-users", filter],
@@ -1934,7 +1878,6 @@ const queryKeys = {
 | AI message completed                       | conversation, conversation list, AI quota                                              |
 | Payment IPN/status update                  | order detail/list, subscriptions, AI quota/entitlement                                 |
 | Cancel order                               | order detail/list                                                                      |
-| Refund update                              | refund detail/list, order detail/list, subscriptions, AI quota/entitlement             |
 | Account ban                                | clear all cache và auth state                                                          |
 
 ## 8. Page contracts — Public và dùng chung
@@ -1979,9 +1922,7 @@ const queryKeys = {
 | AI chat `/patient/ai`                                      | `/ai-chat`                        | conversations/messages/quota                     | AI-01..07                                    | optimistic user message; pending AI response; quota rollback on provider failure                                                |
 | Plans `/patient/plans`                                     | New                               | PlanDto[], effective entitlement                 | BILL-01/02                                   | plan comparison; hide inactive; no price from client in create order                                                            |
 | Checkout/payment result `/patient/billing/orders/:id`      | New                               | PaymentOrderDto                                  | BILL-03/05/07                                | open payment URL; poll/refetch after return; `payment.v1.updated`; never trust query success alone                              |
-| Billing history `/patient/billing`                         | New                               | orders, subscriptions, effective usage, refunds  | BILL-02/04/05/10/17/18                       | cancel allowed order via BILL-06; CTA based on `allowedActions`                                                                 |
-| Refund request `/patient/billing/orders/:id/refund`        | New P1                            | paid order + per-benefit eligibility             | BILL-05/09                                   | reason required; show usage/reason codes; paid benefits pause after accepted request; Free/safety remain; feature flag fallback |
-| Refund detail `/patient/refunds/:id`                       | New P1                            | PaymentRefundDto + order summary                 | BILL-10                                      | `refund.v1.updated`; manual-review explanatory state; no client provider retry                                                  |
+| Billing history `/patient/billing`                         | New                               | orders, subscriptions, effective usage  | BILL-02/04/05/10/18                       | cancel allowed order via BILL-06; CTA based on `allowedActions`                                                                 |
 
 Patient page guards:
 
@@ -2030,10 +1971,10 @@ Doctor route guard phải phân biệt:
 | AI document detail `/admin/ai/knowledge/:id`            | New                  | AiDocumentAdminDto + processing/chunk summary                    | ADM-18..20, ADM-27                                    | approve/reject ở document level; preview citation metadata; exclude chunk lỗi; re-ingest P1                                                             |
 | AI blacklist `/admin/ai/blacklist`                      | tab hiện tại         | keyword page                                                     | ADM-14..17                                            | normalized keyword conflicts; mutation invalidation                                                                                                     |
 | Plans `/admin/plans`                                    | New                  | all plans                                                        | ADM-07..09                                            | edit creates future-facing plan version/snapshot behavior; existing orders unchanged                                                                    |
-| Plan editor `/admin/plans/:id`                          | New                  | PlanDto version + refund policy/benefits                         | ADM-07..09, ADM-22/23/26                              | chỉ sửa draft; compare version; publish/retire có confirm và audit                                                                                      |
+| Plan editor `/admin/plans/:id`                          | New                  | PlanDto version + benefits                         | ADM-07..09, ADM-22/23/26                              | chỉ sửa draft; compare version; publish/retire có confirm và audit                                                                                      |
 | Payments `/admin/billing/orders`                        | New                  | orders/transactions/totals                                       | BILL-11/12                                            | filters, detail, reconciliation status; no manual mark-paid button                                                                                      |
-| Payment detail `/admin/billing/orders/:id`              | New                  | order, safe transaction, subscription grant, refund              | BILL-12/19                                            | timeline trạng thái/IPN/grant; reconcile theo server capability; không sửa paid thủ công                                                                |
-| Refund queue `/admin/billing/refunds`                   | New P1               | PaymentRefundDto page/totals                                     | BILL-13..16                                           | show captured/final usage and reason codes; approve re-evaluates server-side; override requires reason; `refund.v1.updated`; processing action disabled |
+| Lịch sử giao dịch `/admin/billing/transactions` | New | PaymentHistoryPageDto | BILL-20 | Khoảng ngày giao dịch, tiền vào/ra/ròng và liên kết `orderId` |
+| Payment detail `/admin/billing/orders/:id` | New | dữ liệu đơn | BILL-12 | Tra cứu khoản thu và trạng thái quyền lợi |
 | Violation list `/admin/violations`                      | `/violation-reports` | report page/totals                                               | MOD-02                                                | filter status/severity/assignee                                                                                                                         |
 | Violation detail `/admin/violations/:id`                | modal/page hiện tại  | full report/evidence/outcome                                     | MOD-03/04                                             | transition validation; admin decision required; ban action through user API                                                                             |
 | Notification campaigns `/admin/notification-campaigns` | E4 — NTF-01          | `NotificationCampaignDto` + progress                            | CAMP-01..06                                            | chỉ `super_admin`; worker batch/cursor, cancel chỉ khi draft/scheduled; inbox là source of truth                                                          |
@@ -2051,9 +1992,9 @@ Các bảng ở mục 8–11 là **hợp đồng route/API** để lập trình 
 | Nhóm giao diện    | P0 cần thiết kế/triển khai |                                                             P1 sau cut-line |                 Deferred |
 | ----------------- | -------------------------: | --------------------------------------------------------------------------: | -----------------------: |
 | Public/dùng chung |              6 trang/luồng |                                                 OAuth nằm trong trang Login |                        0 |
-| Patient           |                7 workspace | 2 workspace: Người thân, Cơ sở y tế; call/refund/medication là phần mở rộng |                        0 |
+| Patient           |                7 workspace | 2 workspace: Người thân, Cơ sở y tế; call/medication là phần mở rộng |                        0 |
 | Doctor            |                7 workspace |        1 workspace: Rule activation/read-only preview; call là phần mở rộng |                        0 |
-| Web Admin         |           10 workspace nền |                  2 workspace: Family audit, Facility; refund là tab mở rộng | 1: Notification Campaign |
+| Web Admin         |           10 workspace nền |                  2 workspace: Family audit, Facility | 1: Notification Campaign |
 
 Con số trên đếm theo **workspace người dùng nhìn thấy**, không đếm drawer, dialog hoặc route deep-link là trang mới.
 
@@ -2164,12 +2105,12 @@ Các route `/patient/care-programs/:id/onboarding`, `/patient/care-programs/:id`
 - **Hành động chính:** tạo/mở/archive hội thoại; gửi câu hỏi; mở citation; xem quota kỳ hiện tại.
 - **Trạng thái bắt buộc:** reserve/commit/release token rõ ràng; retry không trừ lặp; blocked/safety/provider-failed có thông báo riêng; citation phải có tổ chức, phiên bản, trang/section khi có; fallback không giả là câu trả lời từ nguồn.
 
-#### P-07. Trang Gói dịch vụ và thanh toán — `/patient/billing` — P0, refund P1
+#### P-07. Trang Gói dịch vụ và thanh toán — `/patient/billing` — P0
 
-- **Trang làm gì:** so sánh Free/Plus/Care, xem gói hiệu lực và usage, tạo/thanh toán đơn, theo dõi lịch sử và yêu cầu hoàn tiền nếu được bật.
-- **Component:** `CurrentSubscriptionCard`, `PlanComparison`, `PlanBenefitTable`, `AiUsageMeter`, `ConsultationUsageMeter`, `CareProgramLimit`, `FamilyLinkLimit`, `OrderList`, `OrderDetailDrawer`, `PaymentStatusTimeline`, `VnpayAction`, `ScheduledPlanChangeCard`, `RefundRequestDialog`, `RefundDetailPanel`, `UsageEligibilitySummary`.
-- **Hành động chính:** chọn/nâng/hạ gói theo `allowedActions`; tạo order; mở `paymentUrl`; hủy order chưa trả; theo dõi trạng thái; gửi refund P1.
-- **Trạng thái bắt buộc:** hiển thị snapshot của order/subscription, không gửi giá từ client; trang return luôn refetch BILL-05; pending/processing polling có backoff; phân biệt token AI và số consultation; không khóa dữ liệu/safety khi hết gói; refund không lộ lỗi provider.
+- **Trang làm gì:** so sánh Free/Plus/Care, xem gói hiệu lực và usage, tạo/thanh toán đơn, theo dõi lịch sử.
+- **Component:** `CurrentSubscriptionCard`, `PlanComparison`, `PlanBenefitTable`, `AiUsageMeter`, `ConsultationUsageMeter`, `CareProgramLimit`, `FamilyLinkLimit`, `OrderList`, `OrderDetailDrawer`, `PaymentStatusTimeline`, `VnpayAction`, `ScheduledPlanChangeCard`.
+- **Hành động chính:** chọn/nâng/hạ gói theo `allowedActions`; tạo order; mở `paymentUrl`; hủy order chưa trả; theo dõi trạng thái.
+- **Trạng thái bắt buộc:** hiển thị snapshot của order/subscription, không gửi giá từ client; trang return luôn refetch BILL-05; pending/processing polling có backoff; phân biệt token AI và số consultation; không khóa dữ liệu/safety khi hết gói.
 
 `/patient/plans` và `/patient/billing/orders/:id` có thể là deep-link tới tab hoặc drawer của trang Billing; chỉ tách route để chia sẻ URL và xử lý VNPAY return.
 
@@ -2309,21 +2250,22 @@ Route `/admin/ai/knowledge/:id` là deep-link mở `DocumentDetailDrawer`; `/adm
 
 #### A-07. Trang Gói dịch vụ — `/admin/plans` — P0
 
-- **Trang làm gì:** cấu hình version Free/Plus/Care, quota, benefit và refund policy từ giao diện Admin thay vì env.
-- **Component:** `PlanVersionTable`, `PlanStatusBadge`, `PlanCompareDrawer`, `PlanEditor`, `PricingSection`, `AiQuotaSection`, `ConsultationLimitSection`, `CareAndFamilyLimits`, `BenefitEditor`, `RefundPolicyEditor`, `HardLimitValidation`, `PlanDiffViewer`, `PublishPlanDialog`, `RetirePlanDialog`.
-- **Hành động chính:** tạo/clone draft; sửa draft; publish/retire; lên lịch plan kế tiếp theo policy.
+- **Trang làm gì:** cấu hình version Free/Plus/Care, quota, benefit từ giao diện Admin thay vì env.
+- **Component:** `PlanVersionTable`, `PlanStatusBadge`, `PlanCompareDrawer`, `PlanEditor`, `PricingSection`, `AiQuotaSection`, `ConsultationLimitSection`, `CareAndFamilyLimits`, `BenefitEditor`, `HardLimitValidation`, `PlanDiffViewer`, `PublishPlanDialog`, `RetirePlanDialog`.
+- **Hành động chính:** lấy danh sách/chi tiết Plan, tạo hoặc sửa draft, publish, retire và khởi tạo catalog mặc định qua `/admin/billing/plans`. Mọi command yêu cầu `Idempotency-Key`. Nếu FE hỗ trợ nhân bản, gửi dữ liệu bản sao qua API tạo draft.
+- Publish đặt thời điểm hiệu lực theo thời gian server và retire bản published cùng code. `FREE` chỉ được thay thế bằng publish bản mới.
 - **Trạng thái bắt buộc:** chỉ Super Admin publish/retire; một published version/code; published immutable; subscription/order cũ giữ snapshot; hard ceiling vẫn nằm trong server configuration và không cho Admin vượt.
 
 Route `/admin/plans/:id` là deep-link vào `PlanEditor`.
 
-#### A-08. Trang Thanh toán và hoàn tiền — `/admin/billing/orders` — P0, refund P1
+#### A-08. Trang Thanh toán — `/admin/billing/orders`
 
-- **Trang làm gì:** tra cứu order/transaction/subscription, xử lý đối soát; nếu P1 bật thì duyệt full refund.
-- **Component:** `BillingFilterBar`, `BillingTotals`, `OrderTable`, `ReconciliationBadge`, `OrderDetailDrawer`, `OrderSnapshot`, `SafeTransactionSummary`, `IpnTimeline`, `SubscriptionGrantPanel`, `OutboxStatusPanel`, `ReconcileAction`, `RefundQueue`, `RefundDetailPanel`, `UsageSnapshotCompare`, `EligibilityReasonList`, `ApproveRefundDialog`, `RejectRefundDialog`.
-- **Hành động chính:** mở chi tiết; chạy reconcile idempotent; P1 approve/reject/override refund sau server re-evaluation.
-- **Trạng thái bắt buộc:** không có “mark paid” thủ công; redact gateway payload/secret; late/duplicate IPN thể hiện rõ; processing refund disable action; override không vượt invariant amount/provider/idempotency.
-
-Route `/admin/billing/orders/:id` và `/admin/billing/refunds` là deep-link/tab của workspace.
+- Tra cứu danh sách đơn có phân trang, xem chi tiết và lịch sử khoản thu.
+- Danh sách và chi tiết trả `reconciliationStatus`, kèm `nextPlanStartsAt` khi gói của đơn đã xếp lịch. Dùng filter `reconciliationStatus` để tìm ca cần xử lý. `verified` không xác nhận gói đang hiệu lực cho Patient.
+- IPN xác nhận khoản thu. VNPAY Return đưa Patient về app để đọc lại đơn.
+- Worker, job và CLI chỉ phục hồi quyền lợi cho đơn đã paid có giao dịch thành công khớp số tiền.
+- Thay đổi contract BILL-19. Đã gỡ `POST /admin/billing/orders/:id/reconcile` và ngừng chạy QueryDr. Giữ dữ liệu lịch sử. Tra cứu ca thiếu IPN theo runbook.
+- Deep link chi tiết dùng `/admin/billing/orders/:id`.
 
 #### A-09. Trang Kiểm duyệt — `/admin/violations` — P0
 
@@ -2367,13 +2309,13 @@ Route `/admin/violations/:id` là deep-link mở `ViolationDetailDrawer`.
 
 Các component dùng chung dưới đây được tái sử dụng trong các trang P/D/A ở trên; không đưa chúng thành mục menu hoặc trang độc lập nếu không có nhu cầu deep-link:
 
-- Confirm dialog có reason cho cancel consultation, pause/complete/cancel enrollment, dismiss alert, lock user, publish/retire Plan/Program và refund decision.
+- Confirm dialog có reason cho cancel consultation, pause/complete/cancel enrollment, dismiss alert, lock user, publish/retire Plan/Program.
 - Consent viewer có policy version cho Care Program, audio/video consultation và Family permission.
 - File uploader có allowlist MIME/size, progress, retry, remove và virus/processing state nếu backend trả về.
 - Citation drawer hiển thị document title/version/page/section/source URL; citation không hợp lệ không được render như nguồn đáng tin.
 - Entitlement/quota dialog giải thích limit, used, reserved, remaining và reset time; consultation quota không gọi là AI credit.
 - Safety alert component dùng nội dung template đã duyệt, CTA liên hệ cơ sở y tế/cấp cứu và không chờ AI.
-- Status timeline dùng cho Consultation, Enrollment, Payment, Refund, Document ingestion và Violation; timestamp/actor hiển thị theo quyền.
+- Status timeline dùng cho Consultation, Enrollment, Payment, Document ingestion và Violation; timestamp/actor hiển thị theo quyền.
 - Unsaved-change guard cho profile, Program/Rule/Plan draft; server version conflict phải refetch/compare, không ghi đè im lặng.
 
 ### 12.7 Ma trận bao phủ chức năng → màn hình
@@ -2383,7 +2325,7 @@ Các component dùng chung dưới đây được tái sử dụng trong các tr
 | Chronic Care                     | P-05 Chương trình, D-05 Theo dõi bệnh mạn, D-06 Priority Inbox | P-01/D-01 Dashboard, P-04 Chỉ số, P-03/D-04 Tư vấn, A-04/A-05 quản trị |
 | Scheduled/on-demand consultation | P-02 Bác sĩ và đặt tư vấn, P-03/D-04 workspace Tư vấn          | Dashboard, linked Care context, review/report dialog                   |
 | AI/RAG                           | P-06 AI sức khỏe, A-06 Tri thức AI                             | Citation drawer, token quota, Care summary trong P-05/D-05             |
-| Subscription/payment             | P-07 Gói và thanh toán, A-07 Gói dịch vụ, A-08 Thanh toán      | Usage meter, order/refund drawer                                       |
+| Subscription/payment             | P-07 Gói và thanh toán, A-07 Gói dịch vụ, A-08 Thanh toán      | Usage meter, order drawer                                       |
 | Người thân P1                    | P-08 Người thân                                                | A-11 Family audit, C-04 Notification center                            |
 | Cơ sở y tế P1                    | P-09 Cơ sở y tế                                                | A-12 Danh mục/xác minh/mapping                                         |
 | Identity/privacy                 | C-01..C-03 Auth, C-06 Tài khoản, D-02 hồ sơ chuyên môn         | A-02 Users, A-03 Doctor verification                                   |
@@ -2399,7 +2341,7 @@ Mobile dùng cùng endpoint IDs và DTO với Web Client, nhưng có adapter ri�
 | Push token   | browser optional                            | DEV-01..03 khi login/token refresh, logout, OS permission hoặc account switch |
 | File         | browser File/multipart                      | Expo URI → multipart adapter                                               |
 | Network      | online chủ yếu                              | retry/backoff, offline banner, không replay mutation nguy hiểm bằng ID mới |
-| Deep link    | router URL                                  | consultation/payment/refund notification deep link allowlist               |
+| Deep link    | router URL                                  | consultation/payment notification deep link allowlist               |
 | Call         | WebRTC browser                              | React Native WebRTC foreground P1                                          |
 | Biometrics   | Không                                       | chỉ mở secure credential, không thay backend authentication                |
 
@@ -2497,16 +2439,16 @@ Mỗi page đọc dữ liệu từ server phải có:
 - Mutation pending: disable action gây duplicate.
 - Conflict state 409: refetch trước khi cho thao tác tiếp.
 - Stale/reconnecting indicator cho socket-dependent page.
-- Feature-disabled state cho refund/WebRTC/FCM P1.
+- Feature-disabled state cho WebRTC/FCM P1.
 - Accessibility: keyboard focus, label, error association và trạng thái không chỉ thể hiện bằng màu.
 
 Không dùng optimistic update cho:
 
 - Slot booking/cancel nếu chưa có server acknowledgement.
 - Doctor call-next.
-- Payment paid/refunded.
+- Payment paid.
 - Subscription activation/revocation.
-- Admin ban/verification/refund approval.
+- Admin ban/verification.
 
 Có thể optimistic cho message bằng `clientMessageId`, notification read và một số profile field, nhưng phải rollback khi server từ chối.
 
@@ -2516,7 +2458,6 @@ Có thể optimistic cho message bằng `clientMessageId`, notification read và
 - Chat/file URL cần authorization hoặc signed URL policy; không coi URL Cloudinary là quyền truy cập.
 - Admin dashboard không trả raw health content, AI prompt hoặc chat content.
 - Payment page không hiển thị gateway payload/signature.
-- Refund page không hiển thị provider internal error cho patient; map sang trạng thái an toàn.
 - AI page luôn hiển thị disclaimer; emergency response có CTA phù hợp.
 - Không đưa access/refresh token, OTP, health content hoặc payment params vào analytics/log frontend.
 - Web không persist refresh token trong Zustand/localStorage/sessionStorage; refresh token đi bằng cookie `HttpOnly + Secure + SameSite`. Access token ngắn hạn ưu tiên giữ trong memory và tuyệt đối không `console.log`.
@@ -2576,3 +2517,10 @@ phát lại secret. Regenerate cần key mới để phát artifact mới; recei
 `docs/fe-integration/fe-api-types.ts`.
 
 ICE configuration hỗ trợ shared-secret và Metered cấu hình sẵn. Với Metered, `expiresAt` của REST và `relayCredentialExpiresAt` trong ack join là `null` vì backend không biết thời điểm hết hạn. STUN entry không có username/credential; TURN entry có. Consumer phải xử lý contract này trước khi bật Metered.
+## Hành vi sau cập nhật review merge 0800252
+
+- `POST /api/v1/auth/password-recovery` giữ phản hồi `201` chung cho mọi email hợp lệ. Luồng local đủ điều kiện xếp OTP qua outbox. UI dùng hướng dẫn Google chung và dữ liệu phương thức đăng nhập từ hồ sơ đã xác thực.
+- `PATCH /api/v1/users/me` giữ giấy tờ hiện tại khi bỏ qua trường giữ lại. File mới được thêm vào danh sách giữ lại. `verificationDocuments` là alias của `existingVerificationDocuments`, và hai giá trị khác nhau khi cùng gửi trả `400`. Chỉ giữ tham chiếu thuộc hồ sơ hiện tại. Nếu danh sách đã thay đổi khi lưu, API trả `409` để client đọc lại.
+- `POST /api/v1/ai-documents/{id}/rag-ingesting` trả tài liệu `pending_ingestion` với version mới. Tài liệu đã xếp hàng, đổi trạng thái đồng thời hoặc không đủ điều kiện trả `409`. Worker thử lại trong cùng version và giữ bước activate riêng.
+- `POST /api/v1/care-reports/{id}/summaries` mặc định `language=vi`. `force=true` tạo version mới. Bản được tái sử dụng phải đúng ngôn ngữ, người đọc và prompt version. Nếu hết số lượt giải quyết xung đột ghi, API trả `409`.
+- `POST /api/v1/ai-assistant/conversations/{conversationId}/message` sử dụng `Idempotency-Key` cho một lượt gửi. Gửi lại cùng key đang xử lý hoặc đã hoàn tất trả `409`. Khi đã hoàn tất, tải lại hội thoại để lấy câu trả lời. Exchange, counters và quota được commit cùng nhau.

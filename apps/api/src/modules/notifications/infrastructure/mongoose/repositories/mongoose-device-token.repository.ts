@@ -20,28 +20,29 @@ export class MongooseDeviceTokenRepository implements DeviceTokenRepository {
     userId: string;
     token: string;
     platform: 'ios' | 'android' | 'web';
+    locale?: 'vi' | 'en';
     sessionFamilyId?: string;
   }) {
     const now = new Date();
     const tokenHash = pushTokenHash(input.token);
     const tokenCiphertext = encryptPushToken(input.token);
+    const fields = {
+      userId: new Types.ObjectId(input.userId),
+      platform: input.platform,
+      lastSeenAt: now,
+      tokenCiphertext,
+      sessionFamilyId: input.sessionFamilyId,
+      ...(input.locale ? { locale: input.locale } : {}),
+    };
     let device;
     try {
       device = await this.model
         .findOneAndUpdate(
           { tokenHash },
-          {
-            $set: {
-              userId: new Types.ObjectId(input.userId),
-              platform: input.platform,
-              lastSeenAt: now,
-              tokenCiphertext,
-              sessionFamilyId: input.sessionFamilyId,
-            },
-          },
+          { $set: fields },
           { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
         )
-        .select('_id platform lastSeenAt +tokenCiphertext')
+        .select('_id platform locale lastSeenAt +tokenCiphertext')
         .lean()
         .exec();
     } catch (error) {
@@ -49,18 +50,10 @@ export class MongooseDeviceTokenRepository implements DeviceTokenRepository {
       device = await this.model
         .findOneAndUpdate(
           { tokenHash },
-          {
-            $set: {
-              userId: new Types.ObjectId(input.userId),
-              platform: input.platform,
-              lastSeenAt: now,
-              tokenCiphertext,
-              sessionFamilyId: input.sessionFamilyId,
-            },
-          },
+          { $set: fields },
           { returnDocument: 'after' },
         )
-        .select('_id platform lastSeenAt +tokenCiphertext')
+        .select('_id platform locale lastSeenAt +tokenCiphertext')
         .lean()
         .exec();
     }
@@ -68,6 +61,7 @@ export class MongooseDeviceTokenRepository implements DeviceTokenRepository {
     return {
       id: String(device._id),
       platform: device.platform,
+      ...(device.locale ? { locale: device.locale as 'vi' | 'en' } : {}),
       lastSeenAt: device.lastSeenAt,
       version: pushDeviceVersion(device.tokenCiphertext),
     };
@@ -76,7 +70,7 @@ export class MongooseDeviceTokenRepository implements DeviceTokenRepository {
   async listForUser(userId: string, page = 1, limit = 20) {
     const rows = await this.model
       .find({ userId: new Types.ObjectId(userId) })
-      .select('_id platform lastSeenAt +tokenCiphertext')
+      .select('_id platform locale lastSeenAt +tokenCiphertext')
       .sort({ lastSeenAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit + 1)
@@ -85,6 +79,7 @@ export class MongooseDeviceTokenRepository implements DeviceTokenRepository {
     return rows.map((row) => ({
       id: String(row._id),
       platform: row.platform,
+      ...(row.locale ? { locale: row.locale as 'vi' | 'en' } : {}),
       lastSeenAt: row.lastSeenAt,
       version: pushDeviceVersion(row.tokenCiphertext),
     }));

@@ -432,7 +432,7 @@ Các lịch đã accepted trước CC-013 và thiếu ledger chỉ được mi�
 32. Khi hết số lượt, Patient có thể chờ cycle mới, nâng gói hoặc mua add-on. Safety alert vẫn hoạt động và tình huống khẩn cấp phải hướng tới cơ sở y tế/cấp cứu. Sau `CC-013A`, consultation đủ điều kiện từ urgent alert không bị chặn bởi quota consultation thông thường và không thu phí riêng.
 33. AI chat dùng `aiTokenLimit` làm quota chính, tính trên tổng input + output token đã commit trong kỳ. `aiRequestLimit` là giới hạn phụ chống spam và trường hợp request rất nhỏ; summary job có ngân sách token riêng. Các giới hạn này không dùng chung với consultation limit. Artifact khởi đầu dùng quota ngày: `FREE = 10 request / 25,000 token`, `PLUS = 40 / 120,000`, `CARE = 80 / 250,000`.
     33a. Trước khi gọi model, backend reserve một envelope `estimatedInputTokens + maxOutputTokens` trong usage ledger để admission atomically. Khi Gemini trả kết quả, backend phải lấy `response.usageMetadata.promptTokenCount` và `candidatesTokenCount` của **mọi** provider call thuộc request (phân tích ảnh, trả lời chính và tóm tắt topic nếu có), commit tổng token thực tế vào `AiUsageDaily` và release phần dư. Estimate chỉ là mức giữ chỗ, không là số liệu quyết toán. Request lỗi/timeout phải release reservation; retry dùng idempotency key để không trừ token hai lần. Nếu không nhận được usage metadata, không được âm thầm quay về `text.length / 4`: giữ reservation để reconciliation/audit hoặc áp dụng policy fail-closed đã version hóa.
-34. PaymentOrder dùng state machine `created|pending|processing|paid|failed|expired|cancelled|refund_pending|refunded`; mọi transition là conditional, có actor/source/time và audit. Timeout/unknown không được tự chuyển thành failed nếu chưa đối soát provider.
+34. PaymentOrder dùng state machine `created|pending|processing|paid|failed|expired|cancelled`; mọi transition là conditional, có actor/source/time và audit. Timeout/unknown không được tự chuyển thành failed khi chưa có kết quả xác minh từ IPN.
 35. Trong một Mongo transaction, IPN hợp lệ upsert PaymentTransaction, chuyển order sang paid và ghi đúng một `SubscriptionGrantRequested` OutboxEvent. Không gọi VNPAY hoặc dịch vụ ngoài trong transaction.
 36. Worker cấp Subscription idempotent theo `sourceOrderId`/grant key. Lỗi worker được retry; không tạo payment mới và không chuyển order paid về pending.
 37. Reconciliation phải phát hiện order processing quá lâu, paid-without-grant, duplicate/mismatch provider reference và xác minh lại trước thao tác sửa trạng thái.
@@ -448,11 +448,11 @@ Các lịch đã accepted trước CC-013 và thiếu ledger chỉ được mi�
     pagination hard limit 100 và stable sort `createdAt + _id`.
 46. PaymentOrder history chỉ trả bounded projection gồm order identity, public status,
     amount/currency, Plan `code/name/version` từ immutable order snapshot và các
-    timestamp public có nguồn thật. Không trả raw order snapshot, benefit/refund rule,
+    timestamp public có nguồn thật. Không trả raw order snapshot, các quy tắc quyền lợi,
     PaymentTransaction, VNPAY/IPN/Return, gateway, reconciliation, grant, outbox hoặc
     audit metadata. Empty history là kết quả hợp lệ; projection corrupt fail-closed.
 47. Patient Plan catalog chỉ trả Plan `published` trong cửa sổ hiệu lực, dùng public
-    projection bounded và pagination hard limit. Draft/retired, refund policy nội bộ,
+    projection bounded và pagination hard limit. Draft/retired,
     audit/source và provider configuration không thuộc Patient response.
 48. `GET /subscriptions/me` trả history owner-scoped cùng `effective` Subscription do
     billing lifecycle authority hiện hữu lựa chọn. Entitlement lấy từ immutable
@@ -480,20 +480,22 @@ Các lịch đã accepted trước CC-013 và thiếu ledger chỉ được mi�
 5. State transition, authorization, công thức quota và quy tắc một active Subscription/một `in_consultation` là invariant trong code/database constraint, không phải cấu hình Admin.
 6. Mọi thay đổi cấu hình qua Admin phải validate hard ceiling, có `effectiveFrom`, actor/reason và `AuditLogs`; thay đổi chỉ áp dụng cho dữ liệu/chu kỳ mới trừ khi có migration được duyệt rõ ràng.
 
-## Chính sách hoàn tiền toàn phần (P1)
+## Hoàn tiền (đợt sau)
 
-1. DA2 chỉ hỗ trợ hoàn toàn bộ tiền đúng một lần cho một `PaymentOrder` đã thu tiền. Không hỗ trợ hoàn một phần, nhiều lần, chargeback hoặc tự động hoàn khi hủy consultation.
-2. Điều kiện hoàn tiền không dùng một tỷ lệ sử dụng chung. Hệ thống đánh giá riêng từng quyền lợi trả phí theo `refundPolicy` của phiên bản Plan đã được snapshot trong `PaymentOrders.orderSnapshot`.
-3. Yêu cầu thông thường chỉ hợp lệ khi người yêu cầu là chủ order, order đang `paid`, còn trong `refundWindowHours` và chưa có refund lifecycle trước đó. Lỗi thanh toán/hệ thống như thu trùng, đã thu nhưng không cấp quyền hoặc cấp sai quyền được đưa vào `review_required` thay vì tự động từ chối.
-4. Khi nhận yêu cầu, hệ thống chụp `usageSnapshot` gồm AI token đã dùng, consultation đang giữ chỗ/đã tính lượt, Doctor review đã hoàn thành, báo cáo trả phí đã tạo và nhiệm vụ Care trả phí đã hoàn thành. Quyền lợi Free và cảnh báo an toàn không được tính để chặn hoàn tiền.
-5. Consultation mới chỉ `reserved` phải được hủy/giải phóng reservation theo chính sách consultation trước khi xét hoàn tiền. Consultation đã `counted` hoặc `no_show`, Doctor review đã hoàn thành và đầu ra trả phí đã phát sinh được so với từng ngưỡng trong policy; không quy đổi tất cả thành một phần trăm mơ hồ.
-6. Transaction tạo request phải chuyển order `paid -> refund_pending`, tạo `PaymentRefunds`, lưu policy/usage snapshot và tạm dừng việc tạo hành động trả phí mới. Patient vẫn truy cập dữ liệu của mình, quyền Free và safety alert.
-7. Ngay trước khi Admin duyệt, backend phải chụp `finalUsageSnapshot` và đánh giá lại để ngăn race giữa sử dụng dịch vụ và duyệt refund. Nếu không còn đủ điều kiện thì không gọi provider; request bị reject hoặc chuyển `review_required` theo reason code.
-8. Mọi refund cần Admin duyệt. Admin chỉ được override ngưỡng sử dụng cho trường hợp ngoại lệ có lý do; không được bỏ qua invariant số tiền không vượt khoản đã thu, đúng giao dịch provider, một refund lifecycle/order và idempotency. Quyết định/override phải vào `AuditLogs` với `domain = billing`.
-9. Worker gọi VNPAY ngoài MongoDB transaction và giữ nguyên `providerRequestId` khi retry. Timeout/kết quả không xác định chuyển `manual_review`; phải query/reconcile provider trước lần gọi tiếp theo.
-10. Chỉ khi provider xác nhận thành công mới chuyển refund sang `succeeded`, order sang `refunded` và hủy đúng Subscription grant. Khi reject hoặc provider failure đã có kết luận, order trở về `paid` và quyền lợi trả phí được mở lại.
-11. `refundPolicy` là cấu hình nghiệp vụ có version do Admin quản lý trong Plan draft rồi publish; sửa Plan không hồi tố order cũ. ENV chỉ giữ feature flag/kill switch, provider timeout, số lần retry và hard ceiling kỹ thuật.
-12. Giá trị seed khuyến nghị để review sản phẩm là `refundType = full_only`, `refundWindowHours = 168`, mọi ngưỡng sử dụng trả phí bằng `0`, `requireAdminApproval = true`. Đây là mặc định kỹ thuật, phải được chủ sản phẩm rà soát trước khi phát hành và không thay thế điều khoản pháp lý.
+Luồng hoàn tiền đã rút khỏi Billing hiện hành. Phạm vi đang chạy gồm tạo đơn,
+thanh toán, hủy đơn chưa thanh toán, cấp gói và tra cứu khoản thu.
+
+## Lịch sử thu tiền Admin
+
+Admin tra cứu đơn, khoản thu và thời điểm bắt đầu của gói đã xếp lịch.
+IPN hợp lệ là nguồn xác nhận tự động. Khi chưa có bằng chứng thu, Admin tra cứu Merchant Portal và tình trạng callback.
+Job và CLI nội bộ phục hồi quyền lợi từ khoản thu khớp đơn.
+IPN có mã giao dịch thứ hai được lưu dấu vết để kiểm tra. Khoản này nằm ngoài lịch sử thu tự động và không cấp quyền lợi lần hai.
+Lịch sử thu tiền hiển thị
+các giao dịch VNPAY đã được xác nhận, với tổng VND tính trên cả kỳ lọc. Thời
+điểm thu lấy từ bằng chứng VNPAY. Dòng thu vẫn hiển thị khi đơn đổi trạng thái.
+Số tiền quyết toán ngân hàng được xử lý ở phạm vi riêng.
+
 
 ## Notification, Outbox và worker
 
@@ -554,7 +556,7 @@ Sản phẩm hỗ trợ:
 - Gói hội viên và quota kiểm soát quyền lợi AI.
 - Ba tier `Free`, `Plus`, `Care` lần lượt phục vụ theo dõi cơ bản, tự theo dõi nâng cao và chương trình có Doctor đồng hành. Clinic/Clinic Admin chưa thuộc phạm vi DA2.
 - Mọi enrollment đều bắt buộc Doctor assignment để xác định ownership; chỉ tier Care mặc định có quyền lợi Doctor review theo cadence đã snapshot.
-- Thanh toán, cancel payment order và full refund có quản trị viên duyệt.
+- Thanh toán và hủy đơn chưa trả.
 - Quản trị người dùng, hồ sơ bác sĩ, tri thức AI, billing và báo cáo vi phạm.
 
 Khi có dấu hiệu khẩn cấp, hệ thống phải hướng người dùng tới cơ sở y tế hoặc dịch vụ cấp cứu phù hợp, không tiếp tục mô phỏng chẩn đoán.
@@ -601,7 +603,7 @@ Backend trở thành repository NestJS độc lập. REST types phía frontend �
 - Hỏi AI, xem citation/lịch sử và phần trăm quota token còn lại.
 - Xem Plans, tạo PaymentOrder, xem lịch sử PaymentOrder owner-scoped, mở chi tiết để
   theo dõi kết quả thanh toán và xem Subscription.
-- Cancel order chưa thanh toán; gửi full-refund request cho order đã paid.
+- Hủy order chưa thanh toán.
 - Review bác sĩ sau consultation completed và gửi ViolationReport.
 - Nhận notification trong app và FCM trên mobile.
 
@@ -626,7 +628,6 @@ Backend trở thành repository NestJS độc lập. REST types phía frontend �
 - Approve/reject hồ sơ bác sĩ kèm lý do.
 - Quản lý Plans và trạng thái hiển thị.
 - Xem PaymentOrders, PaymentTransactions và trạng thái đối soát.
-- Review/approve/reject PaymentRefunds; provider call do worker thực hiện.
 - Quản lý tài liệu RAG và blacklist keywords.
 - Admin tạo/chỉnh draft Care Program và Rule theo permission, publish/retire Program và retire Rule; mọi Doctor `active + approved` có thể activate Rule version sau server validation, không có bước duyệt riêng.
 - Xử lý ViolationReports theo workflow bốn trạng thái.
@@ -802,7 +803,7 @@ roadmap; không thực hiện iOS trong phạm vi RTC-02.
 - `ai_manager` quản lý upload/draft/metadata và yêu cầu ingest; Admin duyệt độc lập ở cấp `AiDocuments`. Trạng thái trên chunk là bản sao phục vụ Atlas filter. Chunk lỗi có thể bị loại riêng nhưng không yêu cầu duyệt từng chunk.
 - AI response phải có safety policy/disclaimer và không chẩn đoán.
 
-### 5.7 Billing, cancel và refund
+### 5.7 Billing và hủy đơn
 
 - Free giữ HealthMetrics, biểu đồ cơ bản, safety alert, một Care Program cơ bản, in-app notification và quota AI cơ bản.
 - Plus bổ sung nhiều Care Program, báo cáo 7/30/90 ngày, weekly AI summary, smart reminder, medication reminder, export và quota AI cao hơn.
@@ -821,24 +822,19 @@ stateDiagram-v2
     pending --> paid: IPN hợp lệ
     pending --> expired: Hết hạn
     cancelled --> paid: Late valid IPN
-    paid --> refund_pending: Tạo refund request
-    refund_pending --> paid: Reject/fail có kết luận
-    refund_pending --> refunded: Provider xác nhận thành công
 ```
 
-- Return URL chỉ hiển thị trạng thái; IPN hợp lệ mới ghi nhận paid và tạo outbox event yêu cầu cấp quyền lợi.
+- Return URL đưa Patient về app đọc lại đơn. IPN thành công hợp lệ ghi nhận paid và tạo outbox event yêu cầu cấp quyền lợi.
 - API P0: `POST /billing/payments/orders` (Patient, bắt buộc `Idempotency-Key`, server nhận `planId` nhưng tự chụp giá/quyền lợi và trả `paymentUrl`/`paymentQrDataUrl` khi order còn payable), `GET /billing/payments/orders` (Patient-only owner history, status/page/limit/sort allowlist, bounded snapshot projection), `GET /billing/payments/orders/:id` (chỉ owner; Return UI dùng để đọc trạng thái), `POST /billing/payments/orders/:id/cancel` (chỉ owner, chỉ unpaid) và public `GET /billing/payments/vnpay/ipn` theo callback contract của VNPAY. API không nhận amount, benefit, transaction reference hoặc trạng thái từ client.
 - Khi provider feature flag tắt, hệ thống từ chối tạo order mới nhưng vẫn nhận IPN hợp lệ cho order đã tạo; điều này ngăn phát sinh giao dịch mới mà không bỏ sót tiền đã thu.
-- Duplicate IPN không tạo hai subscriptions.
+- Mỗi Patient chỉ có một đơn `created|pending` còn hạn. Cùng key và cùng `planId` trả lại đơn cũ. Key dùng lại với gói khác trả conflict.
+- IPN thất bại hợp lệ trên đơn đang mở còn hạn chuyển đơn sang `failed`. IPN thành công hợp lệ đến sau vẫn được ghi nhận và IPN thất bại đến sau không ghi đè giao dịch thành công.
+- Gói kỳ sau bắt đầu tại ngày đã xếp lịch. Request đọc quyền và worker dùng chung logic chuyển kỳ trước khi xét Free. Duplicate IPN không tạo grant thứ hai.
 - Mỗi paid order tạo một Subscription grant có `sourceOrderId` unique.
 - Worker cấp grant idempotent và reconciliation phục hồi trường hợp paid-without-grant. DA2 dùng state machine + Mongo transaction + transactional outbox, chưa dùng Saga framework.
 - Cancel order chỉ dành cho `created|pending`; không gọi refund provider.
 - Late valid IPN của order cancelled/expired vẫn phải ghi nhận, không bỏ qua tiền đã thu.
-- Full refund MVP: patient request, admin approve/reject, worker gọi VNPAY, timeout chuyển `manual_review` để đối soát.
-- Refund không xét theo một phần trăm sử dụng chung. Mỗi phiên bản Plan có `refundPolicy` riêng; policy được snapshot vào order và đánh giá theo từng quyền lợi trả phí như AI token, consultation đã tính lượt, Doctor review, báo cáo và nhiệm vụ Care trả phí.
 - Khi tạo yêu cầu, hệ thống chụp mức sử dụng và tạm dừng hành động trả phí mới nhưng vẫn giữ dữ liệu, quyền Free và cảnh báo an toàn. Backend kiểm tra lại mức sử dụng ngay trước khi Admin duyệt để tránh race condition.
-- Lỗi thu trùng/đã thu nhưng chưa cấp hoặc cấp sai quyền đi vào `review_required`. Admin có thể duyệt ngoại lệ với lý do và audit, nhưng không thể vượt số tiền đã thu hoặc tạo nhiều refund cho cùng order.
-- Chỉ khi provider xác nhận refund thành công mới chuyển order `refunded` và cancel đúng subscription grant.
 - Partial refund, chargeback, auto-approve và auto-refund do hủy consultation nằm ngoài DA2.
 
 ### 5.8 Notification, Outbox và worker
@@ -854,7 +850,7 @@ MongoDB transaction
 ```
 
 - Outbox đảm bảo side effect không mất sau commit.
-- BullMQ phục vụ reminder, expiration, no-show, notification retry, RAG ingestion và payment/refund reconciliation.
+- BullMQ phục vụ reminder, expiration, no-show, notification retry, RAG ingestion và payment reconciliation.
 - Consumer phải idempotent vì delivery là at-least-once.
 
 ## 6. Kiến trúc hệ thống đích
@@ -892,7 +888,7 @@ Backend sử dụng Modular Monolith, chia theo capability:
 | chronic-care            | CarePrograms, CareRules, PatientCarePrograms, CareTasks, HealthEvaluations, CareAlerts, CareReports, CareSummaries, FamilyLinks, FamilyPermissions, FamilyReminders |
 | care-directory          | MedicalFacilities, MedicalFacilityRevisions, MedicalSpecialties, DiseaseSpecialties, FacilityCommandReceipts                                                         |
 | ai-advisory             | AiConversations, AiMessages, AiUsageDaily, AiDocuments, AiDocumentChunks, BlacklistKeywords                                                                         |
-| billing                 | Plans, PaymentOrders, PaymentTransactions, Subscriptions, SubscriptionAddOns, ConsultationUsages, PaymentRefunds                                                    |
+| billing                 | Plans, PaymentOrders, PaymentTransactions, Subscriptions, SubscriptionAddOns, ConsultationUsages                                                    |
 | notifications           | NotificationCampaigns, Notifications, UserDevices, OutboxEvents                                                                                                    |
 | moderation              | ViolationReports                                                                                                                                                    |
 | platform-audit          | AuditLogs dùng chung, phân biệt bằng `domain`                                                                                                                       |
@@ -917,7 +913,7 @@ Nguyên tắc:
 - OpenAPI là nguồn contract chuẩn giữa backend và frontend repository.
 - Lỗi chuẩn: `code`, `message`, `details`, `correlationId`.
 - Pagination chuẩn: `items`, `page`, `limit`, `total`, `hasNext`.
-- Command có nguy cơ retry như booking, message, create order, cancel và refund dùng `Idempotency-Key` hoặc conditional transition.
+- Command có nguy cơ retry như booking, message, create order và cancel dùng `Idempotency-Key` hoặc conditional transition.
 - Socket event có version, ví dụ `consultation.v1.updated`, `message.v1.created`, `queue.v1.changed`, `notification.v1.created`.
 - Frontend integration chi tiết theo từng page nằm trong `docs/integration-contract.md`.
 
@@ -931,7 +927,7 @@ Nguyên tắc:
 | Realtime         | Socket.IO, Redis Adapter, WebRTC, TURN                | Chat, notification, queue và call signaling/media                      |
 | AI               | Google GenAI SDK, Atlas Vector Search                 | AI advisory, summary và RAG                                            |
 | Files/push/email | Cloudinary, FCM, Nodemailer                           | Attachment, push notification và email                                 |
-| Payment          | VNPAY Sandbox                                         | Payment, query/reconciliation và full-refund P1                        |
+| Payment          | VNPAY Sandbox                                         | Thanh toán, IPN và phục hồi quyền lợi nội bộ                        |
 | Frontend         | React, Vite, TanStack Query, Zustand, Tailwind/Shadcn | Web Client và Web Admin                                                |
 | Mobile           | React Native, Expo                                    | Patient/doctor critical flows                                          |
 | Quality          | Jest, Supertest, k6, GitHub Actions                   | Unit, integration, E2E, load test và CI/CD                             |
@@ -948,7 +944,7 @@ Nguyên tắc:
 | AI models/endpoints trùng                          | Một AI Conversation/Message model và capability services                                                                                                       |
 | Presence trong process                             | Redis TTL/heartbeat và Socket.IO Redis Adapter                                                                                                                 |
 | Notification side effect trực tiếp                 | Notification + transactional outbox + worker                                                                                                                   |
-| Billing DA1 chưa có implementation                 | DA2 hiện đã có Plan lifecycle, AI quota, VNPAY Sandbox payment/IPN, cancel unpaid order, Subscription grant và reconciliation; refund vẫn P1                   |
+| Billing DA1 chưa có implementation                 | DA2 hiện đã có Plan lifecycle, AI quota, VNPAY Sandbox payment/IPN, cancel unpaid order, Subscription grant và phục hồi grant; PAY-01 hiện chạy mock trên test, hoàn tiền thật chưa bật                   |
 | Health Metrics mới dừng ở ghi nhận/cảnh báo đơn lẻ | Care Program, monitoring adherence, rule evaluation, Care Alert và Doctor Priority Inbox                                                                       |
 | Frontend/backend cùng monorepo                     | Backend monorepo chỉ giữ API/contract; frontend Patient/Doctor/Admin và Payment Return UI nằm ở repository riêng, ghép API sau bằng OpenAPI/realtime canonical |
 
@@ -989,7 +985,7 @@ Các API/page hiện tại và API/page đích được phân biệt rõ trong `
 - IoT/Bluetooth medical device, chia sẻ dữ liệu sức khỏe chi tiết cho người thân và tích hợp nhà thuốc/bảo hiểm.
 - Microservices, Kafka, Kubernetes và scale claim chưa được đo.
 
-Full refund mặc định không thuộc committed scope. Chỉ nhận trước feature freeze khi payment/cancel/IPN/reconciliation P0 đã xanh và còn capacity đã xác nhận; nếu không, giữ `VNPAY_REFUND_ENABLED=false`.
+PAY-01 chạy qua MockRefundProvider trong môi trường test bật cờ. Patient gửi yêu cầu trong 7 ngày từ ngày thanh toán do provider xác nhận. super_admin duyệt, từ chối hoặc duyệt lại hồ sơ failed. Quyền của đơn bị tạm dừng khi duyệt. Mock lỗi hoặc timeout ghi failed. Mock thành công ghi dòng tiền ra mô phỏng, đảo đúng grant và giữ đơn paid. Admin và Patient vẫn đọc được trạng thái lịch sử. Gate hoàn tiền thật còn mở.
 
 ## 12. Tiêu chí hoàn thành
 

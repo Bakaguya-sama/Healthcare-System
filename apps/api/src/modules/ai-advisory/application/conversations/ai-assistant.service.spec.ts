@@ -14,13 +14,12 @@ describe('AiAssistantService quota settlement', () => {
       release: jest.fn().mockResolvedValue(undefined),
       markUsageReconciliationRequired: jest.fn().mockResolvedValue(undefined),
     };
+    const session = {};
     const orchestration = {
-      sendMessage: jest.fn().mockResolvedValue({
-        statusCode: 200,
-        message: 'Message processed successfully',
-        // Represents the final answer plus an image description/topic call.
-        quotaUsage: { inputTokens: 2_417, outputTokens: 318 },
-        data: { finalAiResponse: 'short reply' },
+      sendMessage: jest.fn(async (...args) => {
+        const usage = { inputTokens: 2_417, outputTokens: 318 };
+        await args[4](usage, session);
+        return { quotaUsage: usage, data: { finalAiResponse: 'short reply' } };
       }),
     };
     const service = new AiAssistantService(
@@ -50,12 +49,33 @@ describe('AiAssistantService quota settlement', () => {
       'chat-request-1',
     );
 
-    expect(quota.commit).toHaveBeenCalledWith({
-      reservationId: '507f1f77bcf86cd799439011',
-      inputTokens: 2_417,
-      outputTokens: 318,
-    });
+    expect(quota.commit).toHaveBeenCalledWith(
+      {
+        reservationId: '507f1f77bcf86cd799439011',
+        inputTokens: 2_417,
+        outputTokens: 318,
+      },
+      session,
+    );
     expect(result).not.toHaveProperty('quotaUsage');
+    for (const status of ['reserved', 'committed']) {
+      quota.reserve.mockResolvedValueOnce({
+        reservationId: '507f1f77bcf86cd799439011',
+        status,
+        replayed: true,
+      });
+      await expect(
+        service.sendMessage(
+          '507f1f77bcf86cd799439012',
+          '507f1f77bcf86cd799439013',
+          { message: 'hello' },
+          [],
+          'chat-request-1',
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+    }
+    expect(orchestration.sendMessage).toHaveBeenCalledTimes(1);
+    expect(quota.commit).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the reservation for reconciliation when provider usage metadata is missing', async () => {
@@ -75,18 +95,33 @@ describe('AiAssistantService quota settlement', () => {
       sendMessage: jest.fn().mockRejectedValue(missingUsage),
     };
     const service = new AiAssistantService(
-      {} as never, {} as never,
+      {} as never,
+      {} as never,
       { get: jest.fn().mockReturnValue('test-key') } as never,
-      {} as never, {} as never, {} as never, {} as never, {} as never,
-      {} as never, undefined, undefined, undefined,
-      {} as never, {} as never, orchestration as never, quota,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      undefined,
+      undefined,
+      undefined,
+      {} as never,
+      {} as never,
+      orchestration as never,
+      quota,
     );
 
-    await expect(service.sendMessage(
-      '507f1f77bcf86cd799439012',
-      '507f1f77bcf86cd799439013',
-      { message: 'hello' }, [], 'chat-request-metadata-missing',
-    )).rejects.toBe(missingUsage);
+    await expect(
+      service.sendMessage(
+        '507f1f77bcf86cd799439012',
+        '507f1f77bcf86cd799439013',
+        { message: 'hello' },
+        [],
+        'chat-request-metadata-missing',
+      ),
+    ).rejects.toBe(missingUsage);
 
     expect(quota.markUsageReconciliationRequired).toHaveBeenCalledWith(
       '507f1f77bcf86cd799439011',

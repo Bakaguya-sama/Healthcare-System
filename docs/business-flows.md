@@ -225,7 +225,10 @@ không được bật ngầm. ETA chưa có policy đo lường nên tiếp tụ
 1. Patient gửi `planId` và `Idempotency-Key`; server snapshot giá/quyền lợi.
 2. Backend trả signed payment URL/QR; Return chỉ hiển thị trạng thái chờ.
 3. Signed IPN hợp lệ là authority chuyển order `paid` và enqueue grant request.
-4. Worker cấp Subscription hoặc queue renewal đúng một lần.
+4. Worker cấp Subscription hoặc xếp lịch kỳ tiếp theo đúng một lần.
+5. Tại ngày đã xếp lịch, luồng phân giải quyền lợi hoặc worker mở kỳ mới từ snapshot lúc mua. Nếu toàn bộ kỳ đã qua, backend ghi lịch sử kỳ đã hết hạn trước khi xét quyền Free.
+
+Mỗi Patient có tối đa một đơn `created|pending` còn hạn. Retry cùng key và cùng gói trả đơn cũ. Đơn quá hạn hiển thị `expired` và không thể hủy. Callback thất bại không ghi đè giao dịch thành công. Worker quét theo batch và tiếp tục khi một đơn lỗi hoặc bị giữ lại vì đã có gói chờ khác.
 
 **Ngoại lệ:** invalid signature/amount không đổi state; duplicate/late IPN
 idempotent; paid-without-grant được reconciliation; cancel chỉ áp dụng unpaid
@@ -235,11 +238,24 @@ order; feature flag tắt chỉ chặn order mới.
 query; QR/signed URL không persist; slice này không thu tiền từng Consultation
 và không bao gồm refund.
 
+### Admin tra cứu khoản thu và phục hồi quyền lợi
+
+1. IPN hợp lệ xác nhận khoản thu. Backend ghi giao dịch, chuyển đơn sang paid và enqueue cấp gói cùng transaction. Return đưa Patient về ứng dụng để đọc lại đơn. IPN hợp lệ đến muộn vẫn được xử lý.
+2. Admin tra cứu đơn và lịch sử thu tiền. Nếu khách báo bị trừ tiền mà chưa có bằng chứng thu, kiểm tra Merchant Portal và tình trạng callback. Khoản thu đã xác nhận vẫn hiển thị khi đơn đổi trạng thái.
+3. Với mã giao dịch VNPAY thứ hai trên cùng đơn, giữ khoản thu gốc và ghi một dấu vết review theo cặp đơn và mã. Khoản chờ review nằm ngoài lịch sử thu và không phát sinh grant.
+4. Nếu đơn đã thu nhưng thiếu quyền lợi, dùng outbox, job hoặc CLI phục hồi nội bộ. Nếu gói đã xếp lịch, hiển thị thời điểm bắt đầu. Bản ghi lịch sử từ QueryDr vẫn đọc được.
+
+### PAY-01 hoàn tiền toàn phần mô phỏng
+
+Patient gửi lý do cho đơn đã thu tiền. Backend xác định giao dịch gốc và cửa sổ 7 ngày từ providerPaidAt. Super Admin tìm hồ sơ requested bằng bộ lọc danh sách đơn. Approve kiểm tra lại usage và reservation, tạm chặn đúng quyền lợi, ghi audit và enqueue outbox. Reject chỉ áp dụng cho requested.
+
+Worker dùng cùng ID hồ sơ và số lượt khi retry. Mock thành công ghi khoản hoàn mô phỏng và đảo grant hoặc lịch của đơn. Lỗi hoặc timeout chuyển failed và gỡ chặn quyền còn hiệu lực. Duyệt lại dùng cùng lệnh approve với key mới. Order vẫn paid và lịch sử Admin hiển thị cả tiền vào và tiền ra.
+
 ### Patient Billing read — ✅ Slice D4
 
 1. Patient gọi `GET /plans` hoặc `GET /plans/:id`; backend chỉ query Plan
    `published` đang nằm trong `effectiveFrom/effectiveUntil`, phân trang bounded và
-   trả public projection. Draft, retired, refund policy nội bộ, audit và cấu hình
+   trả public projection. Draft, retired, audit và cấu hình
    VNPAY không đi ra consumer.
 2. Patient gọi `GET /subscriptions/me`; JWT subject là ownership authority. Billing
    lifecycle service xác định `effective` Subscription (và provision/renew Free theo
@@ -668,3 +684,10 @@ Redis multi-adapter. Chưa có Firebase credential/device smoke, TURN relay th�
 với hai client hoặc staging deployment; không đánh dấu NTF-01/RTC-01 release
 exit gate hoàn tất cho tới khi owner chạy các smoke này và consumer FE/mobile
 xác nhận loading/error/reconnect/opt-in.
+## Retry và cập nhật đồng thời sau merge 0800252
+
+- Password recovery trả cùng phản hồi cho mọi email hợp lệ. OTP chỉ được xếp vào outbox cho tài khoản local đủ điều kiện.
+- Cập nhật giấy tờ bác sĩ kiểm tra danh sách giữ lại, upload tài liệu mới, ghi profile nếu danh sách cũ vẫn khớp, rồi mới dọn tài liệu không còn được tham chiếu. Nếu cleanup thất bại, log dùng mã sự kiện để vận hành theo dõi.
+- Retry ingestion ghi thay đổi tài liệu, audit và outbox cùng transaction. BullMQ điều phối job theo version. Worker chỉ công bố chunks và trạng thái chờ kích hoạt nếu document, version và trạng thái vẫn khớp. Hết lượt retry đưa tài liệu về `error`.
+- Care Summary cấp version liên tục theo báo cáo và đối tượng đọc, giữ bản theo ngôn ngữ. Xung đột khi ghi được thử lại bằng narrative đã tạo.
+- AI Chat giữ lời gọi model ngoài transaction. Câu trả lời, counters và quota được ghi cùng nhau. Request lặp dùng lại idempotency key để tránh thực thi lần nữa.

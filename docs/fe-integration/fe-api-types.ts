@@ -647,6 +647,7 @@ export interface UsersGetMeResponse {
 }
 
 /** PATCH /api/v1/users/me — input (Params/Query/Headers/Body theo tên field). */
+/** Khi bỏ qua danh sách giữ lại, giấy tờ cũ được giữ. Tải lại hồ sơ nếu gặp 409. */
 export interface UsersUpdateMeRequest {
   fullName?: string;
   avatarUrl?: string;
@@ -2950,162 +2951,9 @@ export interface ReviewsFlagReviewResponse {
 
 // ==================== BILLING-PLANS ====================
 
-/** GET /api/v1/billing/plans — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansListRequest {}
-
-/** GET /api/v1/billing/plans — response thành công theo return type thực tế. */
-export type PlansListResponse = Array<{
-  code: string;
-  version: number;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  benefits: Record<string, unknown>;
-  refundPolicy: Record<string, unknown>;
-  status: "draft" | "published" | "retired";
-  effectiveFrom?: string;
-  effectiveUntil?: string;
-  createdBy: string;
-  publishedBy?: string;
-  publishedAt?: string;
-  retiredBy?: string;
-  retiredAt?: string;
-}>;
-
-/** POST /api/v1/billing/plans/drafts — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansCreateRequest {}
-
-/** POST /api/v1/billing/plans/drafts — response thành công theo return type thực tế. */
-export interface PlansCreateResponse {
-  code: string;
-  version: number;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  familyLinkLimit: number;
-  benefits: Record<string, unknown>;
-  refundPolicy: Record<string, unknown>;
-  status: "draft" | "published" | "retired";
-  effectiveFrom?: string;
-  effectiveUntil?: string;
-  createdBy: string;
-  publishedBy?: string;
-  publishedAt?: string;
-  retiredBy?: string;
-  retiredAt?: string;
-}
-
-/** POST /api/v1/billing/plans/deploy-defaults — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansDeployDefaultsRequest {}
-
-/** POST /api/v1/billing/plans/deploy-defaults — response thành công theo return type thực tế. */
-export type PlansDeployDefaultsResponse = Array<{
-  code: string;
-  version: number;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  benefits: Record<string, unknown>;
-  refundPolicy: Record<string, unknown>;
-  status: "draft" | "published" | "retired";
-  effectiveFrom?: string;
-  effectiveUntil?: string;
-  createdBy: string;
-  publishedBy?: string;
-  publishedAt?: string;
-  retiredBy?: string;
-  retiredAt?: string;
-}>;
-
-/** POST /api/v1/billing/plans/{id}/publish — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansPublishRequest {
-  params: { id: string };
-}
-
-/** POST /api/v1/billing/plans/{id}/publish — response thành công theo return type thực tế. */
-export interface PlansPublishResponse {
-  code: string;
-  version: number;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  familyLinkLimit: number;
-  benefits: Record<string, unknown>;
-  refundPolicy: Record<string, unknown>;
-  status: "draft" | "published" | "retired";
-  effectiveFrom?: string;
-  effectiveUntil?: string;
-  createdBy: string;
-  publishedBy?: string;
-  publishedAt?: string;
-  retiredBy?: string;
-  retiredAt?: string;
-}
-
-/** POST /api/v1/billing/plans/{id}/retire — input (Params/Query/Headers/Body theo tên field). */
-export interface PlansRetireRequest {
-  params: { id: string };
-}
-
-/** POST /api/v1/billing/plans/{id}/retire — response thành công theo return type thực tế. */
-export interface PlansRetireResponse {
-  code: string;
-  version: number;
-  name: string;
-  description?: string;
-  price: number;
-  currency: string;
-  durationDays: number;
-  aiRequestLimit: number;
-  aiTokenLimit: number;
-  aiQuotaPeriod: "day" | "subscription_cycle";
-  consultationLimitPerCycle: number;
-  activeCareProgramLimit: number;
-  benefits: Record<string, unknown>;
-  refundPolicy: Record<string, unknown>;
-  status: "draft" | "published" | "retired";
-  effectiveFrom?: string;
-  effectiveUntil?: string;
-  createdBy: string;
-  publishedBy?: string;
-  publishedAt?: string;
-  retiredBy?: string;
-  retiredAt?: string;
-}
-
-// ==================== BILLING-PAYMENTS ====================
-
 /** GET /api/v1/billing/payments/orders — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsListRequest {
-  query: {
+  query: BillingOrderFilters & {
     page?: number;
     limit?: number;
     sortOrder?: -1 | 1;
@@ -3156,134 +3004,23 @@ export interface PaymentsListResponse {
 /** POST /api/v1/billing/payments/orders — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsCreateRequest {
   headers: { "idempotency-key": string };
-  body: {};
+  body: { planId: string };
 }
 
-/** POST /api/v1/billing/payments/orders — response thành công theo return type thực tế. */
-export type PaymentsCreateResponse =
+export interface PaymentsCreateResponse {
+  order: PaymentsGetResponse;
+  paymentUrl: string | null;
+  paymentQrDataUrl: string | null;
+}
+
+export type PaymentsCreateConflict =
   | {
-      order: {
-        userId: string;
-        planId: string;
-        orderCode: string;
-        idempotencyKey: string;
-        orderSnapshot: {
-          code: string;
-          version: number;
-          name: string;
-          durationDays: number;
-          aiRequestLimit: number;
-          aiTokenLimit: number;
-          aiQuotaPeriod: "day" | "subscription_cycle";
-          consultationLimitPerCycle: number;
-          activeCareProgramLimit: number;
-          benefits: Record<string, unknown>;
-          price: number;
-          currency: string;
-        };
-        amount: number;
-        currency: string;
-        status:
-          | "created"
-          | "pending"
-          | "processing"
-          | "paid"
-          | "expired"
-          | "cancelled"
-          | "failed"
-          | "refund_pending"
-          | "refunded";
-        expiresAt: string;
-        paidAt?: string;
-        cancelledAt?: string;
-        cancelledBy?: string;
-        cancellationReason?: string;
-      };
-      paymentUrl: null;
-      paymentQrDataUrl: null;
+      statusCode: 409;
+      code: "BILLING_ORDER_ALREADY_OPEN";
+      details: { orderId: string };
+      message: string;
     }
-  | {
-      order: null | {
-        userId: string;
-        planId: string;
-        orderCode: string;
-        idempotencyKey: string;
-        orderSnapshot: {
-          code: string;
-          version: number;
-          name: string;
-          durationDays: number;
-          aiRequestLimit: number;
-          aiTokenLimit: number;
-          aiQuotaPeriod: "day" | "subscription_cycle";
-          consultationLimitPerCycle: number;
-          activeCareProgramLimit: number;
-          benefits: Record<string, unknown>;
-          price: number;
-          currency: string;
-        };
-        amount: number;
-        currency: string;
-        status:
-          | "created"
-          | "pending"
-          | "processing"
-          | "paid"
-          | "expired"
-          | "cancelled"
-          | "failed"
-          | "refund_pending"
-          | "refunded";
-        expiresAt: string;
-        paidAt?: string;
-        cancelledAt?: string;
-        cancelledBy?: string;
-        cancellationReason?: string;
-      };
-      paymentUrl: null;
-      paymentQrDataUrl: null;
-    }
-  | {
-      order: null | {
-        userId: string;
-        planId: string;
-        orderCode: string;
-        idempotencyKey: string;
-        orderSnapshot: {
-          code: string;
-          version: number;
-          name: string;
-          durationDays: number;
-          aiRequestLimit: number;
-          aiTokenLimit: number;
-          aiQuotaPeriod: "day" | "subscription_cycle";
-          consultationLimitPerCycle: number;
-          activeCareProgramLimit: number;
-          benefits: Record<string, unknown>;
-          price: number;
-          currency: string;
-        };
-        amount: number;
-        currency: string;
-        status:
-          | "created"
-          | "pending"
-          | "processing"
-          | "paid"
-          | "expired"
-          | "cancelled"
-          | "failed"
-          | "refund_pending"
-          | "refunded";
-        expiresAt: string;
-        paidAt?: string;
-        cancelledAt?: string;
-        cancelledBy?: string;
-        cancellationReason?: string;
-      };
-      paymentUrl: string;
-      paymentQrDataUrl: string;
-    };
+  | { statusCode: 409; code: "BILLING_IDEMPOTENCY_CONFLICT"; message: string };
 
 /** POST /api/v1/billing/payments/orders/{id}/cancel — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsCancelRequest {
@@ -3291,43 +3028,7 @@ export interface PaymentsCancelRequest {
 }
 
 /** POST /api/v1/billing/payments/orders/{id}/cancel — response thành công theo return type thực tế. */
-export interface PaymentsCancelResponse {
-  userId: string;
-  planId: string;
-  orderCode: string;
-  idempotencyKey: string;
-  orderSnapshot: {
-    code: string;
-    version: number;
-    name: string;
-    durationDays: number;
-    aiRequestLimit: number;
-    aiTokenLimit: number;
-    aiQuotaPeriod: "day" | "subscription_cycle";
-    consultationLimitPerCycle: number;
-    activeCareProgramLimit: number;
-    benefits: Record<string, unknown>;
-    price: number;
-    currency: string;
-  };
-  amount: number;
-  currency: string;
-  status:
-    | "created"
-    | "pending"
-    | "processing"
-    | "paid"
-    | "expired"
-    | "cancelled"
-    | "failed"
-    | "refund_pending"
-    | "refunded";
-  expiresAt: string;
-  paidAt?: string;
-  cancelledAt?: string;
-  cancelledBy?: string;
-  cancellationReason?: string;
-}
+export type PaymentsCancelResponse = PaymentsGetResponse;
 
 /** GET /api/v1/billing/payments/orders/{id} — input (Params/Query/Headers/Body theo tên field). */
 export interface PaymentsGetRequest {
@@ -3335,103 +3036,58 @@ export interface PaymentsGetRequest {
 }
 
 /** GET /api/v1/billing/payments/orders/{id} — response thành công theo return type thực tế. */
-export interface PaymentsGetResponse {
-  userId: string;
-  planId: string;
-  orderCode: string;
-  idempotencyKey: string;
-  orderSnapshot: {
-    code: string;
-    version: number;
-    name: string;
-    durationDays: number;
-    aiRequestLimit: number;
-    aiTokenLimit: number;
-    aiQuotaPeriod: "day" | "subscription_cycle";
-    consultationLimitPerCycle: number;
-    activeCareProgramLimit: number;
-    benefits: Record<string, unknown>;
-    price: number;
-    currency: string;
-  };
+export type PaymentsGetResponse = PaymentsListResponse["items"][number] & {
+  refund?: RefundSummary;
+  allowedActions?: "request_refund"[];
+};
+export type RefundStatus = "requested" | "approved" | "processing" | "succeeded" | "failed" | "rejected" | "manual_review";
+export interface RefundReasonRequest { reason: string }
+export interface RefundSummary {
+  id: string;
+  status: RefundStatus;
   amount: number;
-  currency: string;
-  status:
-    | "created"
-    | "pending"
-    | "processing"
-    | "paid"
-    | "expired"
-    | "cancelled"
-    | "failed"
-    | "refund_pending"
-    | "refunded";
-  expiresAt: string;
-  paidAt?: string;
-  cancelledAt?: string;
-  cancelledBy?: string;
-  cancellationReason?: string;
+  currency: "VND";
+  provider: "mock" | null;
+  requestedAt: string;
+  completedAt?: string;
+  failureReason?: string;
+  rejectionReason?: string;
+}
+export interface AdminRefundDetail extends RefundSummary {
+  originalPayment?: AdminPaymentCapture;
+  grantState?: "held" | "refunded";
+  reason?: string;
+  attempt?: number;
+  decidedAt?: string;
+  policyVersion?: string;
+  paymentTransactionId: string;
+  reviewReasons: string[];
+  allowedActions: ("approve" | "reject")[];
 }
 
-/** GET /api/v1/billing/payments/orders/{id}/evidence — input (Params/Query/Headers/Body theo tên field). */
-export interface PaymentsGetEvidenceRequest {
-  params: { id: string };
-}
-
-/** GET /api/v1/billing/payments/orders/{id}/evidence — response thành công theo return type thực tế. */
-export interface PaymentsGetEvidenceResponse {
-  order: {
-    id: string;
-    status:
-      | "created"
-      | "pending"
-      | "processing"
-      | "paid"
-      | "expired"
-      | "cancelled"
-      | "failed"
-      | "refund_pending"
-      | "refunded";
-    amount: number;
-    currency: string;
-    paidAt: null | string;
-  };
-  transaction: null | {
-    status: "pending" | "succeeded" | "failed";
-    responseCode: null | string;
-    bankCode: null | string;
-    providerTransactionNo: null | string;
-    ipnReceivedAt: null | string;
-    signatureVerifiedAt: null | string;
-  };
-  outbox: null | {
-    status: "pending" | "processing" | "delivered" | "dead";
-    attemptCount: number;
-    maxAttempts: number;
-    deliveredAt: null | string;
-    hasLastError: boolean;
-  };
-  subscriptionGrant: null | {
-    status: "active" | "expired" | "cancelled";
-    source: "payment" | "free_grant" | "admin_demo";
-    grantMode: string;
-    startedAt: string;
-    expiresAt: string;
-    nextPlanStartsAt: null | string;
-  };
-}
-
-/** GET /api/v1/billing/payments/vnpay/return — input (Params/Query/Headers/Body theo tên field). */
+/** VNPAY Return điều hướng trình duyệt về app. FE đọc lại đơn bằng PaymentsGetRequest. */
 export interface PaymentsReturnFromVnpayRequest {}
 
-/** GET /api/v1/billing/payments/vnpay/return — response thành công theo return type thực tế. */
+/** Dạng JSON của Return. Với Accept: text/html, backend trả HTML điều hướng về app. */
 export interface PaymentsReturnFromVnpayResponse {
-  status: string;
+  status: "payment_verification_pending";
   message: string;
 }
 
-/** GET /api/v1/billing/payments/vnpay/ipn — input (Params/Query/Headers/Body theo tên field). */
-export interface PaymentsIpnRequest {}
+/** VNPAY gọi GET /api/v1/billing/payments/vnpay/ipn trực tiếp. FE không gửi query này. */
+export interface PaymentsIpnRequest {
+  query: {
+    vnp_TmnCode: string;
+    vnp_TxnRef: string;
+    vnp_Amount: string;
+    vnp_ResponseCode: string;
+    vnp_TransactionStatus: string;
+    vnp_SecureHash: string;
+    vnp_TransactionNo?: string;
+    vnp_PayDate?: string;
+    [providerField: string]: string | undefined;
+  };
+}
 
 /** GET /api/v1/billing/payments/vnpay/ipn — response thành công theo return type thực tế. */
 export interface PaymentsIpnResponse {
@@ -3516,7 +3172,7 @@ export interface PatientBillingReadSubscriptionsRequest {
     page?: number;
     limit?: number;
     sortOrder?: -1 | 1;
-    status?: "active" | "expired" | "cancelled";
+    status?: "active" | "expired" | "cancelled" | "refund_paused";
     sortBy?:
       | "startedAt"
       | "currentPeriodStart"
@@ -3537,7 +3193,7 @@ export interface PatientBillingReadSubscriptionsResponse {
       effectiveAt: string;
     };
     subscriptionId: string;
-    status: unknown;
+    status: "active" | "expired" | "cancelled" | "refund_paused";
     plan: { id: string; code: string; version: number; name: string };
     cycle: { number: number; startedAt: string; endsAt: string };
     entitlement: {
@@ -3566,7 +3222,7 @@ export interface PatientBillingReadSubscriptionsResponse {
       effectiveAt: string;
     };
     subscriptionId: string;
-    status: unknown;
+    status: "active" | "expired" | "cancelled" | "refund_paused";
     plan: { id: string; code: string; version: number; name: string };
     cycle: { number: number; startedAt: string; endsAt: string };
     entitlement: {
@@ -3596,6 +3252,16 @@ export interface PatientBillingReadUsageResponse {
     reserved: number;
     available: number;
     unlimited: boolean;
+  };
+  ai: {
+    period: "day" | "subscription_cycle";
+    periodStart: string;
+    requestLimit: number;
+    requestsUsed: number;
+    requestsReserved: number;
+    requestsAvailable: number;
+    tokenLimit: number;
+    tokensUsed: number;
   };
   asOf: string;
 }
@@ -4228,6 +3894,7 @@ export interface AiAssistantStartConversationResponse {
 }
 
 /** POST /api/v1/ai-assistant/conversations/{conversationId}/message — input (Params/Query/Headers/Body theo tên field). */
+/** Gửi lại cùng idempotency key khi chưa rõ kết quả. Tải lại hội thoại nếu lượt gửi đã hoàn tất. */
 export interface AiAssistantSendMessageRequest {
   params: { conversationId: string };
   headers: { "idempotency-key": string; "Idempotency-Key": string };
@@ -4240,6 +3907,7 @@ export interface AiAssistantSendMessageRequest {
       | "test_result_explanation"
       | "medication_info"
       | "general_consultation";
+    language?: "vi" | "en";
     images?: Array<UploadBinary>;
   };
   images?: UploadBinary[];
@@ -4383,6 +4051,17 @@ export interface AiAssistantGetConversationResponse {
     }>;
     sentiment?: "positive" | "neutral" | "negative" | "urgent";
     tokens?: number;
+    groundedByRag?: boolean;
+    citations?: Array<{
+      source: string;
+      title?: string;
+      excerpt: string;
+      documentVersion?: number;
+      pageNumber?: number | null;
+      sectionTitle?: string | null;
+      documentId?: string;
+      score?: number;
+    }>;
   }>;
   nextCursor: null | string;
   hasNextPage: boolean;
@@ -4572,11 +4251,26 @@ export interface AiAssistantSearchConversationsResponse {
 
 /** POST /api/v1/ai-assistant/conversations/summary — input (Params/Query/Headers/Body theo tên field). */
 export interface AiAssistantGetHealthProfileSummaryRequest {
-  patientProfile?: unknown;
+  patientProfile?: Record<string, unknown>;
+  language?: "vi" | "en";
+}
+
+export interface HealthProfileSummaryStructured {
+  overview: string;
+  recentVitalHighlights: string[];
+  selfCareSuggestions: string[];
+  questionsForDoctor: string[];
+  disclaimer: string;
 }
 
 /** POST /api/v1/ai-assistant/conversations/summary — response thành công theo return type thực tế. */
-export type AiAssistantGetHealthProfileSummaryResponse = string;
+export interface AiAssistantGetHealthProfileSummaryResponse {
+  statusCode: number;
+  language: "vi" | "en";
+  generatedAt: string;
+  metricsAnalyzedCount: number;
+  data: HealthProfileSummaryStructured;
+}
 
 // ==================== AI FEEDBACKS ====================
 
@@ -5885,13 +5579,18 @@ export interface CareReportGetRequest {
 export type CareReportGetResponse = Record<string, unknown>;
 
 /** POST /api/v1/care-reports/{id}/summaries — input (Params/Query/Headers/Body theo tên field). */
+/** Mặc định vi. force=true yêu cầu phiên bản mới. */
 export interface CareReportGenerateSummaryRequest {
   params: { id: string };
-  body: { audience?: "doctor" | "patient" };
+  body: {
+    audience?: "doctor" | "patient";
+    language?: "vi" | "en";
+    force?: boolean;
+  };
 }
 
 /** POST /api/v1/care-reports/{id}/summaries — response thành công theo return type thực tế. */
-export type CareReportGenerateSummaryResponse = null | {
+export type CareReportGenerateSummaryResponse = {
   reportId: string;
   patientCareProgramId: string;
   patientId: string;
@@ -6452,10 +6151,13 @@ export interface KnowledgeDocument {
   ingestionVersion?: number;
   validUntil?: Da2IsoDateTime | null;
   uploadedBy: string;
+  uploadedByName?: string;
   reviewedBy?: string | null;
+  reviewedByName?: string;
   reviewedAt?: Da2IsoDateTime | null;
   reviewReason?: string | null;
   approvedBy?: string;
+  approvedByName?: string;
   approvedAt?: Da2IsoDateTime;
   createdAt: Da2IsoDateTime;
   updatedAt: Da2IsoDateTime;
@@ -6606,6 +6308,12 @@ export type FamilyReminderPermission =
   | "missed_task_reminder"
   | "weekly_progress";
 
+export interface FamilyLinkParticipantProfile {
+  fullName: string;
+  email?: string;
+  avatarUrl?: string;
+}
+
 export interface FamilyLink {
   id: string;
   patientId: string;
@@ -6625,6 +6333,9 @@ export interface FamilyLink {
   expiredAt?: Da2IsoDateTime;
   revokedAt?: Da2IsoDateTime;
   allowedActions: Array<"accept" | "decline" | "pause" | "resume" | "revoke">;
+  counterparty?: FamilyLinkParticipantProfile | null;
+  patient?: FamilyLinkParticipantProfile | null;
+  companion?: FamilyLinkParticipantProfile | null;
 }
 
 export interface CreateFamilyLinkRequest {
@@ -7163,3 +6874,111 @@ export interface RtcCallInvitation extends Omit<RtcCallInvitationChanged, 'callI
   expiresAt: Da2IsoDateTime;
   updatedAt: Da2IsoDateTime;
 }
+
+export interface BillingOrderFilters {
+  orderCode?: string;
+  from?: string;
+  to?: string;
+}
+
+/** Tình trạng xử lý khoản thu và quyền lợi, dùng chung cho Admin list/detail. */
+export type BillingReconciliationStatus =
+  | "verified"
+  | "unconfirmed"
+  | "review_required"
+  | "grant_missing";
+export type AdminBillingOrderFilters = PaymentsListRequest["query"] & {
+  userId?: string;
+  reconciliationStatus?: BillingReconciliationStatus;
+  refundStatus?: RefundStatus;
+};
+export interface AdminPaymentCapture {
+  id: string;
+  amount: number;
+  providerTransactionNo: string | null;
+  providerPaidAt: string | null;
+}
+export interface AdminPaymentHistoryFilters {
+  type?: "payment" | "refund";
+  /** Mốc đầu bao gồm, ISO 8601 có múi giờ. */
+  transactionFrom?: string;
+  /** Mốc cuối loại trừ, ISO 8601 có múi giờ. */
+  transactionTo?: string;
+  page?: number;
+  limit?: number;
+  orderCode?: string;
+  providerTransactionNo?: string;
+  bankCode?: string;
+}
+export interface AdminPaymentHistoryItem extends AdminPaymentCapture {
+  orderId: string;
+  orderCode: string | null;
+  plan: PaymentsGetResponse["plan"] | null;
+  bankCode: string | null;
+  currency: "VND";
+  type: "payment" | "refund";
+  provider: string;
+  transactionAt: string | null;
+  parentTransactionId: string | null;
+}
+export interface AdminPaymentHistoryPage {
+  items: AdminPaymentHistoryItem[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  totalAmount: number;
+  incomingAmount: number;
+  outgoingAmount: number;
+  netAmount: number;
+  currency: "VND";
+}
+export type AdminBillingOrderPage = Omit<PaymentsListResponse, "items"> & {
+  items: AdminBillingOrderListItem[];
+};
+export type AdminBillingOrderHeader = PaymentsListResponse["items"][number] & {
+  userId: string;
+  reconciliationStatus: BillingReconciliationStatus;
+  /** Thời điểm bắt đầu gói đã xếp lịch cho đơn này, dạng ISO 8601. */
+  nextPlanStartsAt?: string;
+};
+export type AdminBillingOrderListItem = AdminBillingOrderHeader & {
+  latestPayment?: AdminPaymentCapture;
+  refund?: RefundSummary;
+};
+export interface AdminBillingOrderDetail {
+  order: AdminBillingOrderHeader & { refund?: AdminRefundDetail };
+}
+export interface BillingPlanDraft {
+  code: string;
+  name: string;
+  description?: string;
+  price: number;
+  currency?: "VND";
+  durationDays: number;
+  aiRequestLimit: number;
+  aiTokenLimit: number;
+  aiQuotaPeriod: "day" | "subscription_cycle";
+  consultationLimitPerCycle: number;
+  activeCareProgramLimit: number;
+  familyLinkLimit: number;
+  benefits: Record<string, unknown>;
+}
+export type AdminPlan = Omit<BillingPlanDraft, "currency"> & {
+  currency: string;
+  id: string;
+  version: number;
+  status: "draft" | "published" | "retired";
+  effectiveFrom?: string;
+  effectiveUntil?: string;
+};
+export interface AdminPlanFilters {
+  page?: number;
+  limit?: number;
+  code?: string;
+  status?: AdminPlan["status"];
+}
+export type AdminPlanPage = Omit<PaymentsListResponse, "items"> & {
+  items: AdminPlan[];
+};
+export type UpdateBillingPlanDraft = Partial<Omit<BillingPlanDraft, "code">>;

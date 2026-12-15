@@ -128,4 +128,66 @@ describe('CareSummaryService', () => {
     ).resolves.toEqual(prior);
     expect(narrator.generate).not.toHaveBeenCalled();
   });
+
+  it('regenerates when force is true or prior summary was fallback and forwards language', async () => {
+    const priorFallback = {
+      _id: new Types.ObjectId(),
+      status: 'fallback',
+      summaryVersion: 1,
+    };
+    const { service, summaries, narrator } = setup({
+      overview: 'Giá trị trung bình là 120.',
+      observations: [],
+      missingData: [],
+      alertsToMention: [],
+      questionsForDoctor: [],
+      disclaimer: 'Chỉ mang tính tham khảo.',
+    });
+    summaries.findOne.mockReturnValueOnce({
+      lean: () => ({ exec: () => Promise.resolve(priorFallback) }),
+    } as never);
+
+    const regenerated = await service.generate(
+      { id: String(report.patientId), role: UserRole.PATIENT },
+      reportId,
+      'patient',
+      { language: 'vi', force: true },
+    );
+
+    expect(narrator.generate).toHaveBeenCalledWith(
+      expect.objectContaining({ language: 'vi' }),
+    );
+    expect(regenerated?.status).toBe('generated');
+    expect(regenerated?.summaryVersion).toBe(2);
+  });
+  it('retries a version collision with generated content without returning another language', async () => {
+    const { service, summaries, narrator } = setup({
+      overview: 'Average is 120.',
+      observations: [],
+      missingData: [],
+      alertsToMention: [],
+      questionsForDoctor: [],
+      disclaimer: 'Informational only.',
+    });
+    const query = (value: never) => ({
+      lean: () => ({ exec: () => Promise.resolve(value) }),
+    });
+    summaries.findOne
+      .mockReturnValueOnce(query(null as never))
+      .mockReturnValueOnce(query({ summaryVersion: 4 } as never))
+      .mockReturnValueOnce(query(null as never))
+      .mockReturnValueOnce(query({ summaryVersion: 5 } as never));
+    summaries.create.mockRejectedValueOnce({ code: 11000 });
+    const result = await service.generate(
+      { id: String(report.patientId), role: UserRole.PATIENT },
+      reportId,
+      'patient',
+      { language: 'en' },
+    );
+    expect(result).toMatchObject({
+      summaryVersion: 6,
+      uniqueKey: expect.stringContaining(':en:care-summary-v3:'),
+    });
+    expect(narrator.generate).toHaveBeenCalledTimes(1);
+  });
 });

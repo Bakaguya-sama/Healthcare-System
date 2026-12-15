@@ -63,7 +63,7 @@ export class ReviewsController {
   @ApiOperation({ summary: 'Lấy danh sách đánh giá của doctor' })
   findByDoctor(
     @Param('doctorId') doctorId: string,
-    @Query() query?: Partial<QueryReviewDto>,
+    @Query() query: QueryReviewDto,
   ) {
     return this.reviewsService.findByDoctor(doctorId, query);
   }

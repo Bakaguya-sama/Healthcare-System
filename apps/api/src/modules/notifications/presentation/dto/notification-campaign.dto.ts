@@ -158,6 +158,7 @@ export class NotificationCampaignResponseDto {
     | string
     | null;
   @ApiProperty() totalRecipients!: number;
+  @ApiPropertyOptional({ nullable: true }) estimatedRecipients?: number | null;
   @ApiProperty({ type: NotificationCampaignStatsResponseDto })
   stats!: NotificationCampaignStatsResponseDto;
   @ApiPropertyOptional({ nullable: true }) failureReasonCode?: string | null;

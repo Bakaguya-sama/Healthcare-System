@@ -68,21 +68,28 @@ export class AuthController {
   @Post('oauth/google/mobile/attempt')
   @HttpCode(HttpStatus.CREATED)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Begin Google mobile sign-in with an app verifier challenge' })
+  @ApiOperation({
+    summary: 'Begin Google mobile sign-in with an app verifier challenge',
+  })
   @ApiCreatedResponse({
     schema: {
       type: 'object',
       required: ['attemptId', 'authorizationPath', 'expiresInSeconds'],
       properties: {
         attemptId: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
-        authorizationPath: { type: 'string', example: '/api/v1/auth/oauth/google?attemptId=…' },
+        authorizationPath: {
+          type: 'string',
+          example: '/api/v1/auth/oauth/google?attemptId=…',
+        },
         expiresInSeconds: { type: 'integer', example: 300 },
       },
     },
   })
   async beginGoogleMobileOAuth(@Body() dto: BeginGoogleMobileOAuthDto) {
     try {
-      const { attemptId } = await this.googleMobileOAuth.beginAttempt(dto.challenge);
+      const { attemptId } = await this.googleMobileOAuth.beginAttempt(
+        dto.challenge,
+      );
       return {
         attemptId,
         authorizationPath: `${this.googleAuthorizePath()}?attemptId=${encodeURIComponent(attemptId)}`,
@@ -107,8 +114,12 @@ export class AuthController {
       .get<string>('GOOGLE_OAUTH_MOBILE_REDIRECT_URL')
       ?.trim();
     const acceptHeader = req.headers?.accept ?? '';
-    const attemptId = (req as Request & { oauthAttemptId?: string }).oauthAttemptId;
-    if (attemptId && (!res || !mobileRedirect || !acceptHeader.includes('text/html')))
+    const attemptId = (req as Request & { oauthAttemptId?: string })
+      .oauthAttemptId;
+    if (
+      attemptId &&
+      (!res || !mobileRedirect || !acceptHeader.includes('text/html'))
+    )
       throw new ForbiddenException('Google mobile handoff is unavailable');
     const wantsHtml = Boolean(res && mobileRedirect && attemptId);
 
@@ -121,11 +132,15 @@ export class AuthController {
     }
 
     try {
-      const ticket = await this.googleMobileOAuth.storeCallback(
-        attemptId!,
-        { ...req.user, emailVerified: req.user.emailVerified === true },
+      const ticket = await this.googleMobileOAuth.storeCallback(attemptId!, {
+        ...req.user,
+        emailVerified: req.user.emailVerified === true,
+      });
+      const targetUrl = this.mobileHandoffUrl(
+        mobileRedirect!,
+        'ticket',
+        ticket,
       );
-      const targetUrl = this.mobileHandoffUrl(mobileRedirect!, 'ticket', ticket);
       res!.setHeader('Cache-Control', 'no-store');
       res!.setHeader('Pragma', 'no-cache');
       res!.setHeader('Referrer-Policy', 'no-referrer');
@@ -146,7 +161,11 @@ export class AuthController {
           : error instanceof ForbiddenException
             ? 'account_ineligible'
             : 'oauth_failed';
-      const targetUrl = this.mobileHandoffUrl(mobileRedirect!, 'error', errorCode);
+      const targetUrl = this.mobileHandoffUrl(
+        mobileRedirect!,
+        'error',
+        errorCode,
+      );
       const isConflict = errorCode === 'local_account_exists';
       res!.setHeader('Cache-Control', 'no-store');
       res!.setHeader('Pragma', 'no-cache');
@@ -180,8 +199,14 @@ export class AuthController {
       type: 'object',
       required: ['accessToken', 'refreshToken', 'user'],
       properties: {
-        accessToken: { type: 'string', description: 'Session access token; never place it in a URL or log.' },
-        refreshToken: { type: 'string', description: 'Session refresh token; never place it in a URL or log.' },
+        accessToken: {
+          type: 'string',
+          description: 'Session access token; never place it in a URL or log.',
+        },
+        refreshToken: {
+          type: 'string',
+          description: 'Session refresh token; never place it in a URL or log.',
+        },
         user: {
           type: 'object',
           required: ['id', 'role', 'emailVerified'],
@@ -192,6 +217,8 @@ export class AuthController {
             fullName: { type: 'string' },
             role: { type: 'string', example: 'patient' },
             avatarUrl: { type: 'string' },
+            hasPassword: { type: 'boolean' },
+            authProvider: { type: 'string', enum: ['local', 'google'] },
           },
         },
       },
@@ -275,6 +302,14 @@ export class AuthController {
   }
 
   @Post('password-recovery')
+  @ApiCreatedResponse({
+    description: 'Generic response for every valid email',
+    schema: {
+      type: 'object',
+      required: ['message'],
+      properties: { message: { type: 'string' } },
+    },
+  })
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   passwordRecovery(@Body() dto: ForgotPasswordDto) {
     return this.auth.requestPasswordReset(dto.email);
@@ -289,8 +324,8 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  login(@Body() dto: LoginDto) {
-    return this.auth.login(dto);
+  login(@Body() dto: LoginDto, @Req() req?: Request) {
+    return this.auth.login(dto, this.meta(req));
   }
 
   @Post('refresh') @Throttle({ default: { limit: 10, ttl: 60_000 } }) refresh(
@@ -341,8 +376,8 @@ export class AuthController {
     return this.auth.getProfile(userId);
   }
 
-  private meta(req: Request) {
-    return { userAgent: req.get('user-agent') };
+  private meta(req?: Request) {
+    return { userAgent: req?.get?.('user-agent') };
   }
 
   private googleAuthorizePath() {
@@ -353,7 +388,11 @@ export class AuthController {
     return `/${prefix}/v${version}/auth/oauth/google`;
   }
 
-  private mobileHandoffUrl(base: string, key: 'ticket' | 'error', value: string) {
+  private mobileHandoffUrl(
+    base: string,
+    key: 'ticket' | 'error',
+    value: string,
+  ) {
     const target = new URL(base);
     target.searchParams.set(key, value);
     return target.toString();
@@ -364,8 +403,12 @@ export class AuthController {
       if (error.code === 'GOOGLE_OAUTH_INVALID_CHALLENGE')
         throw new BadRequestException('Invalid Google OAuth mobile challenge');
       if (error.code === 'GOOGLE_OAUTH_UNAVAILABLE')
-        throw new ServiceUnavailableException('Google OAuth is temporarily unavailable');
-      throw new UnauthorizedException('Google OAuth handoff is invalid or expired');
+        throw new ServiceUnavailableException(
+          'Google OAuth is temporarily unavailable',
+        );
+      throw new UnauthorizedException(
+        'Google OAuth handoff is invalid or expired',
+      );
     }
     throw error;
   }

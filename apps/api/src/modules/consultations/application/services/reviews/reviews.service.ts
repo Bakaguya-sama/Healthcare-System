@@ -203,8 +203,8 @@ export class ReviewsService {
       throw new BadRequestException('Invalid doctor ID');
     }
 
-    const pageNum = query?.page || 1;
-    const limitNum = query?.limit || 10;
+    const pageNum = Math.max(1, Number(query?.page) || 1);
+    const limitNum = Math.min(100, Math.max(1, Number(query?.limit) || 10));
     const skip = (pageNum - 1) * limitNum;
     const reviewFilter: Record<string, unknown> = {
       doctorId: new Types.ObjectId(doctorId),
@@ -240,8 +240,14 @@ export class ReviewsService {
         doctorId: new Types.ObjectId(doctorId),
       }),
     ]);
-    const hasNextPage = Boolean(query?.cursor && reviews.length > limitNum);
-    const data = hasNextPage ? reviews.slice(0, limitNum) : reviews;
+    const pages = Math.ceil(total / limitNum);
+    const hasNextPage = query?.cursor
+      ? reviews.length > limitNum
+      : pageNum < pages;
+    const data =
+      query?.cursor && reviews.length > limitNum
+        ? reviews.slice(0, limitNum)
+        : reviews;
     const last = data.at(-1) as
       | { createdAt?: Date; _id?: Types.ObjectId }
       | undefined;
@@ -262,7 +268,7 @@ export class ReviewsService {
         page: pageNum,
         limit: limitNum,
         total,
-        pages: Math.ceil(total / limitNum),
+        pages,
       },
     };
   }

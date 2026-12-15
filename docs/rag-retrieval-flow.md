@@ -97,3 +97,8 @@ regression và đo kỹ thuật, không được coi là medical-content approva
 P95 latency không tăng quá 20% so với vector-only. Dùng `RAG_BENCHMARK_REPEAT=3` và truyền
 `RAG_BENCHMARK_VECTOR_BASELINE_PATH` khi đóng gate để phép so sánh có 60 mẫu mỗi mode. External cost chỉ được rollout khi
 có lợi ích đo được. Medical Content Owner phải ký xác nhận dataset/threshold trước enable.
+### Thử lại ingestion sau lỗi
+
+`super_admin` có thể gọi `POST /api/v1/ai-documents/{id}/rag-ingesting` khi tài liệu đã duyệt ở trạng thái `error` hoặc chờ ingestion nhưng thiếu job đang hoạt động. API lưu version mới cùng audit và outbox. Nếu đã có job hoặc trạng thái vừa đổi, tải lại tài liệu sau phản hồi `409`.
+
+Worker thử lại lỗi tạm thời trong cùng version. Sau khi tạo đủ embedding, worker chỉ công bố chunks khi document vẫn đang xử lý đúng version. Lỗi ở bước ghi chunks hoặc hoàn tất khiến transaction rollback. Khi hết lượt thử, tài liệu chuyển sang `error`. Tài liệu sẵn sàng vẫn phải được kích hoạt qua API activate trước khi phục vụ retrieval.

@@ -26,10 +26,10 @@ import {
 } from '../../domain/conversations/ai-conversation-message.entity';
 
 const AI_CONVERSATION_LIST_PROJECTION =
-  '_id userId type topic summary followUpAction totalTokens totalMessages lastMessageAt archivedAt isFavorite rating tags createdAt updatedAt';
+  '_id userId type topic summary followUpAction totalTokensUsed messageCount lastMessageAt archivedAt isFavorite rating tags createdAt updatedAt';
 const AI_CONVERSATION_DETAIL_PROJECTION = `${AI_CONVERSATION_LIST_PROJECTION} ratingComment`;
 const AI_MESSAGE_READ_PROJECTION =
-  '_id conversationId role content timestamp attachments sentiment tokens createdAt updatedAt';
+  '_id conversationId role content timestamp attachments sentiment tokens groundedByRag citations createdAt updatedAt';
 
 @Injectable()
 export class AiConversationQueryService {
@@ -248,9 +248,14 @@ export class AiConversationQueryService {
       throw new BadRequestException('Invalid conversation ID');
     }
 
-    const conversation = await this.conversations.findById(
-      new Types.ObjectId(conversationId),
-    );
+    const conversation = await this.conversations
+      .findOne({
+        _id: new Types.ObjectId(conversationId),
+        userId: new Types.ObjectId(userId),
+      })
+      .select('type totalTokensUsed rating createdAt updatedAt')
+      .lean()
+      .exec();
 
     if (!conversation) {
       throw new NotFoundException('Conversation not found');

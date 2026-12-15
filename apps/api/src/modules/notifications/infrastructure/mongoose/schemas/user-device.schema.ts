@@ -13,6 +13,8 @@ export class UserDevice {
   @Prop({ type: String, select: false }) sessionFamilyId?: string;
   @Prop({ type: String, required: true, enum: ['ios', 'android', 'web'] })
   platform!: 'ios' | 'android' | 'web';
+  @Prop({ type: String, enum: ['vi', 'en'] })
+  locale?: 'vi' | 'en';
   @Prop({ type: Date, required: true, default: Date.now }) lastSeenAt!: Date;
 }
 

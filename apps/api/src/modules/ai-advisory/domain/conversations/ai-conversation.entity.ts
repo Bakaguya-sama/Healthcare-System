@@ -39,6 +39,8 @@ export interface ConversationMessage {
   attachments?: MessageAttachment[];
   sentiment?: SentimentType;
   tokens?: number;
+  groundedByRag?: boolean;
+  citations?: Record<string, unknown>[];
 }
 
 export interface FollowUpAction {

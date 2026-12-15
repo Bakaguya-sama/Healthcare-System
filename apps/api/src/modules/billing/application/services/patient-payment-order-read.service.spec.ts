@@ -57,7 +57,6 @@ describe('PatientPaymentOrderReadService', () => {
     const result = await harness.service.list(patientId, {
       page: 2,
       limit: 10,
-      sortBy: 'createdAt',
       sortOrder: -1,
       status: PaymentOrderStatus.PAID,
     });
@@ -104,7 +103,6 @@ describe('PatientPaymentOrderReadService', () => {
       service.list(patientId, {
         page: 1,
         limit: 20,
-        sortBy: 'createdAt',
         sortOrder: -1,
       }),
     ).resolves.toEqual({
@@ -135,7 +133,6 @@ describe('PatientPaymentOrderReadService', () => {
       service.list(patientId, {
         page: 1,
         limit: 20,
-        sortBy: 'createdAt',
         sortOrder: -1,
       }),
     ).rejects.toMatchObject({ status: 503 });

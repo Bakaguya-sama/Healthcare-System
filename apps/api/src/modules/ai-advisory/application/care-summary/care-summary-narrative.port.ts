@@ -4,6 +4,7 @@ export const CARE_SUMMARY_NARRATIVE_PORT = Symbol(
 
 export type CareSummaryNarrativeRequest = {
   audience: 'patient' | 'doctor';
+  language?: 'vi' | 'en';
   reportWindow: { start: string; end: string; timezone: string };
   facts: {
     statistics: Record<string, unknown>;

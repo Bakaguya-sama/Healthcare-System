@@ -17,6 +17,9 @@ import { ConfigService } from '@nestjs/config';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiHeader,
   ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
@@ -27,41 +30,60 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { renderMobileDeepLinkBridgeHtml } from '../../../../common/http/mobile-deep-link-bridge';
+import { PaymentRefundService } from '../../application/services/payment-refund.service';
+import { RefundReasonDto, RefundSummaryDto } from '../dto/payment-refund.dto';
 import { CurrentUser } from '../../../../core/decorators/current-user.decorator';
 import { Roles } from '../../../../core/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../../core/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../../core/guards/roles.guard';
 import { UserRole } from '../../../../core/domain/user.enums';
 import { PaymentOrderService } from '../../application/services/payment-order.service';
-import { PaymentEvidenceService } from '../../application/services/payment-evidence.service';
+import { projectPaymentOrder } from '../../application/services/payment-order-view';
 import { PatientPaymentOrderReadService } from '../../application/services/patient-payment-order-read.service';
 import { CreatePaymentOrderDto } from '../dto/payment.dto';
 import {
+  CreatePaymentOrderResponseDto,
   PatientPaymentOrderPageDto,
   PatientPaymentOrderDetailDto,
   QueryPatientPaymentOrdersDto,
 } from '../dto/patient-payment-order-read.dto';
+
 @ApiTags('billing-payments')
 @Controller('billing/payments')
 export class PaymentsController {
   constructor(
     private readonly payments: PaymentOrderService,
-    private readonly evidence: PaymentEvidenceService,
     private readonly patientReads: PatientPaymentOrderReadService,
     @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly refunds?: PaymentRefundService,
   ) {}
+
   @Post('orders')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiCreatedResponse({ type: CreatePaymentOrderResponseDto })
+  @ApiConflictResponse({
+    description:
+      'BILLING_ORDER_ALREADY_OPEN (details.orderId), BILLING_IDEMPOTENCY_CONFLICT or a plan change already scheduled',
+    schema: { $ref: '#/components/schemas/ErrorResponse' },
+  })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.PATIENT)
-  create(
+  async create(
     @CurrentUser('sub') userId: string,
     @Body() dto: CreatePaymentOrderDto,
     @Headers('idempotency-key') key: string,
     @Ip() ip: string,
   ) {
-    return this.payments.create(userId, dto.planId, key, ip);
+    const { order, ...checkout } = await this.payments.create(
+      userId,
+      dto.planId,
+      key,
+      ip,
+    );
+    return { order: projectPaymentOrder(order), ...checkout };
   }
+
   @Get('orders')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List the current Patient payment-order history' })
@@ -80,16 +102,41 @@ export class PaymentsController {
   ) {
     return this.patientReads.list(userId, query);
   }
+
   @Post('orders/:id/cancel')
+  @ApiCreatedResponse({ type: PatientPaymentOrderDetailDto })
+  @ApiResponse({
+    status: 404,
+    description: 'No cancellable payment order belongs to the Patient',
+  })
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.PATIENT)
-  cancel(@CurrentUser('sub') userId: string, @Param('id') id: string) {
-    return this.payments.cancel(userId, id);
+  async cancel(@CurrentUser('sub') userId: string, @Param('id') id: string) {
+    const order = await this.payments.cancel(userId, id);
+    return projectPaymentOrder(order);
   }
+
+  @Post('orders/:id/refunds')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiCreatedResponse({ type: RefundSummaryDto })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.PATIENT)
+  requestRefund(
+    @CurrentUser('sub') actor: string,
+    @Param('id') id: string,
+    @Headers('idempotency-key') key: string,
+    @Body() body: RefundReasonDto,
+  ) {
+    return this.refunds!.request(actor, id, key, body.reason);
+  }
+
   @Get('orders/:id')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Read one owner-scoped Patient payment order safely' })
+  @ApiOperation({
+    summary: 'Read one owner-scoped Patient payment order safely',
+  })
   @ApiOkResponse({ type: PatientPaymentOrderDetailDto })
   @ApiResponse({
     status: 400,
@@ -121,13 +168,7 @@ export class PaymentsController {
   get(@CurrentUser('sub') userId: string, @Param('id') id: string) {
     return this.patientReads.get(userId, id);
   }
-  @Get('orders/:id/evidence')
-  @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  getEvidence(@Param('id') id: string) {
-    return this.evidence.get(id);
-  }
+
   // Browser return is display-only. IPN remains the sole payment authority.
   @Get('vnpay/return')
   @HttpCode(200)

@@ -112,8 +112,12 @@ export class ChatController {
   @Get()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Lấy tất cả tin nhắn' })
-  async findAll(@Query() query: QueryMessageDto) {
-    return this.chatService.findAll(query);
+  async findAll(
+    @CurrentUser('sub') userId: string,
+    @CurrentUser('role') userRole: string,
+    @Query() query: QueryMessageDto,
+  ) {
+    return this.chatService.findAll(query, userId, userRole);
   }
 
   /**

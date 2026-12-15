@@ -55,18 +55,25 @@ export class PromptBuilderService implements IPromptBuilder {
     return keywords.map((keyword) => `- ${keyword}`).join('\n');
   }
 
-  async getSystemPrompt(): Promise<string> {
+  async getSystemPrompt(language?: 'vi' | 'en'): Promise<string> {
     let myPrompt = SYSTEM_PROMPT;
     const blacklistText = await this.getBlacklistWord();
 
-    if (!blacklistText) {
-      return myPrompt;
+    if (blacklistText) {
+      myPrompt =
+        myPrompt +
+        '\n\nCẤM TỪ NGỮ HOẶC CÂU CÓ CHỨA CÁC TỪ, Ý NGHĨA SAU:\n' +
+        blacklistText;
     }
 
-    myPrompt =
-      myPrompt +
-      '\n\nCẤM TỪ NGỮ HOẶC CÂU CÓ CHỨA CÁC TỪ, Ý NGHĨA SAU:\n' +
-      blacklistText;
+    if (language === 'en') {
+      myPrompt +=
+        '\n\nCRITICAL OUTPUT LANGUAGE REQUIREMENT FOR CLIENT:\n' +
+        'The user has selected ENGLISH in the app. Regardless of the Vietnamese system instructions, RAG excerpts, or image descriptions, your ENTIRE final response (everything outside <think>...</think>) MUST be written 100% in natural, fluent ENGLISH. ' +
+        'Translate relevant clinical information from Vietnamese reference documents into clear English. ' +
+        'Use the English disclaimer ("This is informational guidance only. Please visit a healthcare facility for direct medical evaluation.") and English medication safety guidance. Do NOT reply in Vietnamese.';
+    }
+
     return myPrompt;
   }
 
@@ -104,12 +111,17 @@ export class PromptBuilderService implements IPromptBuilder {
   buildUserPrompt(input: {
     question: string;
     ragContext: string | null;
+    language?: 'vi' | 'en';
   }): string {
+    const languageNote =
+      input.language === 'en'
+        ? '\n\n[Client App Language: English — Write your entire final answer in natural English based on the relevant medical information above.]'
+        : '';
     if (!input.ragContext) {
-      return input.question;
+      return `${input.question}${languageNote}`;
     }
 
-    return `${input.question}\n\n${input.ragContext}\n\nHướng dẫn: Chỉ sử dụng thông tin tham khảo nếu phù hợp và không mâu thuẫn với quy tắc an toàn y tế. Nếu không đủ thông tin thì phải nói rõ là chưa đủ cơ sở để kết luận.`;
+    return `${input.question}\n\n${input.ragContext}\n\nHướng dẫn: Chỉ sử dụng thông tin tham khảo nếu phù hợp và không mâu thuẫn với quy tắc an toàn y tế. Nếu không đủ thông tin thì phải nói rõ là chưa đủ cơ sở để kết luận.${languageNote}`;
   }
 
   buildDynamicTriagePrompt(userMessage: string): string {

@@ -48,10 +48,15 @@ export class AiFeedbacksController {
 
   @Get('conversation/:conversationId')
   async getConversationFeedbacks(
+    @CurrentUser() user: UserPayload,
     @Param('conversationId') conversationId: string,
     @Query() query: QueryAiFeedbackDto,
   ) {
-    return this.aiFeedbacksService.findByConversationId(conversationId, query);
+    return this.aiFeedbacksService.findByConversationId(
+      conversationId,
+      query,
+      user.id,
+    );
   }
 
   @Get('conversation/:conversationId/stats')
@@ -61,8 +66,11 @@ export class AiFeedbacksController {
 
   @Get()
   @Roles(UserRole.ADMIN)
-  async getAllFeedbacks(@Query() query: QueryAiFeedbackDto) {
-    return this.aiFeedbacksService.findAll(query);
+  async getAllFeedbacks(
+    @CurrentUser() user: UserPayload,
+    @Query() query: QueryAiFeedbackDto,
+  ) {
+    return this.aiFeedbacksService.findAll(query, user.id);
   }
 
   @Get(':id')
@@ -83,14 +91,20 @@ export class AiFeedbacksController {
   }
 
   @Patch(':id/helpful')
-  async markHelpful(@Param('id') feedbackId: string) {
-    return this.aiFeedbacksService.markHelpful(feedbackId);
+  async markHelpful(
+    @CurrentUser() user: UserPayload,
+    @Param('id') feedbackId: string,
+  ) {
+    return this.aiFeedbacksService.markHelpful(feedbackId, user.id);
   }
 
   @Patch(':id/verify')
   @Roles(UserRole.ADMIN)
-  async verifyFeedback(@Param('id') feedbackId: string) {
-    return this.aiFeedbacksService.verifyFeedback(feedbackId);
+  async verifyFeedback(
+    @CurrentUser() user: UserPayload,
+    @Param('id') feedbackId: string,
+  ) {
+    return this.aiFeedbacksService.verifyFeedback(feedbackId, user.id);
   }
 
   @Delete(':id')

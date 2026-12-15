@@ -368,14 +368,42 @@ export class ChatService {
   /**
    * 📊 GET ALL MESSAGES
    */
-  async findAll(query: QueryMessageDto) {
-    const filter: any = {};
+  async findAll(query: QueryMessageDto, userId?: string, userRole?: string) {
+    const filter: Record<string, unknown> = {};
 
     if (query.consultationId) {
       if (!Types.ObjectId.isValid(query.consultationId)) {
         throw new BadRequestException('Invalid consultation ID');
       }
+      if (userId && userRole !== 'admin') {
+        const accessible = await this.getConsultationDetails(
+          query.consultationId,
+          userId,
+        );
+        if (!accessible) {
+          throw new ForbiddenException(
+            'Not a participant of this consultation',
+          );
+        }
+      }
       filter.consultationId = new Types.ObjectId(query.consultationId);
+    } else if (userId && userRole !== 'admin') {
+      const allowedConsultationIds =
+        await this.consultations.findUserConsultationIds(userId, userRole);
+      if (allowedConsultationIds.length === 0) {
+        return {
+          statusCode: 200,
+          message: 'Messages retrieved successfully',
+          data: [],
+          pagination: {
+            page: query.page,
+            limit: query.limit,
+            total: 0,
+            pages: 0,
+          },
+        };
+      }
+      filter.consultationId = { $in: allowedConsultationIds };
     }
 
     const skip = (query.page - 1) * query.limit;

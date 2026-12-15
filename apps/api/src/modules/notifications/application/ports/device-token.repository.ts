@@ -5,10 +5,12 @@ export interface DeviceTokenRepository {
     userId: string;
     token: string;
     platform: 'ios' | 'android' | 'web';
+    locale?: 'vi' | 'en';
     sessionFamilyId: string;
   }): Promise<{
     id: string;
     platform: string;
+    locale?: 'vi' | 'en';
     lastSeenAt: Date;
     version: string;
   }>;
@@ -17,7 +19,13 @@ export interface DeviceTokenRepository {
     page: number,
     limit: number,
   ): Promise<
-    Array<{ id: string; platform: string; lastSeenAt: Date; version: string }>
+    Array<{
+      id: string;
+      platform: string;
+      locale?: 'vi' | 'en';
+      lastSeenAt: Date;
+      version: string;
+    }>
   >;
   removeForUser(
     userId: string,

@@ -1,26 +1,18 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
+import {
+  OPEN_PAYMENT_STATUSES,
+  PaymentOrderStatus,
+  PaymentTransactionStatus,
+} from '../policies/payment-order';
+export {
+  PaymentOrderStatus,
+  PaymentTransactionStatus,
+} from '../policies/payment-order';
 import type { PlanSnapshot } from './plan.entity';
 
 export type PaymentOrderDocument = HydratedDocument<PaymentOrder>;
 export type PaymentTransactionDocument = HydratedDocument<PaymentTransaction>;
-
-export enum PaymentOrderStatus {
-  CREATED = 'created',
-  PENDING = 'pending',
-  PROCESSING = 'processing',
-  PAID = 'paid',
-  EXPIRED = 'expired',
-  CANCELLED = 'cancelled',
-  FAILED = 'failed',
-  REFUND_PENDING = 'refund_pending',
-  REFUNDED = 'refunded',
-}
-export enum PaymentTransactionStatus {
-  PENDING = 'pending',
-  SUCCEEDED = 'succeeded',
-  FAILED = 'failed',
-}
 
 @Schema({ timestamps: true, collection: 'paymentorders' })
 export class PaymentOrder {
@@ -32,13 +24,26 @@ export class PaymentOrder {
   @Prop({ required: true, unique: true, maxlength: 128 })
   idempotencyKey!: string;
   @Prop({ type: MongooseSchema.Types.Mixed, required: true })
-  orderSnapshot!: PlanSnapshot & { price: number; currency: string };
+  orderSnapshot!: PlanSnapshot & {
+    price: number;
+    currency: string;
+  };
   @Prop({ required: true, min: 1 }) amount!: number;
   @Prop({ required: true, default: 'VND', maxlength: 8 }) currency!: string;
-  @Prop({ required: true, enum: PaymentOrderStatus })
+  @Prop({ required: true, type: String, enum: PaymentOrderStatus })
   status!: PaymentOrderStatus;
   @Prop({ required: true }) expiresAt!: Date;
+  @Prop() grantRevision?: number;
+  @Prop({ enum: ['held', 'refunded'], type: String }) refundGrantState?:
+    | 'held'
+    | 'refunded';
+  @Prop() checkoutCreatedAt?: Date;
+  @Prop({ type: String }) reconciliationStatus?:
+    | 'verified'
+    | 'unconfirmed'
+    | 'review_required';
   @Prop() paidAt?: Date;
+  @Prop({ type: Boolean }) paymentEvidenceReview?: boolean;
   @Prop() cancelledAt?: Date;
   @Prop({ type: Types.ObjectId, ref: 'User' }) cancelledBy?: Types.ObjectId;
   @Prop({ maxlength: 64 }) cancellationReason?: string;
@@ -64,6 +69,15 @@ PaymentOrderSchema.index(
   { userId: 1, status: 1, createdAt: -1, _id: -1 },
   { name: 'userId_1_status_1_createdAt_-1__id_-1' },
 );
+PaymentOrderSchema.index(
+  { userId: 1 },
+  {
+    name: 'userId_1_open_payment_unique',
+    unique: true,
+    partialFilterExpression: { status: { $in: OPEN_PAYMENT_STATUSES } },
+  },
+);
+PaymentOrderSchema.index({ status: 1, _id: 1 }, { name: 'status_1__id_1' });
 PaymentOrderSchema.index({ expiresAt: 1 }, { name: 'expiresAt_1' });
 
 @Schema({ timestamps: true, collection: 'paymenttransactions' })
@@ -76,8 +90,20 @@ export class PaymentTransaction {
   @Prop({ unique: true, sparse: true, maxlength: 64 })
   providerTransactionNo?: string;
   @Prop({ required: true, min: 1 }) amount!: number;
-  @Prop({ required: true, enum: PaymentTransactionStatus })
+  @Prop({ required: true, type: String, enum: PaymentTransactionStatus })
   status!: PaymentTransactionStatus;
+  @Prop({
+    type: String,
+    required: true,
+    default: 'payment',
+    enum: ['payment', 'refund'],
+  })
+  type!: 'payment' | 'refund';
+  @Prop({ type: Types.ObjectId }) parentTransactionId?: Types.ObjectId;
+  @Prop() refundedAt?: Date;
+  @Prop() providerPaidAt?: Date;
+  @Prop({ type: String, enum: ['ipn', 'querydr'] })
+  verificationSource?: 'ipn' | 'querydr';
   @Prop({ maxlength: 16 }) responseCode?: string;
   @Prop({ maxlength: 32 }) bankCode?: string;
   @Prop() ipnReceivedAt?: Date;
@@ -100,4 +126,8 @@ PaymentTransactionSchema.index(
 PaymentTransactionSchema.index(
   { orderId: 1, createdAt: 1 },
   { name: 'orderId_1_createdAt_1' },
+);
+PaymentTransactionSchema.index(
+  { type: 1, status: 1, providerPaidAt: -1, _id: -1 },
+  { name: 'payment_history_by_date' },
 );

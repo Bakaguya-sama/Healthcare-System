@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
+import { extname } from 'node:path';
 import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -14,12 +17,15 @@ import {
   AccountStatus,
 } from '../../../../core/domain/user.enums';
 import { DoctorPrefillData } from '../../presentation/dto/doctors/doctor-prefill.dto';
-import { CloudinaryService } from '../../../../infrastructure/files/cloudinary.service';
+import {
+  CloudinaryService,
+  type CloudinaryUploadResult,
+} from '../../../../infrastructure/files/cloudinary.service';
 import { UsersCacheService } from './users-cache.service';
 import { QueryUsersDto } from '../../presentation/dto/users/query-users.dto';
 
 const USER_PUBLIC_READ_PROJECTION =
-  '_id fullName email gender dateOfBirth role phoneNumber avatarUrl accountStatus isOnline address banReason createdAt updatedAt';
+  '_id fullName email emailVerifiedAt gender dateOfBirth role phoneNumber avatarUrl accountStatus isOnline address banReason createdAt updatedAt';
 const USER_ADMIN_SEARCH_PROJECTION = `${USER_PUBLIC_READ_PROJECTION} doctorProfile.specialty doctorProfile.workplace doctorProfile.verificationStatus adminProfile.adminRole`;
 // Legacy array endpoints remain bounded until their canonical paginated adapters are introduced.
 const DIRECTORY_RESULT_HARD_CAP = 100;
@@ -132,10 +138,12 @@ export class UsersService {
       : null;
   }
 
-  /** Scans active Patient/approved Doctor accounts with a stable (createdAt, _id) cursor. */
-  async findNotificationAudiencePage(
-    input: NotificationAudiencePageInput,
-  ): Promise<NotificationAudienceUser[]> {
+  private buildNotificationAudienceFilter(
+    input: Pick<
+      NotificationAudiencePageInput,
+      'targetType' | 'userIds' | 'roles'
+    >,
+  ): Record<string, unknown> | null {
     const eligible = [
       { role: UserRole.PATIENT, accountStatus: AccountStatus.ACTIVE },
       {
@@ -148,8 +156,42 @@ export class UsersService {
       input.targetType === 'all' || input.targetType === 'individual'
         ? [UserRole.PATIENT, UserRole.DOCTOR]
         : (input.roles?.map((role) => role as UserRole) ?? []);
+    const matched = eligible.filter((entry) =>
+      roles.includes(entry.role as UserRole),
+    );
+    if (matched.length === 0) return null;
+
+    const filter: Record<string, unknown> = { $or: matched };
+    if (input.targetType === 'individual') {
+      const validIds = (input.userIds ?? []).filter((id) =>
+        Types.ObjectId.isValid(id),
+      );
+      if (validIds.length === 0) return null;
+      filter._id = { $in: validIds.map((id) => new Types.ObjectId(id)) };
+    }
+    return filter;
+  }
+
+  /** Counts active Patient/approved Doctor accounts matching a campaign target. */
+  async countNotificationAudience(
+    input: Pick<
+      NotificationAudiencePageInput,
+      'targetType' | 'userIds' | 'roles'
+    >,
+  ): Promise<number> {
+    const filter = this.buildNotificationAudienceFilter(input);
+    if (!filter) return 0;
+    return this.userModel.countDocuments(filter).exec();
+  }
+
+  /** Scans active Patient/approved Doctor accounts with a stable (createdAt, _id) cursor. */
+  async findNotificationAudiencePage(
+    input: NotificationAudiencePageInput,
+  ): Promise<NotificationAudienceUser[]> {
+    const baseFilter = this.buildNotificationAudienceFilter(input);
+    if (!baseFilter) return [];
     const filter: Record<string, unknown> = {
-      $or: eligible.filter((entry) => roles.includes(entry.role as UserRole)),
+      ...baseFilter,
       $and: [
         {
           $or: [
@@ -162,16 +204,6 @@ export class UsersService {
         },
       ],
     };
-    if (input.targetType === 'individual') {
-      filter._id = {
-        $in: (input.userIds ?? []).map((id) => new Types.ObjectId(id)),
-      };
-    }
-    if (input.targetType === 'segment' && input.roles?.length) {
-      filter.$or = eligible.filter((entry) =>
-        roles.includes(entry.role as UserRole),
-      );
-    }
     if (input.after) {
       (filter.$and as Record<string, unknown>[]).push({
         $or: [
@@ -571,6 +603,7 @@ export class UsersService {
       specialty,
       workplace,
       existingVerificationDocuments,
+      verificationDocuments,
       experienceYears,
       averageRating,
       ...userUpdatePayload
@@ -580,85 +613,159 @@ export class UsersService {
     };
     void averageRating;
 
-    if (String(existingUser.role) === UserRole.DOCTOR) {
-      const doctorProfile = existingUser.doctorProfile;
-      if (!doctorProfile) {
-        throw new ConflictException(
-          'Doctor profile not found for existing user.',
-        );
-      }
-
-      const doctorUpdatePayload = { ...doctorProfile };
-
-      if (specialty !== undefined) {
-        doctorUpdatePayload.specialty = specialty;
-      }
-
-      if (workplace !== undefined) {
-        doctorUpdatePayload.workplace = workplace;
-      }
-
-      if (experienceYears !== undefined) {
-        doctorUpdatePayload.experienceYears = experienceYears;
-      }
-
-      // Verification documents
-      const allOldUrls = doctorProfile.verificationDocuments || [];
-      const keptUrls = new Set(existingVerificationDocuments || []);
-      const urlsToDelete = allOldUrls.filter((url) => !keptUrls.has(url));
-
-      if (urlsToDelete.length > 0) {
-        try {
-          const publicIdsToDelete = urlsToDelete.map((url) => {
-            const decodedUrl = decodeURIComponent(url);
-            const urlParts = decodedUrl.split('/');
-            const pathWithExtension = urlParts
-              .slice(urlParts.indexOf('upload') + 2)
-              .join('/');
-            return pathWithExtension;
-          });
-          for (const path of publicIdsToDelete) {
-            await this.cloudinaryService.deleteFile(path, 'document');
-          }
-        } catch (error) {
-          this.logger.warn(
-            `Failed to delete old verification documents for user ${id}. Proceeding with registration.`,
-            error.stack,
+    const filter: Record<string, unknown> = { _id: id };
+    const uploaded: CloudinaryUploadResult[] = [];
+    const removed: { secureUrl: string; publicId: string }[] = [];
+    const folder = `healthcare/doctors/verification/${id}`;
+    let user;
+    try {
+      if (existingUser.role === UserRole.DOCTOR) {
+        const profile = existingUser.doctorProfile;
+        if (!profile) throw new ConflictException('Doctor profile not found');
+        if (specialty !== undefined)
+          canonicalUserUpdate['doctorProfile.specialty'] = specialty;
+        if (workplace !== undefined)
+          canonicalUserUpdate['doctorProfile.workplace'] = workplace;
+        if (experienceYears !== undefined)
+          canonicalUserUpdate['doctorProfile.experienceYears'] =
+            experienceYears;
+        if (
+          existingVerificationDocuments !== undefined ||
+          verificationDocuments !== undefined ||
+          newFilesToUpload?.length
+        ) {
+          const previous = [...(profile.verificationDocuments ?? [])];
+          const retained = this.resolveRetainedDoctorDocuments(
+            previous,
+            existingVerificationDocuments,
+            verificationDocuments,
           );
+          this.assertValidDoctorDocuments(newFilesToUpload ?? []);
+          for (const file of newFilesToUpload ?? []) {
+            uploaded.push(
+              await this.cloudinaryService.uploadFile(
+                {
+                  ...file,
+                  originalname:
+                    randomUUID() + extname(file.originalname).toLowerCase(),
+                },
+                folder,
+                'document',
+                true,
+              ),
+            );
+          }
+
+          const next = [
+            ...new Set([
+              ...retained,
+              ...uploaded.map(({ secureUrl }) => secureUrl),
+            ]),
+          ];
+          filter.role = UserRole.DOCTOR;
+          if (previous.length > 0) {
+            filter['doctorProfile.verificationDocuments'] = previous;
+          } else {
+            filter.$or = [
+              { 'doctorProfile.verificationDocuments': [] },
+              { 'doctorProfile.verificationDocuments': null },
+            ];
+          }
+          canonicalUserUpdate['doctorProfile.verificationDocuments'] = next;
+          const kept = new Set(next);
+          for (const secureUrl of previous) {
+            if (kept.has(secureUrl)) continue;
+            const publicId = this.cloudinaryService.ownedRawUploadId(
+              secureUrl,
+              folder,
+            );
+            if (publicId) removed.push({ secureUrl, publicId });
+          }
         }
       }
-
-      let finalDocumentUrls: string[] = existingVerificationDocuments || [];
-      if (newFilesToUpload && newFilesToUpload.length > 0) {
-        const folder = `healthcare/doctors/verification/${id}`;
-        const uploadResults = await this.cloudinaryService.uploadMultiple(
-          newFilesToUpload,
-          folder,
-          'document',
-        );
-        const newlyUploadedUrls = uploadResults.map(
-          (result) => result.secureUrl,
-        );
-        finalDocumentUrls = [...finalDocumentUrls, ...newlyUploadedUrls];
+      user = await this.userModel
+        .findOneAndUpdate(filter, { $set: canonicalUserUpdate }, { new: true })
+        .select('-passwordHash');
+      if (!user) {
+        if (filter.role === UserRole.DOCTOR)
+          throw new ConflictException('Profile changed. Reload before saving');
+        throw new NotFoundException('User not found');
       }
-
-      doctorUpdatePayload.verificationDocuments = finalDocumentUrls;
-
-      canonicalUserUpdate.doctorProfile = doctorUpdatePayload;
-      await this.usersCache.invalidateDoctorDirectory();
+    } catch (error) {
+      await this.cleanDoctorDocuments(uploaded);
+      throw error;
     }
+    await this.cleanDoctorDocuments(removed);
 
-    const user = await this.userModel
-      .findByIdAndUpdate(id, canonicalUserUpdate, { new: true })
-      .select('-passwordHash');
-
-    if (!user) throw new NotFoundException('User not found');
-
-    if (existingUser.role === UserRole.DOCTOR) {
+    if (String(existingUser.role) === UserRole.DOCTOR) {
       await this.usersCache.invalidateDoctorDirectory();
     }
 
     return user;
+  }
+
+  private resolveRetainedDoctorDocuments(
+    previous: string[],
+    retained?: string[],
+    alias?: string[],
+  ): string[] {
+    if (retained && alias) {
+      const aliasUrls = new Set(alias);
+      const retainedUrls = new Set(retained);
+      if (
+        aliasUrls.size !== retainedUrls.size ||
+        [...retainedUrls].some((url) => !aliasUrls.has(url))
+      )
+        throw new BadRequestException(
+          'Conflicting retained verification documents',
+        );
+    }
+    const selected = retained ?? alias ?? previous;
+    const owned = new Set(previous);
+    if (selected.some((url) => !owned.has(url)))
+      throw new BadRequestException('Invalid retained verification document');
+    return selected;
+  }
+
+  private async cleanDoctorDocuments(
+    assets: ReadonlyArray<{ secureUrl: string; publicId: string }>,
+  ) {
+    for (const { secureUrl, publicId } of assets) {
+      try {
+        // If the outcome of the write is uncertain, check current references
+        // before removing storage. Leave the asset alone if that check fails.
+        if (
+          !(await this.userModel.exists({
+            'doctorProfile.verificationDocuments': secureUrl,
+          }))
+        )
+          await this.cloudinaryService.deleteFile(publicId, 'document', true);
+      } catch {
+        this.logger.warn({
+          event: 'doctor.verification_document.cleanup_failed',
+        });
+      }
+    }
+  }
+
+  private assertValidDoctorDocuments(files: Express.Multer.File[]) {
+    const allowedMimeTypes = new Set([
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ]);
+    for (const file of files) {
+      const mime = (file.mimetype ?? '').toLowerCase();
+      const hasAllowedExt = /\.(pdf|doc|docx)$/i.test(file.originalname ?? '');
+      const isValidType =
+        allowedMimeTypes.has(mime) ||
+        (mime === 'application/octet-stream' && hasAllowedExt);
+      if (!isValidType) {
+        throw new BadRequestException(
+          'Invalid file type. Only PDF and Word documents are allowed.',
+        );
+      }
+    }
   }
 
   async deactivate(id: string) {

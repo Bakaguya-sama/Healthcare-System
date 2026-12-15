@@ -6,6 +6,7 @@ import {
   PaymentUrlInput,
   VerifiedPaymentNotification,
 } from '../../application/ports/payment-provider.port';
+import { parseVnpayPaymentDate } from './vnpay-payment-date';
 
 @Injectable()
 export class VnpayPaymentGatewayAdapter implements PaymentProviderPort {
@@ -28,7 +29,7 @@ export class VnpayPaymentGatewayAdapter implements PaymentProviderPort {
       vnp_ReturnUrl: this.config.getOrThrow<string>('VNPAY_RETURN_URL'),
       // Do not let the library infer this from the host timezone: both dates
       // must use the same explicit VNPAY GMT+7 contract.
-      vnp_CreateDate: formatVnpayDate(new Date()),
+      vnp_CreateDate: formatVnpayDate(input.checkoutCreatedAt ?? new Date()),
       // VNPAY requires yyyyMMddHHmmss in GMT+7, not a JavaScript Date.
       vnp_ExpireDate: formatVnpayDate(input.expiresAt),
       vnp_Locale: 'vn',
@@ -41,20 +42,37 @@ export class VnpayPaymentGatewayAdapter implements PaymentProviderPort {
       query as never,
     )) as unknown as Record<string, unknown>;
     const data = Object.fromEntries(
-      Object.entries(query)
-        .filter(
-          ([key]) => key !== 'vnp_SecureHash' && key !== 'vnp_SecureHashType',
-        )
-        .map(([key, value]) => [key, value ?? '']),
+      [
+        'vnp_TxnRef',
+        'vnp_Amount',
+        'vnp_TransactionNo',
+        'vnp_ResponseCode',
+        'vnp_TransactionStatus',
+        'vnp_BankCode',
+        'vnp_PayDate',
+      ].flatMap((key) => (query[key] === undefined ? [] : [[key, query[key]]])),
     );
+    const verified =
+      result.isVerified === true &&
+      query.vnp_TmnCode === this.config.get<string>('VNPAY_TMN_CODE') &&
+      Boolean(query.vnp_TmnCode);
+    const providerPaidAt = verified && parseVnpayPaymentDate(query.vnp_PayDate);
     return {
-      verified: result.isVerified === true,
-      successful: result.isSuccess === true,
+      verified,
+      successful:
+        result.isSuccess === true &&
+        query.vnp_ResponseCode === '00' &&
+        query.vnp_TransactionStatus === '00',
       orderCode: query.vnp_TxnRef,
       amount: query.vnp_Amount ? Number(query.vnp_Amount) : undefined,
-      providerTransactionNo: query.vnp_TransactionNo,
+      providerTransactionNo: /^(?!0+$)\d{1,15}$/.test(
+        query.vnp_TransactionNo ?? '',
+      )
+        ? query.vnp_TransactionNo
+        : undefined,
       responseCode: query.vnp_ResponseCode,
       bankCode: query.vnp_BankCode,
+      ...(providerPaidAt && { providerPaidAt }),
       sanitizedPayload: data,
     };
   }

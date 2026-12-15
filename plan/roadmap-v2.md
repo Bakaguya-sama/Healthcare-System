@@ -71,7 +71,7 @@ phase ở trạng thái chưa hoàn tất.
 ## 3. Quyết định đã chốt
 
 Tất cả quyết định dưới đây đã được Product Owner chấp thuận ngày 17/11/2026.
-Chúng không còn chặn quyết định scope; riêng PAY-01 vẫn không được enable cho đến
+Chúng không còn chặn quyết định scope; riêng hoàn tiền thật của PAY-01 vẫn không được enable cho đến
 khi có xác nhận Finance/Legal và evidence provider/sandbox.
 
 | ID     | Trạng thái                 | Quyết định áp dụng                                                                        | Slice      | Owner xác nhận                   | Kết quả phải ghi                                                              |
@@ -82,7 +82,7 @@ khi có xác nhận Finance/Legal và evidence provider/sandbox.
 | DEC-B1 | ✅ Chốt                    | `ai_manager` upload/manage; Admin approve/reject/archive/delete và chọn active version    | RAG-01/02  | `ai_manager` + Admin             | Sub-role guard, transition/audit, replacement/expiry policy                   |
 | DEC-B2 | ✅ Chốt                    | Citation bắt buộc; chốt ngưỡng sau baseline tiếng Việt đầu tiên                           | RAG-04/06  | Medical content owner + AI owner | Provenance fields và quality/SLO threshold                                    |
 | DEC-C1 | ✅ Chốt                    | PubMed chỉ Layer 2 sau Evidence Gate hoặc user yêu cầu y văn mới                          | RAG-05     | Product + Privacy + AI owner     | Evidence threshold, PII scrub, provider rate policy                           |
-| DEC-D1 | ✅ Chốt có gate enablement | Full-only, 7 ngày, Admin approval, timeout/unknown → manual review                        | PAY-01     | Product + Finance/Legal          | Policy snapshot, usage eligibility, approval, manual review                   |
+| DEC-D1 | ✅ Chốt có gate enablement | Full-only, 7 ngày, Admin duyệt, mock timeout → failed; gate hoàn thật mở                        | PAY-01     | Product + Finance/Legal          | Policy snapshot, usage eligibility, approval và kết quả mock                   |
 | DEC-D2 | ✅ Hoãn                    | Không triển khai consultation charging trong roadmap hiện tại                             | PAY-02     | Product + Finance                | Giữ invariant `care_program_included`; scope nhận lại cần pricing/tax/invoice |
 | DEC-E1 | ✅ Chốt                    | Instant pilot; policy canonical/snapshot; không tự xử lý lịch quá 24 giờ                  | CARE-01/03 | Product + Operations             | Booking settings, disposition, quota transition                               |
 | DEC-E2 | ✅ Chốt                    | Chỉ `missed_task_reminder` và `weekly_progress`, default off                              | FAM-01     | Product + Privacy                | Invite/revoke, reminder content, PHI boundary                                 |
@@ -143,9 +143,9 @@ search external thành medical recommendation không kiểm soát.
 
 #### Billing và consultation
 
-**DEC-D1 — Full refund:** Đã chốt MVP `full_only`, cửa sổ **7 ngày (168 giờ)**,
+**DEC-D1 — Full refund (mock trong môi trường test):** Phạm vi đã thảo luận là MVP `full_only`, cửa sổ **7 ngày (168 giờ)**,
 mọi ngưỡng quyền lợi trả phí bằng `0`, luôn cần Admin approval và unknown/timeout
-chuyển `manual_review`. Đây là mặc định review trong product spec; Finance/Legal
+chuyển `failed` với MockRefundProvider. Có thể duyệt lại cùng hồ sơ. Đây là mặc định review trong product spec; Finance/Legal
 phải xác nhận trước enablement. Lý do: policy đơn giản, kiểm toán được và không
 cần quy đổi phần trăm sử dụng mơ hồ. Không nhận partial refund, chargeback hoặc
 auto-refund trong slice này.
@@ -379,10 +379,16 @@ payment đã đóng gate.
 4. Bổ sung PAY-03 bounded projection/index/explain/redaction.
 5. Gắn PAY-04 vào publish policy sau PAY-01; không thực hiện PAY-02 trong roadmap này.
 
+### Củng cố luồng thanh toán hiện hữu
+
+- Khóa một đơn mở theo Patient, xử lý IPN đảo thứ tự và đưa các response checkout về DTO chung.
+- Dùng chung chuyển kỳ đã mua giữa resolver quyền lợi và worker. Đối soát theo cursor, giữ tín hiệu cho xung đột slot và lịch không hợp lệ.
+- Billing Admin dùng `/admin/billing` và `super_admin`. Patient và Admin có service đọc riêng và dùng chung quy tắc lọc đơn. Chi tiết Admin hiển thị thông tin đơn. Lịch sử thu tiền đọc bằng chứng giao dịch thành công theo ngày VNPAY (BILL-20). [Evidence lịch sử thu tiền](../docs/evidence/billing-payment-history-2026-12-14.md) BILL-19 đã rút khỏi runtime. IPN là nguồn xác nhận tự động. Phục hồi grant dùng job và CLI với bằng chứng thu khớp đơn. [Evidence Billing IPN-only](../docs/evidence/billing-ipn-only-2026-12-14.md) PAY-01 triển khai bản mock trên môi trường test. [Evidence PAY-01 mock](../docs/evidence/pay01-mock-refund-2026-12-15.md) PAY-04 và gate hoàn tiền thật còn mở. [Evidence Billing Admin](../docs/evidence/billing-admin-refunds-2026-12-11.md)
+
 ### Exit gate
 
 - Sandbox success/reject/timeout/replay và paid-without-refund-result được cover.
-- Chỉ provider-confirmed success mới chuyển `refunded` và đảo đúng grant.
+- Mock success ghi dòng hoàn mô phỏng, đảo đúng grant và giữ đơn `paid`. Xác nhận hoàn tiền thật là gate độc lập.
 - Raw callback/hash/gateway error không lộ ra Patient/Admin projection.
 - Partial refund, chargeback và auto-refund vẫn ngoài scope.
 

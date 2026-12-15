@@ -83,6 +83,7 @@ export class DeliverNotificationPush {
           token: device.token,
           notificationId,
           category: notification.category,
+          ...(device.locale ? { locale: device.locale } : {}),
         });
         await this.notifications.markDeviceAccepted(notificationId, device.id);
         accepted.add(device.id);

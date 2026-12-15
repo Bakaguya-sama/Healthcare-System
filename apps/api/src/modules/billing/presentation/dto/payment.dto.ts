@@ -1,4 +1,7 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { IsMongoId } from 'class-validator';
 export class CreatePaymentOrderDto {
-  @IsMongoId() planId!: string;
+  @ApiProperty()
+  @IsMongoId()
+  planId!: string;
 }

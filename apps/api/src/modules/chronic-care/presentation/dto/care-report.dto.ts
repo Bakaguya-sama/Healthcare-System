@@ -1,5 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsEnum, IsIn, IsOptional } from 'class-validator';
+import {
+  IsBoolean,
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsOptional,
+} from 'class-validator';
 import { CareReportType } from '../../domain/entities/care-report.entity';
 import {
   CareReportExportFormat,
@@ -30,6 +36,16 @@ export class GenerateCareSummaryDto {
   @IsOptional()
   @IsIn(['patient', 'doctor'])
   audience?: 'patient' | 'doctor';
+
+  @ApiPropertyOptional({ enum: ['vi', 'en'], default: 'vi' })
+  @IsOptional()
+  @IsIn(['vi', 'en'])
+  language?: 'vi' | 'en';
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  force?: boolean;
 }
 
 export class CreateCareReportExportDto {

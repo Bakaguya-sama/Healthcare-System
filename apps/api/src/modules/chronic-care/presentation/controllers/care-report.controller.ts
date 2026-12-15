@@ -11,6 +11,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiCreatedResponse,
+  ApiConflictResponse,
   ApiAcceptedResponse,
   ApiBearerAuth,
   ApiHeader,
@@ -80,13 +82,22 @@ export class CareReportController {
   }
 
   @Post('care-reports/:id/summaries')
+  @ApiCreatedResponse({
+    description: 'Generated or reused summary in the requested language',
+  })
+  @ApiConflictResponse({
+    description: 'Concurrent summary updates. Retry the request',
+  })
   @Roles(UserRole.PATIENT, UserRole.DOCTOR)
   generateSummary(
     @CurrentUser() actor: CareActor,
     @Param('id') reportId: string,
     @Body() dto: GenerateCareSummaryDto,
   ) {
-    return this.summaries.generate(actor, reportId, dto.audience);
+    return this.summaries.generate(actor, reportId, dto.audience, {
+      language: dto.language,
+      force: dto.force,
+    });
   }
 
   @Post('care-reports/:id/exports')

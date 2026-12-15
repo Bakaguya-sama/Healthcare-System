@@ -535,6 +535,14 @@ export class CareAlertService {
         $in: [CareAlertStatus.OPEN, CareAlertStatus.ACKNOWLEDGED],
       };
     if (query.severity) filter.severity = query.severity;
+    if (query.patientId) {
+      filter.patientId = new Types.ObjectId(query.patientId);
+    }
+    if (query.patientCareProgramId) {
+      filter.patientCareProgramId = new Types.ObjectId(
+        query.patientCareProgramId,
+      );
+    }
     if (cursor) {
       try {
         const parsed = decodeCursor(cursor);

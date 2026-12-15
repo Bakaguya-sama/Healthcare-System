@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import {
+  ApiOkResponse,
   ApiTags,
   ApiOperation,
   ApiBearerAuth,
@@ -66,6 +67,7 @@ export class AiAssistantController {
    * API 2: Send Message to AI
    */
   @Post('conversations/:conversationId/message')
+  @ApiOkResponse({ description: 'Persisted exchange and settled quota' })
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(FilesInterceptor('images', AI_IMAGE_UPLOAD_LIMIT))
   @ApiOperation({ summary: 'Gửi tin nhắn cho AI trong cuộc trò chuyện' })
@@ -91,6 +93,10 @@ export class AiAssistantController {
             'medication_info',
             'general_consultation',
           ],
+        },
+        language: {
+          type: 'string',
+          enum: ['vi', 'en'],
         },
         images: {
           type: 'array',

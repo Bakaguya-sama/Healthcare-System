@@ -1,42 +1,49 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import type { PageResult } from '../../../../common/pagination';
 import {
   PaymentOrder,
   PaymentOrderDocument,
-  PaymentOrderStatus,
 } from '../../domain/entities/payment.entity';
-import type { QueryPatientPaymentOrdersDto } from '../../presentation/dto/patient-payment-order-read.dto';
+import {
+  PAYMENT_ORDER_FIELDS,
+  paymentOrderPage,
+  type PaymentOrderQuery,
+} from '../../infrastructure/mongoose/payment-order-query';
+import { projectPaymentOrder } from './payment-order-view';
 
-type PlainPaymentOrder = Record<string, unknown> & { _id: Types.ObjectId };
+import { RefundStore } from '../../infrastructure/mongoose/refund-store';
+import { PaymentRefundService, refundSummary } from './payment-refund.service';
 
 @Injectable()
 export class PatientPaymentOrderReadService {
   constructor(
     @InjectModel(PaymentOrder.name)
     private readonly orders: Model<PaymentOrderDocument>,
+    @Optional() private readonly refunds?: RefundStore,
+    @Optional() private readonly refundCommands?: PaymentRefundService,
   ) {}
 
   async list(
     patientId: string,
-    query: QueryPatientPaymentOrdersDto,
-  ): Promise<
-    PageResult<ReturnType<PatientPaymentOrderReadService['project']>>
-  > {
-    const userId = this.objectId(patientId);
-    const filter = {
-      userId,
-      ...(query.status ? { status: query.status } : {}),
-    };
-    const skip = (query.page - 1) * query.limit;
-    const sort = { createdAt: query.sortOrder, _id: query.sortOrder } as const;
+    query: PaymentOrderQuery,
+  ): Promise<PageResult<ReturnType<typeof projectPaymentOrder>>> {
+    const now = new Date();
+    const { filter, sort, skip } = paymentOrderPage(
+      query,
+      now,
+      this.objectId(patientId),
+    );
     const [rows, total] = await Promise.all([
       this.orders
         .find(filter)
-        .select(
-          '_id orderCode orderSnapshot amount currency status expiresAt paidAt cancelledAt createdAt updatedAt',
-        )
+        .select(PAYMENT_ORDER_FIELDS)
         .sort(sort)
         .skip(skip)
         .limit(query.limit)
@@ -46,9 +53,7 @@ export class PatientPaymentOrderReadService {
     ]);
 
     return {
-      items: rows.map((row) =>
-        this.project(row as unknown as PlainPaymentOrder),
-      ),
+      items: rows.map((row) => projectPaymentOrder(row, now)),
       page: query.page,
       limit: query.limit,
       total,
@@ -71,9 +76,7 @@ export class PatientPaymentOrderReadService {
 
     const row = await this.orders
       .findOne({ _id: new Types.ObjectId(orderId), userId })
-      .select(
-        '_id orderCode orderSnapshot amount currency status expiresAt paidAt cancelledAt createdAt updatedAt',
-      )
+      .select(PAYMENT_ORDER_FIELDS + ' paymentEvidenceReview')
       .lean()
       .exec();
     if (!row)
@@ -81,50 +84,23 @@ export class PatientPaymentOrderReadService {
         { code: 'BILLING_NOT_FOUND', message: 'Payment order not found' },
         HttpStatus.NOT_FOUND,
       );
-    return this.project(row as unknown as PlainPaymentOrder);
-  }
-
-  private project(order: PlainPaymentOrder) {
-    const snapshot = this.record(order.orderSnapshot);
-    const status = order.status;
-    const amount = order.amount;
-    const version = snapshot?.version;
-    if (
-      !Types.ObjectId.isValid(String(order._id)) ||
-      typeof order.orderCode !== 'string' ||
-      !Object.values(PaymentOrderStatus).includes(
-        status as PaymentOrderStatus,
-      ) ||
-      typeof amount !== 'number' ||
-      !Number.isFinite(amount) ||
-      amount < 1 ||
-      typeof order.currency !== 'string' ||
-      !snapshot ||
-      typeof snapshot.code !== 'string' ||
-      typeof snapshot.name !== 'string' ||
-      !Number.isSafeInteger(version) ||
-      Number(version) < 1
-    )
-      this.unavailable();
-
+    const order = projectPaymentOrder(row);
+    if (!this.refunds || !this.refundCommands) return order;
+    const refund = await this.refunds.forOrder(row._id);
+    const candidate =
+      !refund && order.status === 'paid' && this.refundCommands.enabled()
+        ? await this.refundCommands.inspection(
+            row as PaymentOrderDocument,
+            new Date(),
+          )
+        : undefined;
     return {
-      id: String(order._id),
-      orderCode: order.orderCode,
-      status: status as PaymentOrderStatus,
-      amount,
-      currency: order.currency,
-      plan: {
-        code: snapshot.code,
-        name: snapshot.name,
-        version: Number(version),
-      },
-      expiresAt: this.requiredIso(order.expiresAt),
-      createdAt: this.requiredIso(order.createdAt),
-      updatedAt: this.requiredIso(order.updatedAt),
-      ...(this.iso(order.paidAt) ? { paidAt: this.iso(order.paidAt) } : {}),
-      ...(this.iso(order.cancelledAt)
-        ? { cancelledAt: this.iso(order.cancelledAt) }
-        : {}),
+      ...order,
+      ...(refund && { refund: refundSummary(refund) }),
+      allowedActions:
+        candidate?.receipt && !candidate.reasons.includes('window_expired')
+          ? ['request_refund']
+          : [],
     };
   }
 
@@ -135,37 +111,5 @@ export class PatientPaymentOrderReadService {
         HttpStatus.FORBIDDEN,
       );
     return new Types.ObjectId(value);
-  }
-
-  private requiredIso(value: unknown): string {
-    const iso = this.iso(value);
-    if (!iso) this.unavailable();
-    return iso;
-  }
-
-  private iso(value: unknown): string | undefined {
-    if (value instanceof Date && !Number.isNaN(value.getTime()))
-      return value.toISOString();
-    if (typeof value === 'string') {
-      const date = new Date(value);
-      if (!Number.isNaN(date.getTime())) return date.toISOString();
-    }
-    return undefined;
-  }
-
-  private record(value: unknown): Record<string, unknown> | null {
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
-  }
-
-  private unavailable(): never {
-    throw new HttpException(
-      {
-        code: 'BILLING_PROJECTION_UNAVAILABLE',
-        message: 'Payment order projection is unavailable',
-      },
-      HttpStatus.SERVICE_UNAVAILABLE,
-    );
   }
 }

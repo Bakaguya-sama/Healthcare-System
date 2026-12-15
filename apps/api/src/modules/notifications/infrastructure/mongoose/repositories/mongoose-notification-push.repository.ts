@@ -40,13 +40,16 @@ export class MongooseNotificationPushRepository implements NotificationPushRepos
   async listDevices(userId: string) {
     const rows = await this.devices
       .find({ userId: new Types.ObjectId(userId) })
-      .select('_id userId +tokenCiphertext +sessionFamilyId')
+      .select('_id userId locale +tokenCiphertext +sessionFamilyId')
       .lean()
       .exec();
     return rows.map((row) => ({
       id: String(row._id),
       userId: String(row.userId),
       token: row.tokenCiphertext,
+      ...(row.locale === 'vi' || row.locale === 'en'
+        ? { locale: row.locale }
+        : {}),
       sessionFamilyId: row.sessionFamilyId,
     }));
   }

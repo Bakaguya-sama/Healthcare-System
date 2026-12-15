@@ -15,6 +15,7 @@ export interface PushProviderPort {
     token: string;
     notificationId: string;
     category: NotificationCategory;
+    locale?: 'vi' | 'en';
   }): Promise<void>;
 }
 
@@ -32,6 +33,7 @@ export type PushDevice = {
   id: string;
   userId: string;
   token: string;
+  locale?: 'vi' | 'en';
   sessionFamilyId?: string;
 };
 

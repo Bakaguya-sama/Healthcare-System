@@ -65,7 +65,7 @@ export class NotificationCampaignsService {
       return {
         statusCode: 201,
         message: 'Campaign draft created',
-        data: this.toAdminView(campaign),
+        data: await this.toAdminViewWithEstimate(campaign),
       };
     } catch (error) {
       this.mapCommandError(error);
@@ -108,7 +108,7 @@ export class NotificationCampaignsService {
       return {
         statusCode: 200,
         message: 'Campaign draft updated',
-        data: this.toAdminView(campaign),
+        data: await this.toAdminViewWithEstimate(campaign),
       };
     } catch (error) {
       this.mapCommandError(error);
@@ -145,7 +145,7 @@ export class NotificationCampaignsService {
       return {
         statusCode: 200,
         message: 'Campaign scheduled',
-        data: this.toAdminView(campaign),
+        data: await this.toAdminViewWithEstimate(campaign),
       };
     } catch (error) {
       this.mapCommandError(error);
@@ -178,7 +178,7 @@ export class NotificationCampaignsService {
       return {
         statusCode: 200,
         message: 'Campaign cancelled',
-        data: this.toAdminView(campaign),
+        data: await this.toAdminViewWithEstimate(campaign),
       };
     } catch (error) {
       this.mapCommandError(error);
@@ -198,10 +198,16 @@ export class NotificationCampaignsService {
     if (status && !allowed.includes(status))
       throw new BadRequestException('Invalid campaign status');
     const rows = await this.campaigns.list(status, page, limit);
+    const estimateCache = new Map<string, Promise<number>>();
+    const data = await Promise.all(
+      rows
+        .slice(0, limit)
+        .map((campaign) => this.toAdminViewWithEstimate(campaign, estimateCache)),
+    );
     return {
       statusCode: 200,
       message: 'Campaigns retrieved',
-      data: rows.slice(0, limit).map((campaign) => this.toAdminView(campaign)),
+      data,
       pagination: { page, limit, hasNextPage: rows.length > limit },
     };
   }
@@ -215,7 +221,7 @@ export class NotificationCampaignsService {
     return {
       statusCode: 200,
       message: 'Campaign retrieved',
-      data: this.toAdminView(campaign),
+      data: await this.toAdminViewWithEstimate(campaign),
     };
   }
 
@@ -356,7 +362,53 @@ export class NotificationCampaignsService {
       throw new BadRequestException('pushEnabled must be boolean');
   }
 
-  private toAdminView(campaign: Record<string, any>) {
+  private async estimateRecipients(
+    campaign: Record<string, any>,
+    cache?: Map<string, Promise<number>>,
+  ): Promise<number | null> {
+    if (campaign.status !== 'draft' && campaign.status !== 'scheduled') {
+      return null;
+    }
+    if (typeof this.users?.countNotificationAudience !== 'function') {
+      return null;
+    }
+    const targetType = campaign.targetType as 'all' | 'segment' | 'individual';
+    const roles = Array.isArray(campaign.targetFilter?.roles)
+      ? [...campaign.targetFilter.roles].map(String).sort()
+      : [];
+    const userIds = Array.isArray(campaign.targetFilter?.userIds)
+      ? [...campaign.targetFilter.userIds].map(String).sort()
+      : [];
+    const cacheKey = `${targetType}:${roles.join(',')}:${userIds.join(',')}`;
+    let pending = cache?.get(cacheKey);
+    if (!pending) {
+      pending = this.users
+        .countNotificationAudience({
+          targetType,
+          roles: roles as Array<'patient' | 'doctor'>,
+          userIds,
+        })
+        .then((count) => Math.min(count, NOTIFICATION_CAMPAIGN_MAX_RECIPIENTS));
+      cache?.set(cacheKey, pending);
+    }
+    return pending;
+  }
+
+  private async toAdminViewWithEstimate(
+    campaign: Record<string, any>,
+    estimateCache?: Map<string, Promise<number>>,
+  ) {
+    const estimatedRecipients = await this.estimateRecipients(
+      campaign,
+      estimateCache,
+    );
+    return this.toAdminView(campaign, estimatedRecipients);
+  }
+
+  private toAdminView(
+    campaign: Record<string, any>,
+    estimatedRecipients: number | null = null,
+  ) {
     return {
       id: String(campaign._id),
       title: campaign.title,
@@ -370,6 +422,7 @@ export class NotificationCampaignsService {
       startedAt: campaign.startedAt ?? null,
       completedAt: campaign.completedAt ?? null,
       totalRecipients: campaign.totalRecipients ?? 0,
+      estimatedRecipients,
       stats: campaign.stats ?? { processed: 0, failed: 0 },
       failureReasonCode: campaign.failureReasonCode ?? null,
       revision: campaign.revision,

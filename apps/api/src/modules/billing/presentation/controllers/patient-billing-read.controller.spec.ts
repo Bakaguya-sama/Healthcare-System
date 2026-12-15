@@ -65,4 +65,38 @@ describe('Patient Billing read route authorization and query contract', () => {
       expect.arrayContaining(['status', 'sortBy']),
     );
   });
+
+  it('forwards usage projection including consultations and ai counters', async () => {
+    const usageResponse = {
+      subscriptionId: '507f1f77bcf86cd799439011',
+      cycle: {
+        number: 1,
+        startedAt: '2026-11-01T00:00:00.000Z',
+        endsAt: '2026-12-01T00:00:00.000Z',
+      },
+      consultations: {
+        limit: 4,
+        counted: 1,
+        reserved: 0,
+        available: 3,
+        unlimited: false,
+      },
+      ai: {
+        period: 'day' as const,
+        periodStart: '2026-11-05T00:00:00.000Z',
+        requestLimit: 80,
+        requestsUsed: 2,
+        requestsReserved: 0,
+        requestsAvailable: 78,
+        tokenLimit: 250000,
+        tokensUsed: 940,
+      },
+      asOf: '2026-11-05T06:00:00.000Z',
+    };
+    const mockReads = { getPatientUsage: jest.fn().mockResolvedValue(usageResponse) };
+    const billingController = new PatientBillingReadController(mockReads as never);
+    await expect(
+      billingController.usage('507f1f77bcf86cd799439012'),
+    ).resolves.toEqual(usageResponse);
+  });
 });
