@@ -111,6 +111,21 @@ export function validateEnvironment(
     throw new Error('JWT_SECRET must contain at least 32 characters');
   }
 
+  const mockRefunds = boolean(config, 'BILLING_MOCK_REFUNDS_ENABLED', false);
+  const mockRefundScenario = stringValue(
+    config,
+    'BILLING_MOCK_REFUND_SCENARIO',
+    'success',
+  ).trim();
+  if (mockRefunds && !boolean(config, 'VNPAY_SANDBOX', true))
+    throw new Error('Mock refunds require VNPAY_SANDBOX=true');
+  if (
+    !['success', 'fail_then_success', 'timeout_then_success'].includes(
+      mockRefundScenario,
+    )
+  )
+    throw new Error('Invalid mock refund scenario');
+
   const mongodbUri = requiredString(config, 'MONGODB_URI');
   if (!/^mongodb(?:\+srv)?:\/\//.test(mongodbUri)) {
     throw new Error('MONGODB_URI must be a MongoDB connection string');
@@ -365,6 +380,8 @@ export function validateEnvironment(
       1,
       86_400,
     ),
+    BILLING_MOCK_REFUNDS_ENABLED: mockRefunds,
+    BILLING_MOCK_REFUND_SCENARIO: mockRefundScenario,
     VNPAY_ENABLED: boolean(config, 'VNPAY_ENABLED', false),
     VNPAY_SANDBOX: boolean(config, 'VNPAY_SANDBOX', true),
     VNPAY_TMN_CODE: stringValue(config, 'VNPAY_TMN_CODE', '').trim(),

@@ -1,3 +1,8 @@
+import { AdminRefundDetailDto, RefundSummaryDto } from './payment-refund.dto';
+import {
+  REFUND_STATUSES,
+  type RefundStatus,
+} from '../../domain/policies/payment-refund';
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { IsIn, IsMongoId, IsOptional } from 'class-validator';
 import { PlanStatus } from '../../domain/entities/plan.entity';
@@ -38,6 +43,11 @@ export class QueryAdminPaymentOrdersDto extends QueryPatientPaymentOrdersDto {
   @IsOptional()
   @IsIn(RECONCILIATION_STATES)
   reconciliationStatus?: ReconciliationState;
+
+  @ApiPropertyOptional({ enum: REFUND_STATUSES })
+  @IsOptional()
+  @IsIn(REFUND_STATUSES)
+  refundStatus?: RefundStatus;
 }
 
 export class AdminPaymentCaptureDto {
@@ -60,6 +70,7 @@ export class AdminPaymentOrderListItemDto extends PatientPaymentOrderListItemDto
 
   @ApiPropertyOptional({ type: AdminPaymentCaptureDto })
   latestPayment?: AdminPaymentCaptureDto;
+  @ApiPropertyOptional({ type: RefundSummaryDto }) refund?: RefundSummaryDto;
 }
 
 export class AdminPaymentOrderPageDto extends PatientPaymentOrderPageDto {
@@ -68,7 +79,11 @@ export class AdminPaymentOrderPageDto extends PatientPaymentOrderPageDto {
 }
 class AdminOrderDto extends OmitType(AdminPaymentOrderListItemDto, [
   'latestPayment',
-] as const) {}
+  'refund',
+] as const) {
+  @ApiPropertyOptional({ type: AdminRefundDetailDto })
+  refund?: AdminRefundDetailDto;
+}
 
 export class AdminOrderDetailDto {
   @ApiProperty({ type: AdminOrderDto }) order!: AdminOrderDto;

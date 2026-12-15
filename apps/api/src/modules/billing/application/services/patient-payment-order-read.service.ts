@@ -1,4 +1,9 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import type { PageResult } from '../../../../common/pagination';
@@ -13,11 +18,16 @@ import {
 } from '../../infrastructure/mongoose/payment-order-query';
 import { projectPaymentOrder } from './payment-order-view';
 
+import { RefundStore } from '../../infrastructure/mongoose/refund-store';
+import { PaymentRefundService, refundSummary } from './payment-refund.service';
+
 @Injectable()
 export class PatientPaymentOrderReadService {
   constructor(
     @InjectModel(PaymentOrder.name)
     private readonly orders: Model<PaymentOrderDocument>,
+    @Optional() private readonly refunds?: RefundStore,
+    @Optional() private readonly refundCommands?: PaymentRefundService,
   ) {}
 
   async list(
@@ -66,7 +76,7 @@ export class PatientPaymentOrderReadService {
 
     const row = await this.orders
       .findOne({ _id: new Types.ObjectId(orderId), userId })
-      .select(PAYMENT_ORDER_FIELDS)
+      .select(PAYMENT_ORDER_FIELDS + ' paymentEvidenceReview')
       .lean()
       .exec();
     if (!row)
@@ -74,7 +84,24 @@ export class PatientPaymentOrderReadService {
         { code: 'BILLING_NOT_FOUND', message: 'Payment order not found' },
         HttpStatus.NOT_FOUND,
       );
-    return projectPaymentOrder(row);
+    const order = projectPaymentOrder(row);
+    if (!this.refunds || !this.refundCommands) return order;
+    const refund = await this.refunds.forOrder(row._id);
+    const candidate =
+      !refund && order.status === 'paid' && this.refundCommands.enabled()
+        ? await this.refundCommands.inspection(
+            row as PaymentOrderDocument,
+            new Date(),
+          )
+        : undefined;
+    return {
+      ...order,
+      ...(refund && { refund: refundSummary(refund) }),
+      allowedActions:
+        candidate?.receipt && !candidate.reasons.includes('window_expired')
+          ? ['request_refund']
+          : [],
+    };
   }
 
   private objectId(value: string): Types.ObjectId {

@@ -8,7 +8,7 @@ export enum SubscriptionStatus {
   ACTIVE = 'active',
   EXPIRED = 'expired',
   CANCELLED = 'cancelled',
-  // Historical value. It does not confer an active entitlement.
+  // A paused paid grant does not confer entitlement during a refund attempt.
   REFUND_PAUSED = 'refund_paused',
 }
 
@@ -42,6 +42,7 @@ export class Subscription {
   @Prop({ required: true }) currentPeriodEnd: Date;
   @Prop({ required: true }) startedAt: Date;
   @Prop({ required: true }) expiresAt: Date;
+  @Prop() usageRevision?: number;
   /** Atomic counters for the current subscription cycle's consultation ledger. */
   @Prop({ required: true, min: 0, default: 0 })
   consultationUsageReserved: number;

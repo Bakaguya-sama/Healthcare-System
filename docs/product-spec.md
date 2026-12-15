@@ -944,7 +944,7 @@ Nguyên tắc:
 | AI models/endpoints trùng                          | Một AI Conversation/Message model và capability services                                                                                                       |
 | Presence trong process                             | Redis TTL/heartbeat và Socket.IO Redis Adapter                                                                                                                 |
 | Notification side effect trực tiếp                 | Notification + transactional outbox + worker                                                                                                                   |
-| Billing DA1 chưa có implementation                 | DA2 hiện đã có Plan lifecycle, AI quota, VNPAY Sandbox payment/IPN, cancel unpaid order, Subscription grant và phục hồi grant; refund P1 đã rút khỏi runtime                   |
+| Billing DA1 chưa có implementation                 | DA2 hiện đã có Plan lifecycle, AI quota, VNPAY Sandbox payment/IPN, cancel unpaid order, Subscription grant và phục hồi grant; PAY-01 hiện chạy mock trên test, hoàn tiền thật chưa bật                   |
 | Health Metrics mới dừng ở ghi nhận/cảnh báo đơn lẻ | Care Program, monitoring adherence, rule evaluation, Care Alert và Doctor Priority Inbox                                                                       |
 | Frontend/backend cùng monorepo                     | Backend monorepo chỉ giữ API/contract; frontend Patient/Doctor/Admin và Payment Return UI nằm ở repository riêng, ghép API sau bằng OpenAPI/realtime canonical |
 
@@ -985,7 +985,7 @@ Các API/page hiện tại và API/page đích được phân biệt rõ trong `
 - IoT/Bluetooth medical device, chia sẻ dữ liệu sức khỏe chi tiết cho người thân và tích hợp nhà thuốc/bảo hiểm.
 - Microservices, Kafka, Kubernetes và scale claim chưa được đo.
 
-Luồng tạo và xử lý full refund đã rút khỏi runtime để xây dựng lại. Admin và Patient vẫn đọc được trạng thái lịch sử.
+PAY-01 chạy qua MockRefundProvider trong môi trường test bật cờ. Patient gửi yêu cầu trong 7 ngày từ ngày thanh toán do provider xác nhận. super_admin duyệt, từ chối hoặc duyệt lại hồ sơ failed. Quyền của đơn bị tạm dừng khi duyệt. Mock lỗi hoặc timeout ghi failed. Mock thành công ghi dòng tiền ra mô phỏng, đảo đúng grant và giữ đơn paid. Admin và Patient vẫn đọc được trạng thái lịch sử. Gate hoàn tiền thật còn mở.
 
 ## 12. Tiêu chí hoàn thành
 

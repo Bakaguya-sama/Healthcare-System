@@ -7,6 +7,10 @@ import {
 } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, HydratedDocument, Model, Types } from 'mongoose';
+import {
+  Subscription,
+  SubscriptionStatus,
+} from '../../domain/entities/subscription.entity';
 import { FreeSubscriptionGrantService } from './free-subscription-grant.service';
 import { AiQuotaPort, AiQuotaReservationResult } from '../ports/ai-quota.port';
 import {
@@ -92,6 +96,23 @@ export class AiQuotaService implements AiQuotaPort {
           status: duplicate.status,
           replayed: true,
         };
+      const access = await this.connection
+        .model(Subscription.name)
+        .updateOne(
+          {
+            _id: subscription._id,
+            status: SubscriptionStatus.ACTIVE,
+            cycleNumber: subscription.cycleNumber,
+            expiresAt: { $gt: new Date() },
+          },
+          { $inc: { usageRevision: 1 } },
+          { session },
+        )
+        .exec();
+      if (!access.matchedCount)
+        throw new ConflictException(
+          'Subscription changed while reserving AI quota',
+        );
       await this.usage.updateOne(
         { userId: new Types.ObjectId(input.userId), periodType, periodStart },
         {

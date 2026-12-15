@@ -1,3 +1,4 @@
+import { MOCK_REFUND_MIGRATION } from './202612151000-mock-payment-refunds';
 import { PAYMENT_RECEIPT_MIGRATION } from './202612141100-payment-receipts';
 import { RETIRE_BILLING_REFUND_MIGRATION } from './202612141000-retire-billing-refund-runtime';
 import { BILLING_REFUND_MIGRATION } from './202612121000-billing-admin-refunds';
@@ -844,6 +845,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
   BILLING_REFUND_MIGRATION,
   RETIRE_BILLING_REFUND_MIGRATION,
   PAYMENT_RECEIPT_MIGRATION,
+  MOCK_REFUND_MIGRATION,
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(

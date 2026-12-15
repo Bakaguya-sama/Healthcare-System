@@ -1,8 +1,8 @@
+import { RefundSummaryDto } from './payment-refund.dto';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsIn, IsOptional, IsISO8601, Matches } from 'class-validator';
 import { PageSortQueryDto } from '../../../../common/pagination';
 import { PaymentOrderStatus } from '../../domain/entities/payment.entity';
-
 
 export class QueryPatientPaymentOrdersDto extends PageSortQueryDto {
   @ApiPropertyOptional()
@@ -59,7 +59,11 @@ export class PatientPaymentOrderListItemDto {
  * as history.  The detail route is not an escape hatch to PaymentTransaction,
  * VNPAY/IPN, reconciliation, audit, or idempotency data.
  */
-export class PatientPaymentOrderDetailDto extends PatientPaymentOrderListItemDto {}
+export class PatientPaymentOrderDetailDto extends PatientPaymentOrderListItemDto {
+  @ApiPropertyOptional({ type: RefundSummaryDto }) refund?: RefundSummaryDto;
+  @ApiPropertyOptional({ enum: ['request_refund'], isArray: true })
+  allowedActions?: string[];
+}
 
 export class PatientPaymentOrderPageDto {
   @ApiProperty({ type: [PatientPaymentOrderListItemDto] })

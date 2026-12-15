@@ -47,6 +47,18 @@ số tiền và thời điểm IPN đầu tiên của cặp này. Callback lặp
 Nhánh review giữ `RspCode=99`. VNPAY có thể gửi lại IPN theo policy retry.
 Khoản bổ sung nằm ngoài lịch sử thu và outbox cấp grant.
 
+## Lọc lịch sử giao dịch Billing Admin
+
+Dùng `transactionFrom` và `transactionTo` với mốc ISO 8601 có múi giờ. Đặt `type=payment` để đối chiếu theo ngày VNPAY ghi nhận. Bỏ `type` để xem cả hai chiều. Khoản hoàn mock dùng thời điểm hoàn được ghi nhận. Khoản thu thiếu ngày provider cần tra theo mã đơn và bỏ giới hạn ngày.
+
+## PAY-01 MockRefundProvider
+
+Đặt `VNPAY_SANDBOX=true` và `BILLING_MOCK_REFUNDS_ENABLED=true` trên target test đã xác nhận. Mock hoạt động độc lập với giá trị `NODE_ENV`. Khởi động cả API và worker. BILLING_MOCK_REFUND_SCENARIO nhận success, fail_then_success hoặc timeout_then_success. Scenario được ghi cùng outbox để retry cùng lượt cho kết quả nhất quán. Timeout mock chuyển failed; dùng cùng lệnh Approve với key mới sau khi kiểm tra lại điều kiện. Retry HTTP dùng key cũ.
+
+Tra tình trạng qua chi tiết đơn và event billing.mock-refund.requested.v1. Khi event lỗi hạ tầng, kiểm tra và khôi phục cùng lượt qua outbox theo quy trình vận hành. Kiểm tra trạng thái hold trước khi dừng worker giữa chừng. Dòng refund provider=mock là tiền ra mô phỏng. Gate hoàn tiền thật tiếp tục mở.
+
+Admin kiểm tra các lý do `provider_date_missing`, `policy_missing`, `usage_exists` và `usage_unattributed` qua chi tiết. Gói đã cấp có các quyền Care Program, Family hoặc benefit thiếu ledger theo grant bị chặn duyệt. Với reservation đang mở, chờ nghiệp vụ nguồn xử lý rồi tải lại chi tiết. Với event dead, sửa nguyên nhân hệ thống trước khi vận hành lại cùng event theo quy trình outbox. Khi tắt mock, các hồ sơ đang duyệt giữ trạng thái và quyền bị tạm giữ đến lúc xử lý tiếp trên test.
+
 ## Atlas connectivity probe
 
 Run from `apps/api`:

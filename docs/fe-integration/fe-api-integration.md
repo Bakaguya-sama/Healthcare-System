@@ -284,6 +284,7 @@ Client phải xin quyền camera/micro, xử lý từ chối thiết bị, đón
 | 115 | Thanh toán | Tạo đơn thanh toán | `POST /api/v1/billing/payments/orders` | Bearer JWT (role: patient) | Header `Idempotency-Key` và body `{ planId: string }` | `201 PaymentsCreateResponse`, gồm `order`, `paymentUrl`, `paymentQrDataUrl` | 400 dữ liệu hoặc gói không hợp lệ · 409 đơn đang mở, key xung đột hoặc đã xếp lịch đổi gói · 401/403 · 503 snapshot lỗi | Mở hoặc tiếp tục checkout |
 | 116 | Thanh toán | Hủy đơn thanh toán | `POST /api/v1/billing/payments/orders/{id}/cancel` | Bearer JWT (role: patient) | Path `id` | `201 PaymentsCancelResponse` | 400 ID không hợp lệ · 404 không có đơn còn hủy được của chủ đơn · 401/403 · 503 snapshot lỗi | Hủy đơn chưa thanh toán còn hạn |
 | 117 | Thanh toán | Chi tiết đơn Patient | `GET /api/v1/billing/payments/orders/{id}` | Patient, chủ đơn | ID đơn | `PaymentsGetResponse` | 401/403/404/503 | Xem kết quả thanh toán |
+| 118 | Thanh toán | Yêu cầu hoàn tiền mô phỏng | `POST /api/v1/billing/payments/orders/{id}/refunds` | Patient, chủ đơn | Idempotency-Key và RefundReasonRequest | `201 RefundSummary` | 400/401/403/404/409 | Mở yêu cầu full refund trên test |
 | 119 | Thanh toán | VNPAY Return | `GET /api/v1/billing/payments/vnpay/return` | Public, redirect qua trình duyệt | VNPAY điều hướng đến URL; FE không cần gọi riêng | `200`; HTML điều hướng về app hoặc JSON `PaymentsReturnFromVnpayResponse` | 429/500 | Mở lại app để đọc trạng thái đơn |
 | 120 | Thanh toán | VNPAY IPN | `GET /api/v1/billing/payments/vnpay/ipn` | Public, xác minh chữ ký VNPAY | Query callback do VNPAY ký; FE không gọi | `200 PaymentsIpnResponse`; mã nghiệp vụ trong `RspCode` | 429/500 | Xác nhận khoản thu giữa hai máy chủ |
 
@@ -309,7 +310,7 @@ Client phải xin quyền camera/micro, xử lý từ chối thiết bị, đón
 
 | STT | Nhóm | Tên | Method + Endpoint | Auth | Input | Response | Error | Mục đích |
 | --: | :--- | :-- | :---------------- | :--- | :---- | :------- | :---- | :------- |
-| 1 | Admin Billing | Danh sách đơn | `GET /api/v1/admin/billing/orders` | super_admin | page, limit, sortBy, sortOrder, orderCode, userId, status, from, to, reconciliationStatus | `AdminBillingOrderPage` | 400/401/403/503 | Tra cứu đơn, tình trạng khoản thu và tóm tắt khoản thu gần nhất |
+| 1 | Admin Billing | Danh sách đơn | `GET /api/v1/admin/billing/orders` | super_admin | page, limit, sortBy, sortOrder, orderCode, userId, status, from, to, reconciliationStatus, refundStatus | `AdminBillingOrderPage` | 400/401/403/503 | Tra cứu đơn, tình trạng khoản thu và tóm tắt khoản thu gần nhất |
 | 2 | Admin Billing | Chi tiết đơn | `GET /api/v1/admin/billing/orders/{id}` | super_admin | ID đơn | `AdminBillingOrderDetail` | 401/403/404/503 | Xem đơn, tình trạng quyền lợi và ngày bắt đầu gói đã xếp lịch |
 | 3 | Admin Billing | Danh sách Plan | `GET /api/v1/admin/billing/plans` | super_admin | page, limit, code, status | `AdminPlanPage` | 400/401/403 | Duyệt phiên bản theo code tăng dần, version giảm dần |
 | 4 | Admin Billing | Chi tiết Plan | `GET /api/v1/admin/billing/plans/{id}` | super_admin | ID Plan | `AdminPlan` | 400/401/403/404 | Đọc cấu hình Plan |
@@ -318,27 +319,24 @@ Client phải xin quyền camera/micro, xử lý từ chối thiết bị, đón
 | 7 | Admin Billing | Publish Plan | `POST /api/v1/admin/billing/plans/{id}/publish` | super_admin | ID Plan, Idempotency-Key | `201 AdminPlan` | 400/401/403/404/409 | Công bố ngay và retire bản published cùng code |
 | 8 | Admin Billing | Retire Plan | `POST /api/v1/admin/billing/plans/{id}/retire` | super_admin | ID Plan, Idempotency-Key | `201 AdminPlan` | 400/401/403/404/409 | Ngừng bán phiên bản; FREE chỉ thay bằng publish bản mới |
 | 9 | Admin Billing | Tạo gói mặc định | `POST /api/v1/admin/billing/plans/deploy-defaults` | super_admin | Idempotency-Key | `201 AdminPlan[]` | 400/401/403/409 | Khởi tạo catalog mặc định |
-| 10 | Admin Billing | Lịch sử thu tiền | `GET /api/v1/admin/billing/transactions` | super_admin | page, limit, paidFrom, paidTo, orderCode, providerTransactionNo, bankCode | `AdminPaymentHistoryPage` | 400/401/403/503 | Xem các khoản thu đã xác nhận và tổng tiền theo bộ lọc |
+| 10 | Admin Billing | Lịch sử giao dịch | `GET /api/v1/admin/billing/transactions` | super_admin | page, limit, type, transactionFrom, transactionTo, orderCode, providerTransactionNo, bankCode | `AdminPaymentHistoryPage` | 400/401/403/503 | Xem tiền vào, tiền ra, tổng thu, tổng hoàn và số ròng |
+| 11 | Admin Billing | Duyệt hoặc duyệt lại hoàn tiền | `POST /api/v1/admin/billing/orders/{id}/refund/approve` | super_admin | Idempotency-Key | `201 RefundSummary` | 400/401/403/404/409 | Approve requested hoặc failed |
+| 12 | Admin Billing | Từ chối hoàn tiền | `POST /api/v1/admin/billing/orders/{id}/refund/reject` | super_admin | Idempotency-Key và RefundReasonRequest | `201 RefundSummary` | 400/401/403/404/409 | Chỉ reject requested |
 
 - Hai danh sách Admin dùng cùng cấu trúc `items/page/limit/total/totalPages`. `from/to` lọc **ngày tạo đơn** theo ISO 8601 có múi giờ. Khoảng là `[from, to)`. Danh sách đơn dùng `sortBy=createdAt`. Filter `userId` và `reconciliationStatus` dành cho Admin.
 - Giữ các trạng thái loading, danh sách rỗng và lỗi tải riêng. Trả về màn hình từ chối quyền khi gặp 403. Khi đổi filter, quay về trang 1. Trang có cùng timestamp vẫn có thứ tự theo ID.
 - Danh sách đơn có `latestPayment?`. Khi có, đây là khoản thu thành công xếp
   theo `providerPaidAt DESC, id DESC`. Nếu khách báo đã bị trừ tiền mà chưa có
   IPN, tìm `orderCode` ở danh sách đơn và hiển thị **Chưa xác nhận khoản thu**.
-- **Lịch sử thu tiền** đọc các giao dịch thu thành công, liên kết chi tiết đơn
-  qua `orderId`. `paidFrom/paidTo` lọc ngày VNPAY ghi nhận theo `[paidFrom, paidTo)`.
-  Ví dụ `paidFrom=2026-12-14T00:00:00+07:00` và `paidTo=2026-12-15T00:00:00+07:00`
-  lấy ngày 14 tại TP.HCM. `total` là số khoản và `totalAmount` là tổng VND của
-  toàn bộ kết quả theo bộ lọc. Một đơn đổi trạng thái vẫn giữ dòng thu.
-- Nếu `providerPaidAt=null`, hiển thị **Thiếu ngày thanh toán từ VNPAY**.
-  Bỏ bộ lọc ngày để tìm dữ liệu này theo mã. Những dòng thiếu ngày được
-  tính khi truy vấn không giới hạn ngày. Tổng tiền trên màn hình là khoản
-  khách đã thanh toán, còn số tiền về ngân hàng thuộc báo cáo quyết toán.
+- **Lịch sử giao dịch** hiển thị những dòng thu và hoàn đã thành công. Mở chi tiết đơn qua `orderId`. Chọn **Tiền vào** gửi `type=payment`, chọn **Tiền ra** gửi `type=refund`, chọn **Tất cả** bỏ `type`.
+- Dùng `transactionFrom` và `transactionTo` cho cả ba lựa chọn. Khoảng ngày gồm mốc đầu và loại mốc cuối. Hai mốc độc lập và dùng ISO 8601 có múi giờ. Ví dụ gửi `transactionFrom=2026-12-14T00:00:00+07:00` và `transactionTo=2026-12-15T00:00:00+07:00` để lấy ngày 14 tại TP.HCM. Khi dựng URL thủ công phải mã hóa dấu `+` thành `%2B`, hoặc dùng `URLSearchParams`.
+- `transactionAt` của khoản thu là `providerPaidAt`. Với khoản hoàn mock, đó là lúc hệ thống ghi nhận hoàn tiền. Khoản thu thiếu ngày ghi nhận chỉ xuất hiện khi bỏ lọc ngày. Có thể tra theo mã đơn và hiển thị **Thiếu ngày thanh toán từ VNPAY** nếu `providerPaidAt=null` trên dòng thu.
+- `total` đếm số dòng theo bộ lọc. `incomingAmount`, `outgoingAmount` và `netAmount` tính trên toàn bộ tập đã lọc trước phân trang. `totalAmount` là tổng tiền vào. Dòng thu vẫn tồn tại khi đơn đổi trạng thái. Các số liệu này phục vụ lịch sử giao dịch. Quyết toán ngân hàng thuộc báo cáo riêng.
 
 **Trạng thái xử lý đơn Admin**
 
 BILL-19 đã gỡ khỏi runtime. FE bỏ nút **Đối soát khoản thu**. Admin tra cứu đơn
-từ danh sách và chi tiết, xem chứng từ đã xác nhận tại **Lịch sử thu tiền**.
+từ danh sách và chi tiết, xem chứng từ đã xác nhận tại **Lịch sử giao dịch** với `type=payment`.
 
 Chi tiết trả `{ order }`. Dùng `order.status` cho vòng đời đơn và
 `reconciliationStatus` cho tình trạng xử lý. Ví dụ, một đơn `paid` có thể
@@ -353,12 +351,18 @@ Chi tiết trả `{ order }`. Dùng `order.status` cho vòng đời đơn và
 
 Danh sách và chi tiết cùng trả `reconciliationStatus` và có thể trả
 `nextPlanStartsAt`. `latestPayment` chỉ có trên dòng danh sách khi có khoản
-thu thành công. Từ màn chi tiết, mở **Lịch sử thu tiền** bằng `orderCode`.
+thu thành công. Từ màn chi tiết, mở **Lịch sử giao dịch** bằng `orderCode`. Chọn **Tiền vào** để xem riêng khoản thu.
 
 `verified` trên Admin không đồng nghĩa gói đang có hiệu lực.
-Các trạng thái `refund_pending`, `refunded` và `refund_paused` chỉ có thể
-xuất hiện khi đọc dữ liệu lịch sử. FE hiển thị trạng thái lịch sử mà không
-gắn thao tác hoàn tiền.
+Đơn đã thu giữ `status=paid` trong luồng mock. Đọc `refund.status` để theo dõi hoàn tiền và `refund_paused` trên subscription khi quyền của gói đang bị giữ. `refund_pending` và `refunded` trên đơn là giá trị lịch sử.
+
+### PAY-01 hoàn tiền mô phỏng
+
+- Patient dùng allowedActions trong chi tiết đơn. Khi có request_refund, gửi reason và Idempotency-Key trong 7 ngày tính từ providerPaidAt. Trong lúc requested, có thể tiếp tục dùng gói và usage mới có thể ảnh hưởng khi duyệt.
+- Admin lọc refundStatus=requested trong danh sách đơn. Chi tiết cho biết `refund.originalPayment`, `refund.grantState`, `allowedActions` và `reviewReasons`. Giá trị `held` giữ quyền gói, `refunded` chặn cấp lại quyền theo đơn. Khi duyệt, hệ thống tạm dừng quyền thuộc đơn. Hồ sơ approved/processing chỉ theo dõi tiến độ.
+- Khi chi tiết trả `usage_unattributed`, hiện thông báo thiếu dữ liệu sử dụng theo gói. Với `usage_exists`, lượt sử dụng hoặc reservation đã tồn tại; tải lại chi tiết sau khi reservation được xử lý.
+- Với failed, hiển thị lý do lỗi hoặc timeout. Duyệt lại gọi cùng endpoint approve với key mới. Gửi lại do mất response dùng cùng key. Reject chỉ dành cho requested. Lỗi 409 yêu cầu tải lại dữ liệu hoặc xem điều kiện duyệt. Lỗi 403 hiển thị từ chối quyền hoặc tính năng chưa bật. Giữ trạng thái loading, rỗng và lỗi tải riêng biệt.
+- Hiển thị nhãn **Hoàn tiền mô phỏng** khi provider=mock. Lịch sử hiển thị payment là tiền vào, refund là tiền ra. amount luôn dương, dấu phụ thuộc type. Tổng incomingAmount, outgoingAmount, netAmount áp dụng cho cả tập đã lọc. totalAmount tiếp tục là tổng thu.
 
 ## Quyền lợi bệnh nhân
 

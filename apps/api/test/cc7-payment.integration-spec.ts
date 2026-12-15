@@ -1,3 +1,8 @@
+import { MOCK_REFUND_MIGRATION } from '../src/database/migrations/202612151000-mock-payment-refunds';
+import { RefundStore } from '../src/modules/billing/infrastructure/mongoose/refund-store';
+import { PaymentRefundService } from '../src/modules/billing/application/services/payment-refund.service';
+import { MockRefundProvider } from '../src/modules/billing/infrastructure/mock/mock-refund.provider';
+import { MOCK_REFUND_POLICY } from '../src/modules/billing/domain/policies/payment-refund';
 import { AdminPaymentHistoryController } from '../src/modules/billing/presentation/controllers/admin-payment-history.controller';
 import { AdminPaymentHistoryService } from '../src/modules/billing/application/services/admin-payment-history.service';
 import { PAYMENT_RECEIPT_MIGRATION } from '../src/database/migrations/202612141100-payment-receipts';
@@ -59,6 +64,9 @@ describe('CC-7 payment state machine and grant recovery', () => {
   let payments: PaymentOrderService;
   let grants: SubscriptionPaymentGrantService;
   let planId: Types.ObjectId;
+  let refunds: PaymentRefundService;
+  let commands: BillingCommands;
+  let scenario = 'success';
 
   beforeAll(async () => {
     const uri = new URL(baseMongoUri);
@@ -71,6 +79,7 @@ describe('CC-7 payment state machine and grant recovery', () => {
     await BILLING_REFUND_MIGRATION.up(connection.db!);
     await RETIRE_BILLING_REFUND_MIGRATION.up(connection.db!);
     await PAYMENT_RECEIPT_MIGRATION.up(connection.db!);
+    await MOCK_REFUND_MIGRATION.up(connection.db!);
     plans = connection.model<PlanDocument>(Plan.name, PlanSchema);
     orders = connection.model<PaymentOrderDocument>(PaymentOrder.name, PaymentOrderSchema);
     const transactions = connection.model<PaymentTransactionDocument>(PaymentTransaction.name, PaymentTransactionSchema);
@@ -91,7 +100,17 @@ describe('CC-7 payment state machine and grant recovery', () => {
       })),
     };
     const audits = connection.model(AuditLog.name, AuditLogSchema) as never;
-    const commands = new BillingCommands(connection, audits);
+    commands = new BillingCommands(connection, audits);
+    const refundStore = new RefundStore(connection);
+    const config = new ConfigService({
+      NODE_ENV: 'test', VNPAY_SANDBOX: true, BILLING_MOCK_REFUNDS_ENABLED: true,
+    });
+    jest.spyOn(config, 'get').mockImplementation((key: string) => ({
+      NODE_ENV: 'test', VNPAY_SANDBOX: true, BILLING_MOCK_REFUNDS_ENABLED: true,
+      BILLING_MOCK_REFUND_SCENARIO: scenario,
+    })[key]);
+    refunds = new PaymentRefundService(orders, transactions, subscriptions, refundStore,
+      commands, outbox, config, new MockRefundProvider(config));
     payments = new PaymentOrderService(
       plans as never,
       orders as never,
@@ -133,10 +152,11 @@ describe('CC-7 payment state machine and grant recovery', () => {
         { provide: ConfigService, useValue: { getOrThrow: () => secret } },
         { provide: getModelToken(User.name), useValue: connection.model(User.name, UserSchema) },
         { provide: PaymentOrderService, useValue: payments },
+        { provide: PaymentRefundService, useValue: refunds },
         { provide: AdminPaymentHistoryService, useValue: new AdminPaymentHistoryService(orders, transactions) },
-        { provide: AdminPaymentOrderReadService, useValue: new AdminPaymentOrderReadService(orders) },
+        { provide: AdminPaymentOrderReadService, useValue: new AdminPaymentOrderReadService(orders, refundStore, refunds) },
         { provide: PlanAdministrationService, useValue: new PlanAdministrationService(plans, audits, commands) },
-        { provide: PatientPaymentOrderReadService, useValue: new PatientPaymentOrderReadService(orders) },
+        { provide: PatientPaymentOrderReadService, useValue: new PatientPaymentOrderReadService(orders, refundStore, refunds) },
       ],
     }).compile();
     app = module.createNestApplication();
@@ -472,9 +492,9 @@ describe('CC-7 payment state machine and grant recovery', () => {
     const admin = token(adminId, UserRole.ADMIN);
     const id = String(order._id);
     await request(app.getHttpServer()).post(`${ordersPath}/${id}/refunds`)
-      .auth(patient, { type: 'bearer' }).expect(404);
+      .auth(patient, { type: 'bearer' }).expect(400);
     await request(app.getHttpServer()).post(`${adminOrdersPath}/${id}/refund/approve`)
-      .auth(admin, { type: 'bearer' }).expect(404);
+      .auth(admin, { type: 'bearer' }).set('Idempotency-Key', 'missing-refund').expect(404);
     await request(app.getHttpServer()).get(`${adminOrdersPath}/${id}`)
       .auth(admin, { type: 'bearer' }).expect(200)
       .expect(({ body }) => {
@@ -487,8 +507,8 @@ describe('CC-7 payment state machine and grant recovery', () => {
     const path = '/api/v1/admin/billing/transactions';
     const day = '2026-12-14';
     const providerPaidAt = `${day}T16:59:59.000Z`;
-    const paidFrom = `${day}T00:00:00+07:00`;
-    const paidTo = '2026-12-15T00:00:00+07:00';
+    const transactionFrom = `${day}T00:00:00+07:00`;
+    const transactionTo = '2026-12-15T00:00:00+07:00';
     const first = await createOrder(new Types.ObjectId(), PaymentOrderStatus.CREATED, 'receipt-1');
     const other = await createOrder(new Types.ObjectId(), PaymentOrderStatus.CREATED, 'receipt-2');
     const late = await createOrder(new Types.ObjectId(), PaymentOrderStatus.CREATED, 'receipt-3');
@@ -502,7 +522,7 @@ describe('CC-7 payment state machine and grant recovery', () => {
     }
     await orders.updateOne({ _id: first._id }, { $set: { status: PaymentOrderStatus.REFUNDED } });
     const page = (n: number) => request(app.getHttpServer()).get(path)
-      .auth(admin, { type: 'bearer' }).query({ paidFrom, paidTo, bankCode: 'NCB', limit: 1, page: n }).expect(200);
+      .auth(admin, { type: 'bearer' }).query({ type: 'payment', transactionFrom, transactionTo, bankCode: 'NCB', limit: 1, page: n }).expect(200);
     const [one, two, empty] = await Promise.all([page(1), page(2), page(3)]);
     for (const reply of [one, two, empty])
       expect(reply.body).toMatchObject({ total: 2, totalAmount: 198_000, currency: 'VND', totalPages: 2 });
@@ -515,7 +535,11 @@ describe('CC-7 payment state machine and grant recovery', () => {
       .query({ orderCode: history.orderCode, providerTransactionNo: '7013' }).expect(200)
       .expect(({ body }) => expect(body.items).toEqual([expect.objectContaining({ providerPaidAt: null, providerTransactionNo: '7013' })]));
     await request(app.getHttpServer()).get(path).auth(admin, { type: 'bearer' })
-      .query({ paidFrom: paidTo, paidTo: paidFrom }).expect(400);
+      .query({ transactionFrom: transactionTo, transactionTo: transactionFrom }).expect(400);
+    for (const removed of ['paidFrom', 'paidTo']) {
+      await request(app.getHttpServer()).get(path).auth(admin, { type: 'bearer' })
+        .query({ [removed]: transactionFrom }).expect(400);
+    }
     await request(app.getHttpServer()).get(path).auth(admin, { type: 'bearer' })
       .query({ "status": 'failed' }).expect(400);
     await request(app.getHttpServer()).get(path).auth(token(patientId, UserRole.PATIENT), { type: 'bearer' }).expect(403);
@@ -572,6 +596,209 @@ describe('CC-7 payment state machine and grant recovery', () => {
     expect(await orders.findById(order._id)).toMatchObject({ status: 'paid', reconciliationStatus: 'review_required' });
     expect(await captured.countDocuments({ orderId: order._id })).toBe(1);
     expect(await captured.findOne({ orderId: order._id })).not.toHaveProperty('providerTransactionNo');
+  });
+
+  async function refundable(paidAt: Date) {
+    const order = await createOrder(otherId, PaymentOrderStatus.PAID, 'mock-refund');
+    await orders.updateOne({ _id: order._id }, { $set: {
+      'orderSnapshot.refundPolicy': MOCK_REFUND_POLICY,
+      'orderSnapshot.activeCareProgramLimit': 0,
+      'orderSnapshot.familyLinkLimit': 0,
+      'orderSnapshot.benefits': {},
+    } });
+    await connection.db!.collection('paymenttransactions').insertOne({
+      orderId: order._id, provider: 'vnpay', transactionRef: order.orderCode,
+      providerTransactionNo: String(Date.now()) + String(Math.floor(Math.random() * 100)).padStart(2, '0'),
+      type: 'payment', status: 'succeeded', amount: order.amount, verificationSource: 'ipn',
+      providerPaidAt: paidAt, createdAt: paidAt, updatedAt: paidAt, signatureVerifiedAt: paidAt,
+    });
+    return order;
+  }
+
+  it.each(['fail_then_success', 'timeout_then_success'])('runs mock %s then approves the same refund again', async value => {
+    scenario = value;
+    try {
+      const order = await refundable(new Date());
+      const id = String(order._id);
+      const patient = token(otherId, UserRole.PATIENT);
+      const admin = token(adminId, UserRole.ADMIN);
+      const create = (jwtToken: string, key: string, reason = 'Synthetic refund') =>
+        request(app.getHttpServer()).post(ordersPath + '/' + id + '/refunds')
+          .auth(jwtToken, { type: 'bearer' }).set('Idempotency-Key', key).send({ reason });
+      const approve = (jwtToken: string, key: string) =>
+        request(app.getHttpServer()).post(adminOrdersPath + '/' + id + '/refund/approve')
+          .auth(jwtToken, { type: 'bearer' }).set('Idempotency-Key', key);
+      await create(token(patientId, UserRole.PATIENT), id).expect(404);
+      const [first, replay] = await Promise.all([create(patient, id), create(patient, id)]);
+      expect(first.status).toBe(201);
+      expect(replay.body).toEqual(first.body);
+      await create(patient, id, 'Different reason').expect(409);
+      await create(patient, id + '-other').expect(409);
+      const refundId = String(first.body.id);
+      await approve(token(managerId, UserRole.ADMIN), id).expect(403);
+      await request(app.getHttpServer()).get(adminOrdersPath).auth(admin, { type: 'bearer' })
+        .query({ orderCode: order.orderCode, refundStatus: 'requested' }).expect(200)
+        .expect(({ body }) => expect(body).toMatchObject({ total: 1, items: [expect.objectContaining({ refund: { ...first.body } })] }));
+      await approve(admin, id + '-approve').expect(201);
+      expect(await grants.grantForPaidOrder(id)).toBeNull();
+      await refunds.dispatch(refundId, 1, scenario);
+      const refund = () => connection.db!.collection('paymentrefunds').findOne({ orderId: order._id });
+      expect(await refund()).toMatchObject({
+        status: 'failed', failureReason: value === 'fail_then_success' ? 'provider_failed' : 'provider_timeout',
+      });
+      const result = await Promise.all([approve(admin, id + '-retry1'), approve(admin, id + '-retry2')]);
+      expect(result.map(r => r.status).sort()).toEqual([201, 409]);
+      await refunds.dispatch(refundId, 1, 'success');
+      await Promise.all([refunds.dispatch(refundId, 2, scenario), refunds.dispatch(refundId, 2, scenario)]);
+      expect(await refund()).toMatchObject({ status: 'succeeded', attempt: 2 });
+      expect(await orders.findById(id)).toMatchObject({ status: 'paid', paidAt: order.paidAt });
+      expect(await grants.reconcilePaidOrder(id)).toEqual({ repaired: false });
+      await request(app.getHttpServer()).get('/api/v1/admin/billing/transactions')
+        .auth(admin, { type: 'bearer' }).query({ orderCode: order.orderCode, limit: 1 }).expect(200)
+        .expect(({ body }) => expect(body).toMatchObject({
+          total: 2, incomingAmount: 99_000, outgoingAmount: 99_000, netAmount: 0,
+          items: [expect.objectContaining({ provider: 'mock', type: 'refund' })],
+        }));
+      await request(app.getHttpServer()).get('/api/v1/admin/billing/transactions')
+        .auth(admin, { type: 'bearer' }).query({ orderCode: order.orderCode, type: 'refund' }).expect(200)
+        .expect(({ body }) => expect(body).toMatchObject({ total: 1, incomingAmount: 0, outgoingAmount: 99_000, netAmount: -99_000 }));
+    } finally { scenario = 'success'; }
+  });
+
+  it('pauses an active grant, restores it after timeout, and cancels it after a successful retry', async () => {
+    scenario = 'timeout_then_success';
+    try {
+      const order = await refundable(new Date());
+      const id = order._id.toHexString();
+      const active = await grants.grantForPaidOrder(id);
+      expect(active?.sourceOrderId?.equals(order._id)).toBe(true);
+      const refund = await refunds.request(String(otherId), id, id + '-request', 'Synthetic refund');
+      await refunds.decide(String(adminId), id, id + '-approve', 'approve');
+      expect(await subscriptions.findById(active!._id)).toMatchObject({ status: 'refund_paused' });
+      expect((await effective.getEffectiveSubscription(String(otherId)))?.source).toBe('free_grant');
+      await refunds.dispatch(refund.id, 1, scenario);
+      expect(await subscriptions.findById(active!._id)).toMatchObject({ status: 'active' });
+      await refunds.decide(String(adminId), id, id + '-retry', 'approve');
+      await refunds.dispatch(refund.id, 2, scenario);
+      expect(await subscriptions.findById(active!._id)).toMatchObject({ status: 'cancelled' });
+      expect((await effective.getEffectiveSubscription(String(otherId)))?.source).toBe('free_grant');
+    } finally { scenario = 'success'; }
+  });
+
+  it('serializes approve/reject and rolls back a rejected enqueue', async () => {
+    const order = await refundable(new Date());
+    const id = order._id.toHexString();
+    await refunds.request(String(otherId), id, id + '-request', 'Synthetic refund');
+    const failure = jest.spyOn(outbox, 'enqueue').mockRejectedValueOnce(new Error('outbox failure'));
+    try {
+      await expect(refunds.decide(String(adminId), id, id + '-approve', 'approve')).rejects.toThrow('outbox failure');
+    } finally { failure.mockRestore(); }
+    expect((await orders.findById(id).lean())?.refundGrantState).toBeUndefined();
+    expect(await connection.db!.collection('paymentrefunds').findOne({ orderId: order._id })).toMatchObject({ status: 'requested' });
+    const actions = await Promise.allSettled([
+      refunds.decide(String(adminId), id, id + '-approve', 'approve'),
+      refunds.decide(String(adminId), id, id + '-reject', 'reject', 'Synthetic rejection'),
+    ]);
+    expect(actions.filter(action => action.status === 'fulfilled')).toHaveLength(1);
+  });
+
+  it('keeps a legacy request readable and prevents approval without provider date and policy', async () => {
+    const order = await refundable(new Date());
+    const id = order._id.toHexString();
+    await orders.updateOne({ _id: order._id }, { $unset: { 'orderSnapshot.refundPolicy': '' } });
+    await connection.db!.collection('paymenttransactions').updateOne(
+      { orderId: order._id },
+      { $unset: { providerPaidAt: '' } },
+    );
+    await refunds.request(String(otherId), id, id + '-request', 'Synthetic historical refund');
+    await request(app.getHttpServer()).get(adminOrdersPath + '/' + id)
+      .auth(token(adminId, UserRole.ADMIN), { type: 'bearer' }).expect(200)
+      .expect(({ body }) => expect(body.order.refund).toMatchObject({
+        status: 'requested', reviewReasons: ['provider_date_missing', 'policy_missing'],
+        allowedActions: ['reject'], originalPayment: { amount: order.amount, providerPaidAt: null },
+      }));
+    await expect(refunds.decide(String(adminId), id, id + '-approve', 'approve')).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('rejects approval while the paid grant has a pending consultation reservation', async () => {
+    const order = await refundable(new Date());
+    const id = order._id.toHexString();
+    const grant = await grants.grantForPaidOrder(id);
+    await refunds.request(String(otherId), id, id + '-request', 'Synthetic refund');
+    await subscriptions.updateOne({ _id: grant!._id }, { $inc: { consultationUsageReserved: 1 } });
+    await expect(refunds.decide(String(adminId), id, id + '-approve', 'approve')).rejects.toMatchObject({
+      response: { code: 'BILLING_REFUND_USAGE_EXISTS' },
+    });
+    expect(await subscriptions.findById(grant!._id)).toMatchObject({ status: 'active' });
+  });
+
+  it('prevents rollover for a held renewal and removes only its own schedule on success', async () => {
+    const order = await refundable(new Date());
+    const id = order._id.toHexString();
+    const startsAt = new Date(Date.now() - 60_000);
+    const sourceOrderId = new Types.ObjectId();
+    const previous = await subscriptions.create({
+      userId: otherId, planId, sourceOrderId, status: SubscriptionStatus.EXPIRED,
+      source: SubscriptionSource.PAYMENT, planSnapshot: planSnapshot(), cycleNumber: 1,
+      currentPeriodStart: new Date(startsAt.getTime() - 86_400_000), currentPeriodEnd: startsAt,
+      startedAt: new Date(startsAt.getTime() - 86_400_000), expiresAt: startsAt,
+      nextPlanId: planId, nextPlanSnapshot: order.orderSnapshot,
+      nextPlanOrderId: order._id, nextPlanStartsAt: startsAt,
+    });
+    const refund = await refunds.request(String(otherId), id, id + '-request', 'Synthetic renewal refund');
+    await refunds.decide(String(adminId), id, id + '-approve', 'approve');
+    await expect(grants.reconcilePaidOrder(id)).resolves.toEqual({ repaired: false });
+    expect(await subscriptions.findById(previous._id)).toMatchObject({ nextPlanOrderId: order._id });
+    await refunds.dispatch(refund.id, 1, 'success');
+    expect((await subscriptions.findById(previous._id).lean())?.nextPlanOrderId).toBeUndefined();
+    expect(await subscriptions.findById(previous._id)).toMatchObject({ sourceOrderId, status: SubscriptionStatus.EXPIRED });
+    expect(await subscriptions.findOne({ sourceOrderId: order._id })).toBeNull();
+  });
+
+  it('retries the same attempt after an audit write failure and filters the refund by recorded time', async () => {
+    const order = await refundable(new Date(Date.now() - 60_000));
+    const id = order._id.toHexString();
+    const refund = await refunds.request(String(otherId), id, id + '-request', 'Synthetic refund');
+    await refunds.decide(String(adminId), id, id + '-approve', 'approve');
+    const audit = jest.spyOn(commands, 'audit').mockRejectedValueOnce(new Error('audit unavailable'));
+    const collection = connection.db!.collection('paymenttransactions');
+    try {
+      await expect(refunds.dispatch(refund.id, 1, 'success')).rejects.toThrow('audit unavailable');
+    } finally {
+      audit.mockRestore();
+    }
+    expect(await collection.countDocuments({ orderId: order._id, type: 'refund' })).toBe(0);
+    expect(await orders.findById(id)).toMatchObject({ refundGrantState: 'held' });
+    await refunds.dispatch(refund.id, 1, 'success');
+    const recorded = await collection.findOne({ orderId: order._id, type: 'refund' });
+    expect(recorded?.refundedAt).toBeInstanceOf(Date);
+    const admin = token(adminId, UserRole.ADMIN);
+    const history = (params: object) => request(app.getHttpServer()).get('/api/v1/admin/billing/transactions')
+      .auth(admin, { type: 'bearer' }).query({ orderCode: order.orderCode, ...params });
+    const date = recorded!.refundedAt.toISOString();
+    await history({ type: 'refund', transactionFrom: date }).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ total: 1, outgoingAmount: order.amount }));
+    await history({ type: 'refund', transactionTo: date }).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ total: 0, items: [] }));
+    await history({ transactionTo: date }).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({
+        total: 1, incomingAmount: order.amount, outgoingAmount: 0,
+        items: [expect.objectContaining({ type: 'payment' })],
+      }));
+    await history({ transactionFrom: date }).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({
+        total: 1, incomingAmount: 0, outgoingAmount: order.amount,
+        items: [expect.objectContaining({ type: 'refund', transactionAt: date })],
+      }));
+    await history({ page: 2, limit: 1 }).expect(200)
+      .expect(({ body }) => expect(body).toMatchObject({ total: 2, items: [expect.objectContaining({ type: 'payment' })] }));
+  });
+
+  it('rejects an out-of-window refund request using the provider payment date', async () => {
+    const order = await refundable(new Date(Date.now() - 8 * 86400_000));
+    await request(app.getHttpServer()).post(ordersPath + '/' + order._id.toHexString() + '/refunds')
+      .auth(token(otherId, UserRole.PATIENT), { type: 'bearer' })
+      .set('Idempotency-Key', 'expired-refund').send({ reason: 'Synthetic refund' }).expect(409);
   });
 
   async function saveReceipt(order: PaymentOrderDocument, source = 'ipn', amount = order.amount) {

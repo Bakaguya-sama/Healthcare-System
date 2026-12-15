@@ -76,6 +76,7 @@ export function appendReconciliationState(): PipelineStage.FacetPipelineStage[] 
                 case: {
                   $and: [
                     { $eq: ['$status', 'paid'] },
+                    { $ne: ['$refundGrantState', 'refunded'] },
                     { $eq: [{ $size: '$grants' }, 0] },
                     { $eq: [{ $size: '$scheduled' }, 0] },
                   ],

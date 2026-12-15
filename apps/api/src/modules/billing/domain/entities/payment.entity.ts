@@ -34,6 +34,9 @@ export class PaymentOrder {
   status!: PaymentOrderStatus;
   @Prop({ required: true }) expiresAt!: Date;
   @Prop() grantRevision?: number;
+  @Prop({ enum: ['held', 'refunded'], type: String }) refundGrantState?:
+    | 'held'
+    | 'refunded';
   @Prop() checkoutCreatedAt?: Date;
   @Prop({ type: String }) reconciliationStatus?:
     | 'verified'
@@ -89,8 +92,15 @@ export class PaymentTransaction {
   @Prop({ required: true, min: 1 }) amount!: number;
   @Prop({ required: true, type: String, enum: PaymentTransactionStatus })
   status!: PaymentTransactionStatus;
-  @Prop({ type: String, required: true, default: 'payment', enum: ['payment'] })
-  type!: 'payment';
+  @Prop({
+    type: String,
+    required: true,
+    default: 'payment',
+    enum: ['payment', 'refund'],
+  })
+  type!: 'payment' | 'refund';
+  @Prop({ type: Types.ObjectId }) parentTransactionId?: Types.ObjectId;
+  @Prop() refundedAt?: Date;
   @Prop() providerPaidAt?: Date;
   @Prop({ type: String, enum: ['ipn', 'querydr'] })
   verificationSource?: 'ipn' | 'querydr';

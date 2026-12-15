@@ -1,8 +1,21 @@
-import { PAYMENT_HISTORY_INDEX, PAYMENT_RECEIPT_COLLECTIONS } from './migrations/202612141100-payment-receipts';
-import { BILLING_PLAN_COLLECTION, RETIRED_BILLING_INDEXES } from './migrations/202612141000-retire-billing-refund-runtime';
-import { BILLING_REFUND_COLLECTIONS, BILLING_REFUND_INDEXES } from './migrations/202612121000-billing-admin-refunds';
+import {
+  MOCK_REFUND_COLLECTIONS,
+  MOCK_REFUND_INDEXES,
+} from './migrations/202612151000-mock-payment-refunds';
+import { PAYMENT_HISTORY_INDEX } from './migrations/202612141100-payment-receipts';
+import {
+  BILLING_PLAN_COLLECTION,
+  RETIRED_BILLING_INDEXES,
+} from './migrations/202612141000-retire-billing-refund-runtime';
+import {
+  BILLING_REFUND_COLLECTIONS,
+  BILLING_REFUND_INDEXES,
+} from './migrations/202612121000-billing-admin-refunds';
 import { PAYMENT_OPEN_ORDER_INDEXES } from './migrations/202612111000-payment-open-order';
-import { CALL_INVITATION_INDEXES, CALL_INVITATION_VALIDATOR } from './migrations/202611301200-rtc-call-invitations';
+import {
+  CALL_INVITATION_INDEXES,
+  CALL_INVITATION_VALIDATOR,
+} from './migrations/202611301200-rtc-call-invitations';
 import { USER_DEVICE_INDEXES } from './migrations/202611301000-e4-user-devices';
 import { USER_DEVICE_SESSION_VALIDATOR } from './migrations/202611301100-e4-device-session-family';
 import type { Db, Document } from 'mongodb';
@@ -217,7 +230,7 @@ export const EXPECTED_DATABASE_COLLECTIONS = [
   ...BILLING_REFUND_COLLECTIONS.filter(({ name }) => name !== 'paymentrefunds'),
   CC013_CONSULTATION_USAGE_COLLECTION,
   ...CC012B_AI_QUOTA_SETTLEMENT_COLLECTIONS,
-  ...PAYMENT_RECEIPT_COLLECTIONS,
+  ...MOCK_REFUND_COLLECTIONS,
 ] as const;
 
 export const MANAGED_DATABASE_INDEXES = [
@@ -260,6 +273,7 @@ export const MANAGED_DATABASE_INDEXES = [
   ...CARE_REPORT_EXPORT_INDEXES,
   ...PATIENT_PAYMENT_ORDER_READ_INDEXES,
   ...PAYMENT_OPEN_ORDER_INDEXES,
+  ...MOCK_REFUND_INDEXES,
   ...BILLING_REFUND_INDEXES.filter(
     ({ collection, name }) =>
       collection !== 'paymentrefunds' &&

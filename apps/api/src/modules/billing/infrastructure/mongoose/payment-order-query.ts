@@ -9,6 +9,32 @@ import type { PaymentOrderDocument } from '../../domain/entities/payment.entity'
 import { latestPaymentCapture } from './payment-capture-query';
 import { appendReconciliationState } from './payment-reconciliation-query';
 
+import type { RefundRecord } from './refund-store';
+import type { RefundStatus } from '../../domain/policies/payment-refund';
+import type { PipelineStage } from 'mongoose';
+
+const refundLookup: PipelineStage.Lookup = {
+  $lookup: {
+    from: 'paymentrefunds',
+    localField: '_id',
+    foreignField: 'orderId',
+    as: 'refunds',
+    pipeline: [
+      {
+        $project: {
+          _id: 1,
+          status: 1,
+          amount: 1,
+          currency: 1,
+          provider: 1,
+          requestedAt: 1,
+          completedAt: 1,
+        },
+      },
+    ],
+  },
+};
+
 export interface PaymentOrderQuery {
   page: number;
   limit: number;
@@ -62,6 +88,7 @@ interface AdminOrderPage {
   items: Array<
     PaymentOrderDocument & {
       reconciliationStatus: ReconciliationState;
+      refunds: RefundRecord[];
       nextPlanStartsAt?: Date;
       latestPayment: Array<{
         _id: Types.ObjectId;
@@ -76,7 +103,10 @@ interface AdminOrderPage {
 
 export async function listAdminOrders(
   orders: Model<PaymentOrderDocument>,
-  query: PaymentOrderQuery & { reconciliationStatus?: ReconciliationState },
+  query: PaymentOrderQuery & {
+    reconciliationStatus?: ReconciliationState;
+    refundStatus?: RefundStatus;
+  },
   now: Date,
   userId?: Types.ObjectId,
 ) {
@@ -96,12 +126,16 @@ export async function listAdminOrders(
       },
       { $sort: sort },
       ...statusStages,
+      ...(query.refundStatus
+        ? [refundLookup, { $match: { 'refunds.status': query.refundStatus } }]
+        : []),
       {
         $facet: {
           items: [
             ...pageWindow,
             ...(query.reconciliationStatus ? [] : state),
             latestPaymentCapture,
+            ...(query.refundStatus ? [] : [refundLookup]),
             { $project: { idempotencyKey: 0 } },
           ],
           count: [{ $count: 'total' }],

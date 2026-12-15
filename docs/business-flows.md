@@ -245,6 +245,12 @@ và không bao gồm refund.
 3. Với mã giao dịch VNPAY thứ hai trên cùng đơn, giữ khoản thu gốc và ghi một dấu vết review theo cặp đơn và mã. Khoản chờ review nằm ngoài lịch sử thu và không phát sinh grant.
 4. Nếu đơn đã thu nhưng thiếu quyền lợi, dùng outbox, job hoặc CLI phục hồi nội bộ. Nếu gói đã xếp lịch, hiển thị thời điểm bắt đầu. Bản ghi lịch sử từ QueryDr vẫn đọc được.
 
+### PAY-01 hoàn tiền toàn phần mô phỏng
+
+Patient gửi lý do cho đơn đã thu tiền. Backend xác định giao dịch gốc và cửa sổ 7 ngày từ providerPaidAt. Super Admin tìm hồ sơ requested bằng bộ lọc danh sách đơn. Approve kiểm tra lại usage và reservation, tạm chặn đúng quyền lợi, ghi audit và enqueue outbox. Reject chỉ áp dụng cho requested.
+
+Worker dùng cùng ID hồ sơ và số lượt khi retry. Mock thành công ghi khoản hoàn mô phỏng và đảo grant hoặc lịch của đơn. Lỗi hoặc timeout chuyển failed và gỡ chặn quyền còn hiệu lực. Duyệt lại dùng cùng lệnh approve với key mới. Order vẫn paid và lịch sử Admin hiển thị cả tiền vào và tiền ra.
+
 ### Patient Billing read — ✅ Slice D4
 
 1. Patient gọi `GET /plans` hoặc `GET /plans/:id`; backend chỉ query Plan

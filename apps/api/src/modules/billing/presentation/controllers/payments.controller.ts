@@ -30,6 +30,8 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { renderMobileDeepLinkBridgeHtml } from '../../../../common/http/mobile-deep-link-bridge';
+import { PaymentRefundService } from '../../application/services/payment-refund.service';
+import { RefundReasonDto, RefundSummaryDto } from '../dto/payment-refund.dto';
 import { CurrentUser } from '../../../../core/decorators/current-user.decorator';
 import { Roles } from '../../../../core/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../../../core/guards/jwt-auth.guard';
@@ -53,6 +55,7 @@ export class PaymentsController {
     private readonly payments: PaymentOrderService,
     private readonly patientReads: PatientPaymentOrderReadService,
     @Optional() private readonly config?: ConfigService,
+    @Optional() private readonly refunds?: PaymentRefundService,
   ) {}
 
   @Post('orders')
@@ -112,6 +115,21 @@ export class PaymentsController {
   async cancel(@CurrentUser('sub') userId: string, @Param('id') id: string) {
     const order = await this.payments.cancel(userId, id);
     return projectPaymentOrder(order);
+  }
+
+  @Post('orders/:id/refunds')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiCreatedResponse({ type: RefundSummaryDto })
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.PATIENT)
+  requestRefund(
+    @CurrentUser('sub') actor: string,
+    @Param('id') id: string,
+    @Headers('idempotency-key') key: string,
+    @Body() body: RefundReasonDto,
+  ) {
+    return this.refunds!.request(actor, id, key, body.reason);
   }
 
   @Get('orders/:id')

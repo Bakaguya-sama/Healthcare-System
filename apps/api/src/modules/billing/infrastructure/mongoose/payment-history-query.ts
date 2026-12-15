@@ -1,11 +1,11 @@
 import type { Model, Types } from 'mongoose';
 import type { PaymentTransactionDocument } from '../../domain/entities/payment.entity';
-import { captureSort, confirmedPaymentFilter } from './payment-capture-query';
 
 export interface PaymentHistoryFilter {
   page: number;
   limit: number;
-  providerPaidAt?: { $gte?: Date; $lt?: Date };
+  transactionAt?: { $gte?: Date; $lt?: Date };
+  type?: 'payment' | 'refund';
   orderId?: Types.ObjectId;
   providerTransactionNo?: string;
   bankCode?: string;
@@ -15,6 +15,10 @@ interface HistoryRow {
   _id: Types.ObjectId;
   orderId: Types.ObjectId;
   amount: number;
+  type: 'payment' | 'refund';
+  provider: string;
+  transactionAt?: Date;
+  parentTransactionId?: Types.ObjectId;
   providerTransactionNo?: string;
   providerPaidAt?: Date;
   bankCode?: string;
@@ -26,15 +30,40 @@ interface HistoryRow {
 
 export async function listPaymentHistory(
   transactions: Model<PaymentTransactionDocument>,
-  { page, limit, ...filter }: PaymentHistoryFilter,
+  { page, limit, type, transactionAt, ...filter }: PaymentHistoryFilter,
 ) {
+  const dateField =
+    type === 'payment'
+      ? 'providerPaidAt'
+      : type === 'refund'
+        ? 'refundedAt'
+        : undefined;
   const [result] = await transactions
     .aggregate<{
       items: HistoryRow[];
-      totals: { count: number; amount: number }[];
+      totals: { count: number; incoming: number; outgoing: number }[];
     }>([
-      { $match: { ...filter, ...confirmedPaymentFilter } },
-      { $sort: captureSort },
+      {
+        $match: {
+          type: type ?? { $in: ['payment', 'refund'] },
+          ...(transactionAt && dateField && { [dateField]: transactionAt }),
+          ...filter,
+          status: 'succeeded',
+        },
+      },
+      {
+        $set: {
+          transactionAt: {
+            $cond: [
+              { $eq: ['$type', 'refund'] },
+              '$refundedAt',
+              '$providerPaidAt',
+            ],
+          },
+        },
+      },
+      ...(transactionAt && !dateField ? [{ $match: { transactionAt } }] : []),
+      { $sort: { transactionAt: -1, _id: -1 } },
       {
         $facet: {
           items: [
@@ -44,6 +73,10 @@ export async function listPaymentHistory(
               $project: {
                 orderId: 1,
                 amount: 1,
+                type: 1,
+                provider: 1,
+                transactionAt: 1,
+                parentTransactionId: 1,
                 providerTransactionNo: 1,
                 providerPaidAt: 1,
                 bankCode: 1,
@@ -77,7 +110,14 @@ export async function listPaymentHistory(
               $group: {
                 _id: null,
                 count: { $sum: 1 },
-                amount: { $sum: '$amount' },
+                incoming: {
+                  $sum: {
+                    $cond: [{ $eq: ['$type', 'payment'] }, '$amount', 0],
+                  },
+                },
+                outgoing: {
+                  $sum: { $cond: [{ $eq: ['$type', 'refund'] }, '$amount', 0] },
+                },
               },
             },
           ],

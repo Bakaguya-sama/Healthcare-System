@@ -40,6 +40,7 @@ import {
   PAID_IPN_SOURCE_STATUSES,
   paymentOrderStatusAt,
 } from '../../domain/policies/payment-order';
+import { MOCK_REFUND_POLICY } from '../../domain/policies/payment-refund';
 import { BillingCommands } from '../../infrastructure/mongoose/billing-commands';
 import { publishedPlanFilter } from '../../infrastructure/mongoose/published-plan-filter';
 
@@ -139,6 +140,7 @@ export class PaymentOrderService {
         idempotencyKey: key,
         orderSnapshot: {
           ...snapshotPlan(plan),
+          refundPolicy: MOCK_REFUND_POLICY,
           price: plan.price,
           currency: plan.currency,
         },

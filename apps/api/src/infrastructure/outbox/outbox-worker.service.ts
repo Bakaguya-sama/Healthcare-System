@@ -27,6 +27,8 @@ import {
 import { NOTIFICATION_REALTIME_CHANNEL } from '../realtime/notification-realtime-channel';
 import { CareMetricEvaluationService } from '../../modules/chronic-care/application/services/care-metric-evaluation.service';
 import { ConsultationStaleRecoveryService } from '../../modules/consultations/application/services/consultations/consultation-stale-recovery.service';
+import { PaymentRefundService } from '../../modules/billing/application/services/payment-refund.service';
+import { REFUND_EVENT } from '../../modules/billing/domain/policies/payment-refund';
 import { SubscriptionPaymentGrantService } from '../../modules/billing/application/services/subscription-payment-grant.service';
 import { CareTaskPolicyEventService } from '../../modules/chronic-care/application/services/care-task-policy-event.service';
 import { CareReportExportProcessorService } from '../../modules/chronic-care/application/services/care-report-export-processor.service';
@@ -559,6 +561,22 @@ export class OutboxWorkerService
       ) {
         // Candidate transitions are already durable and audit logged. Delivery
         // records completion without placing external literature in retrieval.
+        await this.outbox.markDelivered(event._id);
+        return;
+      }
+      if (event.eventType === REFUND_EVENT) {
+        const { refundId, attempt, scenario } = event.payload;
+        if (
+          typeof refundId !== 'string' ||
+          typeof attempt !== 'number' ||
+          typeof scenario !== 'string'
+        )
+          throw new Error('Invalid mock refund event');
+        const refunds = this.moduleRef?.get(PaymentRefundService, {
+          strict: false,
+        });
+        if (!refunds) throw new Error('Mock refund worker is unavailable');
+        await refunds.dispatch(refundId, attempt, scenario);
         await this.outbox.markDelivered(event._id);
         return;
       }

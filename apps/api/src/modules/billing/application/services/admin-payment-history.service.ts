@@ -17,8 +17,9 @@ import { listPaymentHistory } from '../../infrastructure/mongoose/payment-histor
 interface PaymentHistoryQuery {
   page: number;
   limit: number;
-  paidFrom?: string;
-  paidTo?: string;
+  transactionFrom?: string;
+  transactionTo?: string;
+  type?: 'payment' | 'refund';
   orderCode?: string;
   providerTransactionNo?: string;
   bankCode?: string;
@@ -36,20 +37,25 @@ export class AdminPaymentHistoryService {
   async list({
     page,
     limit,
-    paidFrom,
-    paidTo,
+    transactionFrom,
+    transactionTo,
+    type,
     orderCode,
     providerTransactionNo,
     bankCode,
   }: PaymentHistoryQuery) {
-    const from = paidFrom ? new Date(paidFrom) : undefined;
-    const to = paidTo ? new Date(paidTo) : undefined;
+    const transactionStart = transactionFrom
+      ? new Date(transactionFrom)
+      : undefined;
+    const transactionEnd = transactionTo ? new Date(transactionTo) : undefined;
     if (
-      (from && !Number.isFinite(from.getTime())) ||
-      (to && !Number.isFinite(to.getTime())) ||
-      (from && to && from >= to)
+      (transactionStart && !Number.isFinite(transactionStart.getTime())) ||
+      (transactionEnd && !Number.isFinite(transactionEnd.getTime())) ||
+      (transactionStart && transactionEnd && transactionStart >= transactionEnd)
     )
-      throw new BadRequestException('Invalid paidFrom/paidTo range');
+      throw new BadRequestException(
+        'Invalid transactionFrom/transactionTo range',
+      );
 
     const order = orderCode
       ? await this.orders.findOne({ orderCode }).select('_id').lean().exec()
@@ -60,20 +66,25 @@ export class AdminPaymentHistoryService {
         : await listPaymentHistory(this.transactions, {
             page,
             limit,
+            ...(type && { type }),
+            ...((transactionStart || transactionEnd) && {
+              transactionAt: {
+                ...(transactionStart && { $gte: transactionStart }),
+                ...(transactionEnd && { $lt: transactionEnd }),
+              },
+            }),
             ...(providerTransactionNo && { providerTransactionNo }),
             ...(bankCode && { bankCode }),
             ...(order && { orderId: order._id }),
-            ...((from || to) && {
-              providerPaidAt: {
-                ...(from && { $gte: from }),
-                ...(to && { $lt: to }),
-              },
-            }),
           });
     const totals = result?.totals[0];
     const total = totals?.count ?? 0;
-    const totalAmount = totals?.amount ?? 0;
-    if (!Number.isSafeInteger(totalAmount))
+    const incomingAmount = totals?.incoming ?? 0;
+    const outgoingAmount = totals?.outgoing ?? 0;
+    const netAmount = incomingAmount - outgoingAmount;
+    if (
+      ![incomingAmount, outgoingAmount, netAmount].every(Number.isSafeInteger)
+    )
       throw new ServiceUnavailableException(
         'Payment history total is unavailable',
       );
@@ -86,13 +97,19 @@ export class AdminPaymentHistoryService {
         plan: this.planSnapshot(row.order?.plan),
         bankCode: row.bankCode ?? null,
         currency: 'VND' as const,
-        type: 'payment' as const,
+        type: row.type,
+        provider: row.provider,
+        transactionAt: row.transactionAt?.toISOString() ?? null,
+        parentTransactionId: row.parentTransactionId?.toHexString() ?? null,
       })),
       page,
       limit,
       total,
       totalPages: Math.ceil(total / limit),
-      totalAmount,
+      totalAmount: incomingAmount,
+      incomingAmount,
+      outgoingAmount,
+      netAmount,
       currency: 'VND' as const,
     };
   }

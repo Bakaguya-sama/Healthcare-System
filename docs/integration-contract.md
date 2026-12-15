@@ -1401,10 +1401,16 @@ Các command trạng thái luôn kiểm tra `allowedActions` lại ở backend; 
 | BILL-06 | `POST /billing/payments/orders/:id/cancel` | Patient owner | none | `PatientPaymentOrderDetailDto` | Chỉ hủy đơn mở còn hạn của Patient. Đơn hết hạn hoặc không thuộc Patient trả 404. |
 | BILL-07 | `GET /billing/payments/vnpay/return`        | Public/provider redirect | VNPAY params                                          | display-only `payment_verification_pending`                        | Implemented `CC-PAY-001`; IPN vẫn là authority                                              |
 | BILL-08 | `GET /billing/payments/vnpay/ipn`           | VNPAY                    | signed params                                         | provider-required acknowledgement                                  | Implemented `CC-PAY-001`; public GET                                                        |
-| BILL-11 | `GET /admin/billing/orders` | super_admin | page/limit/status/from/to/orderCode/userId/reconciliationStatus/sortBy/sortOrder | AdminPaymentOrderPageDto | Service Admin riêng, dùng chung quy tắc lọc và phân trang với Patient |
+| BILL-11 | `GET /admin/billing/orders` | super_admin | page/limit/status/from/to/orderCode/userId/reconciliationStatus/refundStatus/sortBy/sortOrder | AdminPaymentOrderPageDto | Service Admin riêng, dùng chung quy tắc lọc và phân trang với Patient |
 | BILL-12 | `GET /admin/billing/orders/:id` | super_admin | ID đơn | AdminOrderDetailDto | Dữ liệu đơn, snapshot gói, tín hiệu khoản thu/quyền lợi và thời điểm gói xếp lịch |
 | BILL-18 | `GET /subscriptions/me/usage`               | Patient                  | none                                                  | effective cycle + ordinary consultation counted/reserved/available | Implemented Slice D4 consultation meter; AI/Program/family aggregate remains separate scope |
-| BILL-20 | `GET /admin/billing/transactions` | super_admin | page/limit/paidFrom/paidTo/orderCode/providerTransactionNo/bankCode | PaymentHistoryPageDto | Khoản thu đã xác nhận và tổng VND theo bộ lọc |
+| BILL-20 | `GET /admin/billing/transactions` | super_admin | page/limit/type/transactionFrom/transactionTo/orderCode/providerTransactionNo/bankCode | PaymentHistoryPageDto | Lịch sử thu, hoàn và tổng VND theo bộ lọc |
+
+| PAY-01 request | `POST /billing/payments/orders/:id/refunds` | Patient owner | reason + Idempotency-Key | RefundSummaryDto | Runtime mock trên test |
+| PAY-01 approve | `POST /admin/billing/orders/:id/refund/approve` | super_admin | Idempotency-Key | RefundSummaryDto | Duyệt requested hoặc duyệt lại failed |
+| PAY-01 reject | `POST /admin/billing/orders/:id/refund/reject` | super_admin | reason + Idempotency-Key | RefundSummaryDto | Chỉ từ chối requested |
+
+BILL-05 trả tóm tắt refund và allowedActions. BILL-11 lọc refundStatus trên cùng phạm vi phân trang. BILL-12 trả phần refund an toàn cho Admin, gồm originalPayment, grantState, policyVersion, reviewReasons và allowedActions khi có dữ liệu. BILL-20 trả payment/refund, provider, transactionAt, parentTransactionId và các tổng incomingAmount/outgoingAmount/netAmount trước phân trang. transactionFrom/transactionTo lọc transactionAt theo khoảng [from, to). Đặt type=payment để xem khoản thu theo ngày VNPAY, type=refund để xem khoản hoàn theo ngày ghi nhận, hoặc bỏ type để xem cả hai. totalAmount giữ nghĩa tổng thu.
 
 BILL-10 đã rút khỏi runtime cùng luồng chi tiết hoàn tiền. Route chi tiết đơn Patient dùng BILL-05.
 BILL-07 trả HTML điều hướng cho trình duyệt yêu cầu HTML, hoặc JSON có
@@ -1677,10 +1683,7 @@ trả `replayed = true` và server không emit lại realtime event.
 
 #### Subscription và Payment
 
-BILL-20 lọc `PaymentTransactions` thành công theo thời điểm provider `[paidFrom, paidTo)`,
-tổng hợp trên toàn bộ tập lọc trước phân trang. Nếu thiếu ngày đã xác minh,
-khoản thu chỉ thuộc kết quả không giới hạn ngày. Một giao dịch giữ được trong
-lịch sử khi đơn đổi trạng thái. Tổng thu VND độc lập với quyết toán ngân hàng.
+BILL-20 lọc giao dịch thành công theo `transactionFrom` và `transactionTo` (ISO 8601 có múi giờ, khoảng [from, to)). Khoản thu dùng `providerPaidAt`, khoản hoàn mock dùng ngày ghi nhận hoàn. Khoản thu thiếu ngày đã xác minh chỉ thuộc kết quả không giới hạn ngày. API tổng hợp toàn bộ tập lọc trước phân trang và giữ dòng thu khi đơn đổi trạng thái. Quyết toán ngân hàng thuộc báo cáo riêng.
 
 
 | ID      | Chức năng và hành vi chính                                                                                                                                                                                                                                        |
@@ -1694,7 +1697,7 @@ lịch sử khi đơn đổi trạng thái. Tổng thu VND độc lập với qu
 | BILL-07 | Nhận browser redirect từ VNPAY, xác minh dữ liệu cần thiết rồi chỉ redirect/hiển thị trạng thái an toàn; không grant subscription tại browser.                                                                                                                    |
 | BILL-08 | Nhận IPN có chữ ký từ VNPAY, xử lý idempotent payment state và outbox grant; trả acknowledgement đúng đặc tả provider.                                                                                                                                            |
 | BILL-10 | Mã đã rút khỏi runtime cùng luồng chi tiết hoàn tiền.                                                                                                                                     |
-| BILL-11 | Liệt kê PaymentOrder cho Admin theo status/date/user/orderCode, kèm total, reconciliation flags và khoản thu gần nhất trên từng dòng của trang.                                                                                                                                              |
+| BILL-11 | Liệt kê PaymentOrder cho Admin theo status/date/user/orderCode, kèm total, reconciliation flags và khoản thu gần nhất trên từng dòng của trang. Dùng refundStatus để lọc hàng chờ.                                                                                                                                              |
 | BILL-12 | Chi tiết và danh sách Admin cùng trả reconciliationStatus. nextPlanStartsAt có mặt khi gói của đơn đã xếp lịch. |
 | BILL-18 | Slice D4 trả ordinary consultation quota của chu kỳ hiệu lực từ atomic Subscription counters: `available = limit - counted - reserved`; `care_program_included` không tham gia các counter này. AI/Program/family aggregate không bị suy đoán trong response này. |
 
@@ -1970,7 +1973,7 @@ Doctor route guard phải phân biệt:
 | Plans `/admin/plans`                                    | New                  | all plans                                                        | ADM-07..09                                            | edit creates future-facing plan version/snapshot behavior; existing orders unchanged                                                                    |
 | Plan editor `/admin/plans/:id`                          | New                  | PlanDto version + benefits                         | ADM-07..09, ADM-22/23/26                              | chỉ sửa draft; compare version; publish/retire có confirm và audit                                                                                      |
 | Payments `/admin/billing/orders`                        | New                  | orders/transactions/totals                                       | BILL-11/12                                            | filters, detail, reconciliation status; no manual mark-paid button                                                                                      |
-| Lịch sử thu tiền `/admin/billing/transactions` | New | PaymentHistoryPageDto | BILL-20 | Ngày thanh toán theo VNPAY, tổng thu và liên kết `orderId` |
+| Lịch sử giao dịch `/admin/billing/transactions` | New | PaymentHistoryPageDto | BILL-20 | Khoảng ngày giao dịch, tiền vào/ra/ròng và liên kết `orderId` |
 | Payment detail `/admin/billing/orders/:id` | New | dữ liệu đơn | BILL-12 | Tra cứu khoản thu và trạng thái quyền lợi |
 | Violation list `/admin/violations`                      | `/violation-reports` | report page/totals                                               | MOD-02                                                | filter status/severity/assignee                                                                                                                         |
 | Violation detail `/admin/violations/:id`                | modal/page hiện tại  | full report/evidence/outcome                                     | MOD-03/04                                             | transition validation; admin decision required; ban action through user API                                                                             |

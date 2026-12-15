@@ -1,11 +1,26 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Optional,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiHeader,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { PaymentRefundService } from '../../application/services/payment-refund.service';
+import { RefundReasonDto, RefundSummaryDto } from '../dto/payment-refund.dto';
+import { CurrentUser } from '../../../../core/decorators/current-user.decorator';
 import { AdminRoles } from '../../../../core/decorators/admin-roles.decorator';
 import { Roles } from '../../../../core/decorators/roles.decorator';
 import { AdminRole, UserRole } from '../../../../core/domain/user.enums';
@@ -26,12 +41,38 @@ import {
 @AdminRoles(AdminRole.SUPER_ADMIN)
 @Controller('admin/billing/orders')
 export class AdminBillingOrdersController {
-  constructor(private readonly reads: AdminPaymentOrderReadService) {}
+  constructor(
+    private readonly reads: AdminPaymentOrderReadService,
+    @Optional() private readonly refunds?: PaymentRefundService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: AdminPaymentOrderPageDto })
   list(@Query() query: QueryAdminPaymentOrdersDto) {
     return this.reads.list(query);
+  }
+
+  @Post(':id/refund/approve')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiCreatedResponse({ type: RefundSummaryDto })
+  approveRefund(
+    @CurrentUser('sub') actor: string,
+    @Param('id') id: string,
+    @Headers('idempotency-key') key: string,
+  ) {
+    return this.refunds!.decide(actor, id, key, 'approve');
+  }
+
+  @Post(':id/refund/reject')
+  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiCreatedResponse({ type: RefundSummaryDto })
+  rejectRefund(
+    @CurrentUser('sub') actor: string,
+    @Param('id') id: string,
+    @Headers('idempotency-key') key: string,
+    @Body() body: RefundReasonDto,
+  ) {
+    return this.refunds!.decide(actor, id, key, 'reject', body.reason);
   }
 
   @Get(':id')

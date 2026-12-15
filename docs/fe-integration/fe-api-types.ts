@@ -3036,7 +3036,34 @@ export interface PaymentsGetRequest {
 }
 
 /** GET /api/v1/billing/payments/orders/{id} — response thành công theo return type thực tế. */
-export type PaymentsGetResponse = PaymentsListResponse["items"][number];
+export type PaymentsGetResponse = PaymentsListResponse["items"][number] & {
+  refund?: RefundSummary;
+  allowedActions?: "request_refund"[];
+};
+export type RefundStatus = "requested" | "approved" | "processing" | "succeeded" | "failed" | "rejected" | "manual_review";
+export interface RefundReasonRequest { reason: string }
+export interface RefundSummary {
+  id: string;
+  status: RefundStatus;
+  amount: number;
+  currency: "VND";
+  provider: "mock" | null;
+  requestedAt: string;
+  completedAt?: string;
+  failureReason?: string;
+  rejectionReason?: string;
+}
+export interface AdminRefundDetail extends RefundSummary {
+  originalPayment?: AdminPaymentCapture;
+  grantState?: "held" | "refunded";
+  reason?: string;
+  attempt?: number;
+  decidedAt?: string;
+  policyVersion?: string;
+  paymentTransactionId: string;
+  reviewReasons: string[];
+  allowedActions: ("approve" | "reject")[];
+}
 
 /** VNPAY Return điều hướng trình duyệt về app. FE đọc lại đơn bằng PaymentsGetRequest. */
 export interface PaymentsReturnFromVnpayRequest {}
@@ -6863,6 +6890,7 @@ export type BillingReconciliationStatus =
 export type AdminBillingOrderFilters = PaymentsListRequest["query"] & {
   userId?: string;
   reconciliationStatus?: BillingReconciliationStatus;
+  refundStatus?: RefundStatus;
 };
 export interface AdminPaymentCapture {
   id: string;
@@ -6871,10 +6899,13 @@ export interface AdminPaymentCapture {
   providerPaidAt: string | null;
 }
 export interface AdminPaymentHistoryFilters {
+  type?: "payment" | "refund";
+  /** Mốc đầu bao gồm, ISO 8601 có múi giờ. */
+  transactionFrom?: string;
+  /** Mốc cuối loại trừ, ISO 8601 có múi giờ. */
+  transactionTo?: string;
   page?: number;
   limit?: number;
-  paidFrom?: string;
-  paidTo?: string;
   orderCode?: string;
   providerTransactionNo?: string;
   bankCode?: string;
@@ -6885,7 +6916,10 @@ export interface AdminPaymentHistoryItem extends AdminPaymentCapture {
   plan: PaymentsGetResponse["plan"] | null;
   bankCode: string | null;
   currency: "VND";
-  type: "payment";
+  type: "payment" | "refund";
+  provider: string;
+  transactionAt: string | null;
+  parentTransactionId: string | null;
 }
 export interface AdminPaymentHistoryPage {
   items: AdminPaymentHistoryItem[];
@@ -6894,12 +6928,15 @@ export interface AdminPaymentHistoryPage {
   total: number;
   totalPages: number;
   totalAmount: number;
+  incomingAmount: number;
+  outgoingAmount: number;
+  netAmount: number;
   currency: "VND";
 }
 export type AdminBillingOrderPage = Omit<PaymentsListResponse, "items"> & {
   items: AdminBillingOrderListItem[];
 };
-export type AdminBillingOrderHeader = PaymentsGetResponse & {
+export type AdminBillingOrderHeader = PaymentsListResponse["items"][number] & {
   userId: string;
   reconciliationStatus: BillingReconciliationStatus;
   /** Thời điểm bắt đầu gói đã xếp lịch cho đơn này, dạng ISO 8601. */
@@ -6907,9 +6944,10 @@ export type AdminBillingOrderHeader = PaymentsGetResponse & {
 };
 export type AdminBillingOrderListItem = AdminBillingOrderHeader & {
   latestPayment?: AdminPaymentCapture;
+  refund?: RefundSummary;
 };
 export interface AdminBillingOrderDetail {
-  order: AdminBillingOrderHeader;
+  order: AdminBillingOrderHeader & { refund?: AdminRefundDetail };
 }
 export interface BillingPlanDraft {
   code: string;

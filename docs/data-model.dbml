@@ -520,6 +520,7 @@ Table PaymentOrders {
   orderCode varchar [not null, unique]
   idempotencyKey varchar [not null, unique, note: "Prevents duplicate create-order requests"]
   orderSnapshot json [not null, note: "Immutable plan name, price, duration, quota and benefits captured at checkout"]
+  refundGrantState varchar [note: "Billing entitlement fence, held or refunded"]
   checkoutCreatedAt datetime [note: "Exact timestamp used to sign checkout"]
   reconciliationStatus varchar [note: "Persisted evidence state. Admin read projection can additionally derive grant_missing"]
   paymentEvidenceReview boolean [note: "IPN capture evidence requires operator review, including a second provider ID or unresolved receipt identity"]
@@ -549,12 +550,14 @@ Table PaymentOrders {
 Table PaymentTransactions {
   id ObjectID [pk]
   orderId ObjectID [not null]
-  provider varchar [not null, note: "vnpay"]
-  transactionRef varchar [not null, unique, note: "Internal key. Order code for primary attempt and provider-prefixed key for proven extra capture"]
+  provider varchar [not null, note: "vnpay for payments; mock for simulated refunds"]
+  transactionRef varchar [not null, unique, note: "Internal key. Order code for primary payment, provider-prefixed key for proven extra capture, mock-refund prefix with refund ID for simulated refund"]
   providerTransactionNo varchar [note: "Sparse unique with the configured VNPAY merchant"]
-  type varchar [not null, default: "payment"]
+  type varchar [not null, default: "payment", note: "payment or refund"]
   providerPaidAt datetime [note: "Verified vnp_PayDate converted from GMT+7 to UTC"]
-  verificationSource varchar [note: "ipn for current writes, querydr for historical records"]
+  parentTransactionId ObjectId [note: "Mock refund references original payment transaction"]
+  refundedAt datetime
+  verificationSource varchar [note: "ipn for current payment writes, querydr for historical records"]
   amount bigint [not null, note: "VND integer"]
   status varchar [not null, note: "pending, succeeded, failed"]
   responseCode varchar
@@ -573,12 +576,35 @@ Table PaymentTransactions {
   }
 }
 
+Table PaymentRefunds {
+  id ObjectID [pk]
+  orderId ObjectID [not null, unique]
+  paymentTransactionId ObjectID [not null]
+  userId ObjectID [not null]
+  requestId varchar [not null, unique]
+  amount bigint [not null, note: "Full amount of the verified payment, in VND"]
+  currency varchar [not null]
+  status varchar [not null, note: "requested, approved, processing, succeeded, failed, rejected; manual_review is historical"]
+  provider varchar [note: "mock for new records"]
+  reason varchar
+  policy json [not null]
+  usage json [not null]
+  reviewReasons json
+  attempt int
+  requestedAt datetime [not null]
+  decidedBy ObjectID
+  decidedAt datetime
+  rejectionReason varchar
+  failureReason varchar
+  completedAt datetime
+}
+
 Table Subscriptions {
   id ObjectID [pk]
   userId ObjectID [not null]
   planId ObjectID [not null]
   sourceOrderId ObjectID [note: "Nullable for free_grant/admin_demo; sparse unique for paid order grants"]
-  status varchar [not null, note: "active, expired, cancelled. Historical only: refund_paused"]
+  status varchar [not null, note: "active, expired, cancelled, refund_paused"]
   source varchar [not null, default: "payment", note: "payment, free_grant, admin_demo"]
   planSnapshot json [not null, note: "Immutable purchased plan and entitlement data"]
   nextPlanId ObjectID [note: "Optional plan scheduled for the next cycle; only one pending change is allowed"]
@@ -586,6 +612,7 @@ Table Subscriptions {
   nextPlanOrderId ObjectID [note: "Paid order that schedules the next plan"]
   nextPlanStartsAt datetime
   cycleNumber int [not null, default: 1]
+  usageRevision int [note: "Serializes AI quota reservation with refund pause"]
   currentPeriodStart datetime [not null]
   currentPeriodEnd datetime [not null]
   startedAt datetime [not null]
@@ -1429,6 +1456,11 @@ Ref: PaymentOrders.userId > Users.id
 Ref: PaymentOrders.planId > Plans.id
 Ref: PaymentOrders.cancelledBy > Users.id
 Ref: PaymentTransactions.orderId > PaymentOrders.id
+Ref: PaymentTransactions.parentTransactionId > PaymentTransactions.id
+Ref: PaymentRefunds.orderId > PaymentOrders.id
+Ref: PaymentRefunds.paymentTransactionId > PaymentTransactions.id
+Ref: PaymentRefunds.userId > Users.id
+Ref: PaymentRefunds.decidedBy > Users.id
 Ref: Subscriptions.userId > Users.id
 Ref: Subscriptions.planId > Plans.id
 Ref: Subscriptions.sourceOrderId > PaymentOrders.id

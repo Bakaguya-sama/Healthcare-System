@@ -49,6 +49,10 @@ import { PatientPaymentOrderReadService } from './application/services/patient-p
 import { AdminPaymentHistoryService } from './application/services/admin-payment-history.service';
 import { AdminPaymentHistoryController } from './presentation/controllers/admin-payment-history.controller';
 import { AdminBillingOrdersController } from './presentation/controllers/admin-billing-orders.controller';
+import { REFUND_PROVIDER } from './application/ports/refund-provider.port';
+import { PaymentRefundService } from './application/services/payment-refund.service';
+import { RefundStore } from './infrastructure/mongoose/refund-store';
+import { MockRefundProvider } from './infrastructure/mock/mock-refund.provider';
 import { BillingCommands } from './infrastructure/mongoose/billing-commands';
 
 @Module({
@@ -84,6 +88,9 @@ import { BillingCommands } from './infrastructure/mongoose/billing-commands';
   ],
   providers: [
     BillingCommands,
+    RefundStore,
+    PaymentRefundService,
+    { provide: REFUND_PROVIDER, useClass: MockRefundProvider },
     FreeSubscriptionGrantService,
     SubscriptionCareProgramAccessService,
     ConsultationUsageService,
@@ -109,6 +116,7 @@ import { BillingCommands } from './infrastructure/mongoose/billing-commands';
     { provide: PAYMENT_PROVIDER, useExisting: VnpayPaymentGatewayAdapter },
   ],
   exports: [
+    PaymentRefundService,
     BILLING_CARE_PROGRAM_ACCESS,
     CONSULTATION_USAGE_PORT,
     AI_QUOTA_PORT,

@@ -16,7 +16,12 @@ export function scanUnfulfilledPaymentOrders(
 ) {
   return orders
     .aggregate<{ _id: Types.ObjectId }>([
-      { $match: { status: PaymentOrderStatus.PAID } },
+      {
+        $match: {
+          status: PaymentOrderStatus.PAID,
+          refundGrantState: { $exists: false },
+        },
+      },
       { $sort: { _id: 1 } },
       {
         $lookup: {
@@ -54,7 +59,25 @@ export function scanUnfulfilledPaymentOrders(
 export function duePaymentSchedule(userId: Types.ObjectId, now: Date) {
   return {
     userId,
-    status: { $in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.EXPIRED] },
+    $and: [
+      {
+        $or: [
+          {
+            status: {
+              $in: [
+                SubscriptionStatus.ACTIVE,
+                SubscriptionStatus.EXPIRED,
+                SubscriptionStatus.REFUND_PAUSED,
+              ],
+            },
+          },
+          {
+            status: SubscriptionStatus.CANCELLED,
+            cancellationReason: 'payment_refunded',
+          },
+        ],
+      },
+    ],
     source: SubscriptionSource.PAYMENT,
     nextPlanOrderId: { $exists: true },
     $or: [

@@ -16632,6 +16632,23 @@
                 "grant_missing"
               ]
             }
+          },
+          {
+            "name": "refundStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "requested",
+                "approved",
+                "processing",
+                "succeeded",
+                "failed",
+                "rejected",
+                "manual_review"
+              ]
+            }
           }
         ],
         "responses": {
@@ -16641,6 +16658,258 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdminPaymentOrderPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTTP 409 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "HTTP 429 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin-billing-orders"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/orders/{id}/refund/approve": {
+      "post": {
+        "operationId": "AdminBillingOrders_approveRefund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundSummaryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTTP 409 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "HTTP 429 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin-billing-orders"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/orders/{id}/refund/reject": {
+      "post": {
+        "operationId": "AdminBillingOrders_rejectRefund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundSummaryDto"
                 }
               }
             }
@@ -16853,7 +17122,19 @@
             }
           },
           {
-            "name": "paidFrom",
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "payment",
+                "refund"
+              ]
+            }
+          },
+          {
+            "name": "transactionFrom",
             "required": false,
             "in": "query",
             "schema": {
@@ -16862,7 +17143,7 @@
             }
           },
           {
-            "name": "paidTo",
+            "name": "transactionTo",
             "required": false,
             "in": "query",
             "schema": {
@@ -17329,6 +17610,137 @@
           },
           "404": {
             "description": "No cancellable payment order belongs to the Patient"
+          },
+          "409": {
+            "description": "HTTP 409 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "HTTP 429 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "billing-payments"
+        ]
+      }
+    },
+    "/api/v1/billing/payments/orders/{id}/refunds": {
+      "post": {
+        "operationId": "Payments_requestRefund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundSummaryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404 error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "409": {
             "description": "HTTP 409 error",
@@ -36637,6 +37049,62 @@
           "providerPaidAt"
         ]
       },
+      "RefundSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "approved",
+              "processing",
+              "succeeded",
+              "failed",
+              "rejected",
+              "manual_review"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "VND"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "mock"
+            ],
+            "nullable": true
+          },
+          "requestedAt": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": "string"
+          },
+          "failureReason": {
+            "type": "string"
+          },
+          "rejectionReason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amount",
+          "currency",
+          "provider",
+          "requestedAt"
+        ]
+      },
       "AdminPaymentOrderListItemDto": {
         "type": "object",
         "properties": {
@@ -36703,6 +37171,9 @@
           },
           "latestPayment": {
             "$ref": "#/components/schemas/AdminPaymentCaptureDto"
+          },
+          "refund": {
+            "$ref": "#/components/schemas/RefundSummaryDto"
           }
         },
         "required": [
@@ -36747,6 +37218,145 @@
           "limit",
           "total",
           "totalPages"
+        ]
+      },
+      "RefundReasonDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "RefundOriginalPaymentDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "providerTransactionNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerPaidAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "providerTransactionNo",
+          "providerPaidAt"
+        ]
+      },
+      "AdminRefundDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "approved",
+              "processing",
+              "succeeded",
+              "failed",
+              "rejected",
+              "manual_review"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "VND"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "mock"
+            ],
+            "nullable": true
+          },
+          "requestedAt": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": "string"
+          },
+          "failureReason": {
+            "type": "string"
+          },
+          "rejectionReason": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "attempt": {
+            "type": "number"
+          },
+          "decidedAt": {
+            "type": "string"
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "paymentTransactionId": {
+            "type": "string"
+          },
+          "originalPayment": {
+            "$ref": "#/components/schemas/RefundOriginalPaymentDto"
+          },
+          "grantState": {
+            "type": "string",
+            "enum": [
+              "held",
+              "refunded"
+            ]
+          },
+          "reviewReasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "approve",
+                "reject"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amount",
+          "currency",
+          "provider",
+          "requestedAt",
+          "paymentTransactionId",
+          "reviewReasons",
+          "allowedActions"
         ]
       },
       "AdminOrderDto": {
@@ -36812,6 +37422,9 @@
           "nextPlanStartsAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "refund": {
+            "$ref": "#/components/schemas/AdminRefundDetailDto"
           }
         },
         "required": [
@@ -36885,8 +37498,21 @@
           "type": {
             "type": "string",
             "enum": [
-              "payment"
+              "payment",
+              "refund"
             ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "transactionAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "parentTransactionId": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -36899,7 +37525,10 @@
           "plan",
           "bankCode",
           "currency",
-          "type"
+          "type",
+          "provider",
+          "transactionAt",
+          "parentTransactionId"
         ]
       },
       "PaymentHistoryPageDto": {
@@ -36926,6 +37555,15 @@
           "totalAmount": {
             "type": "number"
           },
+          "incomingAmount": {
+            "type": "number"
+          },
+          "outgoingAmount": {
+            "type": "number"
+          },
+          "netAmount": {
+            "type": "number"
+          },
           "currency": {
             "type": "string",
             "enum": [
@@ -36940,6 +37578,9 @@
           "total",
           "totalPages",
           "totalAmount",
+          "incomingAmount",
+          "outgoingAmount",
+          "netAmount",
           "currency"
         ]
       },
@@ -37001,6 +37642,18 @@
           },
           "cancelledAt": {
             "type": "string"
+          },
+          "refund": {
+            "$ref": "#/components/schemas/RefundSummaryDto"
+          },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "request_refund"
+              ]
+            }
           }
         },
         "required": [

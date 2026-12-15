@@ -28,6 +28,26 @@ describe('validateEnvironment', () => {
     });
   });
 
+  it.each(['development', 'test', 'staging', 'production'])(
+    'permits explicitly enabled mock refunds with VNPAY Sandbox in %s',
+    (NODE_ENV) => {
+      const config = {
+        ...validConfig,
+        NODE_ENV,
+        BILLING_MOCK_REFUNDS_ENABLED: 'true',
+      };
+      expect(
+        validateEnvironment({ ...config, VNPAY_SANDBOX: 'true' }),
+      ).toMatchObject({
+        BILLING_MOCK_REFUNDS_ENABLED: true,
+        VNPAY_SANDBOX: true,
+      });
+      expect(() =>
+        validateEnvironment({ ...config, VNPAY_SANDBOX: 'false' }),
+      ).toThrow('Mock refunds require VNPAY_SANDBOX=true');
+    },
+  );
+
   it('enables throttling by default only in staging and production', () => {
     expect(validateEnvironment(validConfig).THROTTLE_ENABLED).toBe(true);
     expect(

@@ -74,12 +74,24 @@ export class SubscriptionPaymentGrantService {
         .findOne({ _id: orderId, status: PaymentOrderStatus.PAID })
         .session(session);
       if (!order) throw new NotFoundException('Paid order not found');
+      if (order.refundGrantState) return { grant: null, repaired: false };
+      await this.orders
+        .updateOne(
+          { _id: order._id },
+          { $inc: { grantRevision: 1 } },
+          { session },
+        )
+        .exec();
       await this.requirePaymentEvidence(order, session);
       const granted = await this.subscriptions
         .findOne({ sourceOrderId: order._id })
         .session(session);
       if (granted) return { grant: granted, repaired: false };
       const now = new Date();
+      if (await this.pausedPaidGrant(order.userId, now, session)) {
+        if (deferOccupiedSlot) return { grant: null, repaired: false };
+        throw new ConflictException('Another paid grant is temporarily paused');
+      }
       const activated = await this.activateScheduledGrant(
         order.userId,
         now,
@@ -155,6 +167,7 @@ export class SubscriptionPaymentGrantService {
     now: Date,
     session: ClientSession,
   ) {
+    if (await this.pausedPaidGrant(userId, now, session)) return null;
     // Expired predecessors may still hold a paid renewal from before this fix.
     const previous = await this.subscriptions
       .findOne(duePaymentSchedule(userId, now))
@@ -170,6 +183,7 @@ export class SubscriptionPaymentGrantService {
         status: PaymentOrderStatus.PAID,
       })
       .session(session);
+    if (order?.refundGrantState) return null;
     const start = previous.nextPlanStartsAt;
     if (
       !order ||
@@ -182,6 +196,13 @@ export class SubscriptionPaymentGrantService {
         message: 'Scheduled subscription cannot be activated',
       });
 
+    await this.orders
+      .updateOne(
+        { _id: order._id },
+        { $inc: { grantRevision: 1 } },
+        { session },
+      )
+      .exec();
     await this.requirePaymentEvidence(order, session);
     const existing = await this.subscriptions
       .findOne({ sourceOrderId: order._id })
@@ -219,7 +240,8 @@ export class SubscriptionPaymentGrantService {
         {
           $set: {
             status:
-              previous.status === SubscriptionStatus.ACTIVE
+              previous.status === SubscriptionStatus.ACTIVE ||
+              previous.status === SubscriptionStatus.REFUND_PAUSED
                 ? SubscriptionStatus.EXPIRED
                 : previous.status,
           },
@@ -230,6 +252,22 @@ export class SubscriptionPaymentGrantService {
       .orFail()
       .exec();
     return existing ?? this.createPaidGrant(order, start, now, session);
+  }
+
+  private pausedPaidGrant(
+    userId: Types.ObjectId,
+    now: Date,
+    session: ClientSession,
+  ) {
+    return this.subscriptions
+      .exists({
+        userId,
+        source: SubscriptionSource.PAYMENT,
+        status: SubscriptionStatus.REFUND_PAUSED,
+        currentPeriodEnd: { $gt: now },
+        expiresAt: { $gt: now },
+      })
+      .session(session);
   }
 
   private async requirePaymentEvidence(

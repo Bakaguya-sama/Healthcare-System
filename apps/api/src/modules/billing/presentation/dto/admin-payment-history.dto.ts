@@ -1,21 +1,26 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsISO8601, IsOptional, Matches } from 'class-validator';
+import { IsIn, IsISO8601, IsOptional, Matches } from 'class-validator';
 import { PageQueryDto } from '../../../../common/pagination';
 import { AdminPaymentCaptureDto } from './admin-billing-response.dto';
 import { PatientPaymentOrderPlanDto } from './patient-payment-order-read.dto';
 
 export class QueryPaymentHistoryDto extends PageQueryDto {
-  @ApiPropertyOptional({ format: 'date-time' })
+  @ApiPropertyOptional({ enum: ['payment', 'refund'] })
   @IsOptional()
-  @IsISO8601({ strict: true })
-  @Matches(/(?:Z|[+-]\d{2}:\d{2})$/)
-  paidFrom?: string;
+  @IsIn(['payment', 'refund'])
+  type?: 'payment' | 'refund';
 
   @ApiPropertyOptional({ format: 'date-time' })
   @IsOptional()
   @IsISO8601({ strict: true })
   @Matches(/(?:Z|[+-]\d{2}:\d{2})$/)
-  paidTo?: string;
+  transactionFrom?: string;
+
+  @ApiPropertyOptional({ format: 'date-time' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  @Matches(/(?:Z|[+-]\d{2}:\d{2})$/)
+  transactionTo?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -40,7 +45,13 @@ class PaymentHistoryItemDto extends AdminPaymentCaptureDto {
   plan!: PatientPaymentOrderPlanDto | null;
   @ApiProperty({ type: String, nullable: true }) bankCode!: string | null;
   @ApiProperty({ enum: ['VND'] }) currency!: 'VND';
-  @ApiProperty({ enum: ['payment'] }) type!: 'payment';
+  @ApiProperty({ enum: ['payment', 'refund'] }) type!: 'payment' | 'refund';
+  @ApiProperty() provider!: string;
+  @ApiProperty({ type: String, nullable: true, format: 'date-time' })
+  transactionAt!: string | null;
+  @ApiProperty({ type: String, nullable: true }) parentTransactionId!:
+    | string
+    | null;
 }
 
 export class PaymentHistoryPageDto {
@@ -51,5 +62,8 @@ export class PaymentHistoryPageDto {
   @ApiProperty() total!: number;
   @ApiProperty() totalPages!: number;
   @ApiProperty() totalAmount!: number;
+  @ApiProperty() incomingAmount!: number;
+  @ApiProperty() outgoingAmount!: number;
+  @ApiProperty() netAmount!: number;
   @ApiProperty({ enum: ['VND'] }) currency!: 'VND';
 }
