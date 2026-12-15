@@ -1,10 +1,13 @@
-name: Backend CI
+name: Backend CI and deploy
 
 on:
   push:
     branches: [main, develop, huy/refactor]
   pull_request:
     branches: [main, develop]
+
+permissions:
+  contents: read
 
 env:
   NODE_VERSION: "24.9.0"
@@ -84,7 +87,7 @@ jobs:
           pnpm --filter api database:seed:reference
           pnpm --filter api database:seed:reference
         env:
-          MONGODB_URI: mongodb://localhost:27017/healthcare_migration_ci?replicaSet=rs0&directConnection=true
+          MONGODB_URI: mongodb://127.0.0.1:27018/healthcare_migration_ci?replicaSet=rs0&directConnection=true
           MIN_SCHEMA_VERSION: "202609162200"
 
       - name: Run infrastructure integration tests
@@ -97,7 +100,7 @@ jobs:
         run: pnpm --filter api openapi:check
         env:
           NODE_ENV: test
-          MONGODB_URI: mongodb://localhost:27017/healthcare_openapi_ci?replicaSet=rs0&directConnection=true
+          MONGODB_URI: mongodb://127.0.0.1:27018/healthcare_openapi_ci?replicaSet=rs0&directConnection=true
           REDIS_URL: redis://localhost:16379
           JWT_SECRET: ci-only-jwt-secret-at-least-32-characters
           CORS_ORIGINS: http://localhost:5173
@@ -119,3 +122,175 @@ jobs:
       - name: Stop test infrastructure
         if: always()
         run: docker compose down
+
+  publish:
+    name: Publish tested backend image
+    needs: integration
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Resolve image name
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: echo "name=ghcr.io/${REPOSITORY,,}/healthcare-api" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+  deploy:
+    name: Deploy to Azure VM
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    concurrency:
+      group: healthcare-production-deploy
+      cancel-in-progress: false
+      queue: max
+
+    steps:
+      - name: Checkout matching Compose file
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Deploy over SSH
+        id: release
+        shell: bash
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+          DEPLOY_SHA: ${{ github.sha }}
+          IMAGE_REF: ${{ needs.publish.outputs.image }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+
+          : "${VM_HOST:?Missing VM_HOST}"
+          : "${VM_USER:?Missing VM_USER}"
+          : "${VM_SSH_KEY:?Missing VM_SSH_KEY}"
+          : "${VM_KNOWN_HOSTS:?Missing VM_KNOWN_HOSTS}"
+
+          expected_image="ghcr.io/${GITHUB_REPOSITORY,,}/healthcare-api"
+          if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ||
+                "${IMAGE_REF%@*}" != "$expected_image" ||
+                ! "${IMAGE_REF##*@}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo 'Invalid deployment commit or image digest.' >&2
+            exit 1
+          fi
+
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [[ "$main_sha" != "$DEPLOY_SHA" ]]; then
+            echo "Skipped deployment because main moved to $main_sha."
+            exit 0
+          fi
+
+          umask 077
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -f -- "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir -- "$ssh_dir"' EXIT
+          printf '%s\n' "$VM_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$VM_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          compose_data="$(base64 -w0 compose.production.yml)"
+          ssh -T \
+            -i "$ssh_dir/key" \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts" \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=3 \
+            -- "${VM_USER}@${VM_HOST}" \
+            "bash -s -- '$DEPLOY_SHA' '$IMAGE_REF' '$compose_data'" <<'REMOTE'
+          set -Eeuo pipefail
+          umask 077
+
+          sha="$1"
+          image="$2"
+          compose_data="$3"
+          runtime_env="$HOME/apps/healthcare-monorepo/.env.production"
+          state_dir="$HOME/apps/healthcare-deployments"
+
+          if [[ ! -r "$runtime_env" ]]; then
+            echo "Runtime configuration is missing or unreadable: $runtime_env" >&2
+            exit 1
+          fi
+          mkdir -p "$state_dir"
+
+          exec 9>"$state_dir/deploy.lock"
+          flock -w 60 9
+
+          release_dir="$(mktemp -d "$state_dir/${sha}.XXXXXX")"
+          printf '%s' "$compose_data" | base64 --decode > "$release_dir/compose.yml"
+          printf 'HEALTHCARE_IMAGE=%s\n' "$image" > "$release_dir/image.env"
+          ln -s "$runtime_env" "$release_dir/.env.production"
+
+          cd "$release_dir"
+          unset HEALTHCARE_IMAGE
+          compose=(docker compose --project-name healthcare-production
+                   --env-file image.env -f compose.yml)
+
+          "${compose[@]}" config --quiet
+          docker pull "$image"
+          "${compose[@]}" run --rm -T --no-deps --pull never api \
+            node dist/database/probe-atlas.js
+          "${compose[@]}" up -d --wait --wait-timeout 90 redis
+
+          printf 'Deploying %s. Stopping API and worker for database migration.\n' "$sha"
+          "${compose[@]}" stop worker api
+          "${compose[@]}" run --rm -T --no-deps --pull never api \
+            node dist/database/migrations/run-migrations.js
+          "${compose[@]}" run --rm -T --no-deps --pull never api \
+            node dist/database/verify-database.js
+          "${compose[@]}" up -d --no-build --pull never --wait --wait-timeout 180 api worker
+
+          curl -fsS --max-time 10 http://127.0.0.1:3000/api/v1/health/ready >/dev/null
+          "${compose[@]}" ps
+
+          ln -s "$release_dir" "$release_dir/current.next"
+          mv -Tf "$release_dir/current.next" "$state_dir/current"
+          printf 'Deployed %s using %s\n' "$sha" "$image"
+          REMOTE
+
+          echo 'deployed=true' >> "$GITHUB_OUTPUT"
+
+      - name: Verify public HTTPS endpoint
+        if: steps.release.outputs.deployed == 'true'
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          curl -fsS --connect-timeout 10 --max-time 20 \
+            "https://${VM_HOST}/api/v1/health/ready"

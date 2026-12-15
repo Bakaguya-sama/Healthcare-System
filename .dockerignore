@@ -12,3 +12,7 @@ docx-review-render
 .env.*
 *.log
 *.pem
+
+**/.env
+**/.env.*
+**/*.pem
