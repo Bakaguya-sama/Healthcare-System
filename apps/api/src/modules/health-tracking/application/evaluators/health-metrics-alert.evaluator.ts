@@ -63,8 +63,17 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           severity: 'critical',
           logic: 'any',
           conditions: [
-            { key: 'systolic', op: 'gt', min: 180 },
-            { key: 'diastolic', op: 'gt', min: 120 },
+            { key: 'systolic', op: 'gte', min: 180 },
+            { key: 'diastolic', op: 'gte', min: 120 },
+          ],
+        },
+        {
+          status: 'Severe Hypotension',
+          severity: 'critical',
+          logic: 'any',
+          conditions: [
+            { key: 'systolic', op: 'lt', max: 70 },
+            { key: 'diastolic', op: 'lt', max: 40 },
           ],
         },
         {
@@ -77,12 +86,30 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           ],
         },
         {
+          status: 'Hypotension (High Risk)',
+          severity: 'critical',
+          logic: 'any',
+          conditions: [
+            { key: 'systolic', op: 'lt', max: 80 },
+            { key: 'diastolic', op: 'lt', max: 50 },
+          ],
+        },
+        {
           status: 'Hypertension Stage 1',
           severity: 'warning',
           logic: 'any',
           conditions: [
-            { key: 'systolic', op: 'between', min: 130, max: 139 },
-            { key: 'diastolic', op: 'between', min: 80, max: 89 },
+            { key: 'systolic', op: 'gte', min: 130 },
+            { key: 'diastolic', op: 'gte', min: 80 },
+          ],
+        },
+        {
+          status: 'Hypotension (Low)',
+          severity: 'warning',
+          logic: 'any',
+          conditions: [
+            { key: 'systolic', op: 'lt', max: 90 },
+            { key: 'diastolic', op: 'lt', max: 60 },
           ],
         },
         {
@@ -90,7 +117,8 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           severity: 'warning',
           logic: 'all',
           conditions: [
-            { key: 'systolic', op: 'between', min: 120, max: 129 },
+            { key: 'systolic', op: 'gte', min: 120 },
+            { key: 'systolic', op: 'lt', max: 130 },
             { key: 'diastolic', op: 'lt', max: 80 },
           ],
         },
@@ -99,7 +127,9 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           severity: 'none',
           logic: 'all',
           conditions: [
+            { key: 'systolic', op: 'gte', min: 90 },
             { key: 'systolic', op: 'lt', max: 120 },
+            { key: 'diastolic', op: 'gte', min: 60 },
             { key: 'diastolic', op: 'lt', max: 80 },
           ],
         },
@@ -117,7 +147,7 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Bradycardia (Low)',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'lte', max: 59 }],
+          conditions: [{ key: 'value', op: 'lt', max: 60 }],
         },
         {
           status: 'Normal',
@@ -129,7 +159,7 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Tachycardia (High)',
           severity: 'critical',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'gte', min: 101 }],
+          conditions: [{ key: 'value', op: 'gt', min: 100 }],
         },
       ],
     },
@@ -157,13 +187,16 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Hypoglycemia',
           severity: 'critical',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'lte', max: 69 }],
+          conditions: [{ key: 'value', op: 'lt', max: 70 }],
         },
         {
           status: 'Prediabetes',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'between', min: 100, max: 125 }],
+          conditions: [
+            { key: 'value', op: 'gte', min: 100 },
+            { key: 'value', op: 'lt', max: 126 },
+          ],
         },
         {
           status: 'Diabetes',
@@ -185,13 +218,16 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Severe Hypoxemia (Critical)',
           severity: 'critical',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'lte', max: 89 }],
+          conditions: [{ key: 'value', op: 'lt', max: 90 }],
         },
         {
           status: 'Mild Hypoxemia',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'between', min: 90, max: 94 }],
+          conditions: [
+            { key: 'value', op: 'gte', min: 90 },
+            { key: 'value', op: 'lt', max: 95 },
+          ],
         },
       ],
     },
@@ -206,13 +242,16 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Hypothermia',
           severity: 'critical',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'lte', max: 34.9 }],
+          conditions: [{ key: 'value', op: 'lt', max: 35.0 }],
         },
         {
           status: 'Elevated',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'between', min: 37.6, max: 37.9 }],
+          conditions: [
+            { key: 'value', op: 'gt', min: 37.5 },
+            { key: 'value', op: 'lt', max: 38.0 },
+          ],
         },
         {
           status: 'Fever',
@@ -233,13 +272,13 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Bradypnea (Low)',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'lte', max: 11 }],
+          conditions: [{ key: 'value', op: 'lt', max: 12 }],
         },
         {
           status: 'Tachypnea (High)',
           severity: 'critical',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'gte', min: 21 }],
+          conditions: [{ key: 'value', op: 'gt', min: 20 }],
         },
       ],
     },
@@ -254,13 +293,16 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Underweight',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'lte', max: 18.4 }],
+          conditions: [{ key: 'value', op: 'lt', max: 18.5 }],
         },
         {
           status: 'Overweight',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'between', min: 25.0, max: 29.9 }],
+          conditions: [
+            { key: 'value', op: 'gte', min: 25.0 },
+            { key: 'value', op: 'lt', max: 30.0 },
+          ],
         },
         {
           status: 'Obesity',
@@ -281,7 +323,7 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Below Recommended',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'lte', max: 3.6 }],
+          conditions: [{ key: 'value', op: 'lt', max: 3.7 }],
         },
         {
           status: 'Recommended Range',
@@ -293,7 +335,7 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Above Recommended',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'gte', min: 5.6 }],
+          conditions: [{ key: 'value', op: 'gt', min: 5.5 }],
         },
       ],
     },
@@ -305,7 +347,7 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Below Recommended',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'lte', max: 2.6 }],
+          conditions: [{ key: 'value', op: 'lt', max: 2.7 }],
         },
         {
           status: 'Recommended Range',
@@ -317,7 +359,7 @@ export const HEALTH_METRIC_THRESHOLDS: HealthThresholds = {
           status: 'Above Recommended',
           severity: 'warning',
           logic: 'all',
-          conditions: [{ key: 'value', op: 'gte', min: 4.6 }],
+          conditions: [{ key: 'value', op: 'gt', min: 4.5 }],
         },
       ],
     },
