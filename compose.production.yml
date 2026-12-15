@@ -19,10 +19,7 @@ services:
       - backend
 
   api:
-    image: healthcare-api:local
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ${HEALTHCARE_IMAGE:?HEALTHCARE_IMAGE is required}
     restart: unless-stopped
     env_file:
       - .env.production
@@ -47,7 +44,7 @@ services:
       - backend
 
   worker:
-    image: healthcare-api:local
+    image: ${HEALTHCARE_IMAGE:?HEALTHCARE_IMAGE is required}
     restart: unless-stopped
     command: ["node", "dist/worker.js"]
     env_file:
