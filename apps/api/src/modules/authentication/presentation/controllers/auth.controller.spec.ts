@@ -61,6 +61,29 @@ describe('AuthController Google mobile endpoints', () => {
     expect(googleMobileOAuth.beginAttempt).toHaveBeenCalledWith('c'.repeat(43));
   });
 
+  it('includes authorizationUrl matching GOOGLE_OAUTH_CALLBACK_URL origin when configured', async () => {
+    const previousCallback = configValues.GOOGLE_OAUTH_CALLBACK_URL;
+    configValues.GOOGLE_OAUTH_CALLBACK_URL =
+      'http://localhost:3000/api/v1/auth/oauth/google/callback';
+    try {
+      const { controller } = setup();
+      await expect(
+        controller.beginGoogleMobileOAuth({ challenge: 'c'.repeat(43) }),
+      ).resolves.toEqual({
+        attemptId: 'a'.repeat(43),
+        authorizationPath: `/api/v1/auth/oauth/google?attemptId=${'a'.repeat(43)}`,
+        authorizationUrl: `http://localhost:3000/api/v1/auth/oauth/google?attemptId=${'a'.repeat(43)}`,
+        expiresInSeconds: 300,
+      });
+    } finally {
+      if (previousCallback === undefined) {
+        delete configValues.GOOGLE_OAUTH_CALLBACK_URL;
+      } else {
+        configValues.GOOGLE_OAUTH_CALLBACK_URL = previousCallback;
+      }
+    }
+  });
+
   it('renders a no-store ticket bridge without creating a session in the callback', async () => {
     const { controller, auth, googleMobileOAuth } = setup();
     const setHeader = jest.fn();
