@@ -81,6 +81,10 @@ export class AuthController {
           type: 'string',
           example: '/api/v1/auth/oauth/google?attemptId=…',
         },
+        authorizationUrl: {
+          type: 'string',
+          example: 'http://localhost:3000/api/v1/auth/oauth/google?attemptId=…',
+        },
         expiresInSeconds: { type: 'integer', example: 300 },
       },
     },
@@ -90,9 +94,12 @@ export class AuthController {
       const { attemptId } = await this.googleMobileOAuth.beginAttempt(
         dto.challenge,
       );
+      const authorizationPath = `${this.googleAuthorizePath()}?attemptId=${encodeURIComponent(attemptId)}`;
+      const authorizationUrl = this.googleAuthorizeUrl(authorizationPath);
       return {
         attemptId,
-        authorizationPath: `${this.googleAuthorizePath()}?attemptId=${encodeURIComponent(attemptId)}`,
+        authorizationPath,
+        ...(authorizationUrl ? { authorizationUrl } : {}),
         expiresInSeconds: 300,
       };
     } catch (error) {
@@ -386,6 +393,22 @@ export class AuthController {
       .replace(/^\/+|\/+$/g, '');
     const version = this.config.getOrThrow<string>('API_VERSION');
     return `/${prefix}/v${version}/auth/oauth/google`;
+  }
+
+  private googleAuthorizeUrl(authorizationPath: string): string | undefined {
+    const callbackUrl = this.config
+      .get<string>('GOOGLE_OAUTH_CALLBACK_URL')
+      ?.trim();
+    if (!callbackUrl) return undefined;
+    try {
+      const parsed = new URL(callbackUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return undefined;
+      }
+      return `${parsed.origin}${authorizationPath}`;
+    } catch {
+      return undefined;
+    }
   }
 
   private mobileHandoffUrl(
